@@ -373,7 +373,7 @@ chk "hidden input fails CLOSED when secure terminal input is unavailable (no vis
 python3 -I - "$tool" <<'PY'
 import importlib.util, sys
 spec = importlib.util.spec_from_file_location("ac", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
-m.register_secret("-----BEGIN PRIVATE KEY-----\nZZZZ1111SYNTHETIC\n-----END PRIVATE KEY-----"); m.register_secret("KEYID12345")
+m.register_redaction("-----BEGIN PRIVATE KEY-----\nZZZZ1111SYNTHETIC\n-----END PRIVATE KEY-----"); m.register_redaction("KEYID12345")
 text = "a KEYID12345 b KEYID12345KEYID12345 c ZZZZ1111SYNTHETIC d -----BEGIN PRIVATE KEY----- e"
 out = m.scrub(text)
 sys.exit(0 if "KEYID12345" not in out and "ZZZZ1111SYNTHETIC" not in out and "BEGIN PRIVATE KEY" not in out and out.count("[REDACTED]") == 5 and out.startswith("a [REDACTED] b") else 1)
@@ -420,7 +420,7 @@ mkdir -p "$tmp/slow"; printf '#!/bin/sh\nexec sleep 5\n' > "$tmp/slow/gh"; chmod
 PATH="$tmp/slow:$PATH" python3 -I - "$tool" <<'PY'
 import importlib.util, sys
 spec = importlib.util.spec_from_file_location("ac", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
-r = m.gh_secret_set(m.CANONICAL_REPO, "ios-hosted-signing-stg", "APPLE_API_KEY_ID", "x", timeout=1)
+r = m.gh_put_value(m.CANONICAL_REPO, "ios-hosted-signing-stg", "APPLE_API_KEY_ID", "x", timeout=1)
 sys.exit(0 if (not r.ok and r.ambiguous) else 1)
 PY
 chk "an upload that times out is classified AMBIGUOUS (the secret may exist)" $?
@@ -428,9 +428,9 @@ python3 -I - "$tool" <<'PY'
 import importlib.util, sys
 spec = importlib.util.spec_from_file_location("ac", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
 for args in (("someone/else", "ios-hosted-signing-stg", "APPLE_API_KEY_ID"), (m.CANONICAL_REPO, "some-other-env", "APPLE_API_KEY_ID"), (m.CANONICAL_REPO, "ios-hosted-signing-stg", "OTHER_SECRET")):
-    for fn in (m.gh_secret_set, m.gh_secret_delete):
+    for fn in (m.gh_put_value, m.gh_remove_name):
         try:
-            fn(*args, "x") if fn is m.gh_secret_set else fn(*args); sys.exit(1)
+            fn(*args, "x") if fn is m.gh_put_value else fn(*args); sys.exit(1)
         except m.Fatal:
             pass
 sys.exit(0)

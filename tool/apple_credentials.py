@@ -91,7 +91,7 @@ class Fatal(Exception):
 _SCRUB = set()
 
 
-def register_secret(value):
+def register_redaction(value):
     """Remember a credential (and its lines) so that no printed text can ever contain it."""
     for part in [value] + value.splitlines():
         part = part.strip()
@@ -195,7 +195,7 @@ def api(path):
     return Api(kind, None, r.http)
 
 
-def list_secrets(path):
+def list_scope_names(path):
     """Names and update times of one scope. Anything that is not a complete, well-formed, fully counted answer is NOT an answer."""
     records, page, total = {}, 1, None
     while page <= 20:
@@ -266,7 +266,7 @@ class Inspection:
 def inspect_all(repo):
     scopes = []
     for key, label, path in scope_paths(repo):
-        status, recs, reason = list_secrets(path)
+        status, recs, reason = list_scope_names(path)
         scopes.append(Scope(key, label, status, recs, reason))
     return Inspection(scopes)
 
@@ -662,7 +662,7 @@ def read_hidden(prompt):
     return line.rstrip("\r\n")
 
 
-def read_secret_file(path, label, max_size):
+def read_input_file(path, label, max_size):
     try:
         fd = os.open(path, os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0))
     except OSError:
@@ -691,16 +691,16 @@ def check_p8(text):
 
 def collect_values(args):
     """Read the three values. Nothing is printed, and each shape is checked silently."""
-    p8 = check_p8(read_secret_file(args.p8_file, "Apple key (.p8)", 8192))
+    p8 = check_p8(read_input_file(args.p8_file, "Apple key (.p8)", 8192))
     if p8 is None:
         raise Fatal(EX_USAGE, "The key file is not a PKCS#8 PEM private key (shape check only; the value is not shown). Nothing was changed.")
-    register_secret(p8)
-    key_id = (read_secret_file(args.key_id_file, "key ID", 256).strip() if args.key_id_file else read_hidden("Key ID (hidden)    > "))
-    register_secret(key_id)
+    register_redaction(p8)
+    key_id = (read_input_file(args.key_id_file, "key ID", 256).strip() if args.key_id_file else read_hidden("Key ID (hidden)    > "))
+    register_redaction(key_id)
     if not RE_KEY_ID.match(key_id):
         raise Fatal(EX_USAGE, "The key ID does not have the shape Apple issues (10 upper-case letters or digits). Nothing was changed.")
-    issuer = (read_secret_file(args.issuer_id_file, "issuer ID", 256).strip() if args.issuer_id_file else read_hidden("Issuer ID (hidden) > "))
-    register_secret(issuer)
+    issuer = (read_input_file(args.issuer_id_file, "issuer ID", 256).strip() if args.issuer_id_file else read_hidden("Issuer ID (hidden) > "))
+    register_redaction(issuer)
     if not RE_ISSUER.match(issuer):
         raise Fatal(EX_USAGE, "The issuer ID does not have the shape Apple issues (a UUID). Nothing was changed.")
     return {"APPLE_API_KEY_P8": p8, "APPLE_API_KEY_ID": key_id, "APPLE_API_ISSUER_ID": issuer}
@@ -719,7 +719,7 @@ def check_target(repo, envname, name):
         raise Fatal(EX_TARGET, "Refusing a write outside the three designated names, the two signing environments and the canonical repository.")
 
 
-def gh_secret_set(repo, envname, name, value, timeout=GH_WRITE_TIMEOUT):
+def gh_put_value(repo, envname, name, value, timeout=GH_WRITE_TIMEOUT):
     check_target(repo, envname, name)
     r = gh(["secret", "set", name, "--env", envname, "--repo", repo], stdin_bytes=value.encode("utf-8"), timeout=timeout)  # value: standard input only
     if r.missing:
@@ -733,7 +733,7 @@ def gh_secret_set(repo, envname, name, value, timeout=GH_WRITE_TIMEOUT):
     return SetResult(False, True, "the request failed without a definite answer%s (GitHub may or may not have accepted it)" % ((", HTTP %d" % r.http) if r.http else ""))
 
 
-def gh_secret_delete(repo, envname, name):
+def gh_remove_name(repo, envname, name):
     check_target(repo, envname, name)
     for attempt in range(DELETE_ATTEMPTS):
         r = gh(["secret", "delete", name, "--env", envname, "--repo", repo])
@@ -747,11 +747,11 @@ def gh_secret_delete(repo, envname, name):
 def remove_designated(repo, envkey):
     """Remove the three names from the one selected environment, based on what is actually there. Returns the names it tried to remove."""
     envname = ENVS[envkey]
-    status, recs, _ = list_secrets("repos/%s/environments/%s/secrets" % (repo, envname))
+    status, recs, _ = list_scope_names("repos/%s/environments/%s/secrets" % (repo, envname))
     targets = [n for n in NAMES if (recs is not None and n in recs)] if status == "ok" else list(NAMES)  # cannot list: remove blindly, verify afterwards
     for n in targets:
         say("  removing       %s from %s" % (n, envname))
-        gh_secret_delete(repo, envname, n)
+        gh_remove_name(repo, envname, n)
     return targets
 
 
@@ -1019,7 +1019,7 @@ def cmd_provision(args):
             if sig.received:
                 failure = "interrupted by signal %s" % signal.Signals(sig.received).name
                 break
-            res = gh_secret_set(repo, envname, name, values[name])
+            res = gh_put_value(repo, envname, name, values[name])
             if res.ok:
                 done.append(name)
                 say("  uploaded       %s" % name)
