@@ -1,7 +1,7 @@
 # iOS staging delivery: automatic signing and TestFlight upload on a merge into `staging`
 
 Issues #54 (parent), #57, #69, #71. Workflow: `.github/workflows/ios-staging-delivery.yml`. Gate: `tool/check_staging_authorization.sh`.
-Record: `docs/release-records/ios-staging-authorization.md`. Tests: `tool/test_check_staging_authorization.sh`, `tool/test_ios_staging_delivery.sh`.
+Record: the data file `config/release/authorization/staging.record` (the only machine-read authorization; since step P2 the Markdown `docs/release-records/ios-staging-authorization.md` is documentation only and carries no authorization line). Tests: `tool/test_check_staging_authorization.sh`, `tool/test_ios_staging_delivery.sh`.
 
 **Status: run twice; the second run delivered.** The first attempt, version `1.0.5+10005001` (run `45995314041`), failed at the secret check because no secret existed for the job (section 8.1); its number is consumed. The second, `1.0.5+10005002` (run `46005605593`, 2026-11-27), signed, verified (V1 to V9) and uploaded the IPA to the staging application (delivery UUID `4baabc47-2809-445c-a7ec-4cd24998923b`); the durable record is [release-records/staging-delivery-1.0.5-10005002.adoc](release-records/staging-delivery-1.0.5-10005002.adoc). The committed record is `WITHDRAWN` again (decision S3). The CTO reports that Apple processing, export compliance and the internal group assignment are complete (status "Testing"), and that an internal tester installed it through TestFlight, launched it, completed the setup and logged in (a basic smoke test, not a test of wallet or DLC functionality). The record states
 its own default: a record that is not `AUTHORIZED` for the exact version of the commit makes this workflow fail visibly at its first job and sign nothing.
@@ -80,7 +80,7 @@ version, environment and source commit). `tool/test_ios_staging_delivery.sh` pin
 |---|---|
 | The production signing steps, **as text**: export and sign (the first step with the key), upload (the second), the upload-tool probe, the key-file checks, the hand-over validation, V1 to V9, the evidence seal | `ios-staging-delivery.yml` (trigger, authorization and source steps, the V6 call, the delivery record) |
 | `tool/verify_ipa.py` (already supports `staging`), `ipa_inspect.py`, `validate_handover_archive.py`, `verify_artifact.sh`, `build_manifest.py`, `verify_build_config.sh check-binary` | `tool/check_staging_authorization.sh` and its test |
-| The production gate's strict record parser (`check_signing_authorization.sh --print-field`) | `docs/release-records/ios-staging-authorization.md` (WITHDRAWN after the delivery of 1.0.5+10005002) |
+| The production gate's strict record parser (`check_signing_authorization.sh --print-field`) | `config/release/authorization/staging.record` (WITHDRAWN after the delivery of 1.0.5+10005002) |
 | The Apple team, the cloud-managed Distribution certificate, `altool` | the GitHub environment `ios-hosted-signing-stg` (a GitHub setting) |
 
 `ios-hosted-signing.yml`, `check_signing_authorization.sh`, the production record and every bound tool are **byte-identical**: `tool/test_ios_staging_delivery.sh` checks the
@@ -99,7 +99,7 @@ environment `staging` (`config/build/staging.json`, Signet), flavor `staging`, t
 such moment: the merge commit does not exist when the decision is taken, and RELEASE_POLICY.md 2.3 (CTO, 2026-11-17) says the authorized merge is the authorization with no step after it.
 CLAUDE.md and `GOVERNANCE.md` forbid weakening a signing gate. The two are reconciled, not traded off:
 
-1. **The authorization is given before the promotion**, by the reviewed pull request that advances the version and updates the staging record. It is bound to everything that can be known then:
+1. **The authorization is given before the promotion**, by the reviewed pull request that advances the version and updates the staging authorization data file. It is bound to everything that can be known then:
    the version `X.Y.Z+N`, the staging bundle ID, the Apple team, the staging Apple application, the **recorded** certificate fingerprint, the native library's framework hash, and the git blobs of the
    workflow, the gate and the tools. A change to any of them invalidates it.
 2. **What cannot be known (the merge commit) is checked structurally**, by the gate, at run time: the commit is the **current tip of `staging`** (a re-run or a later promotion refuses), a **two-parent

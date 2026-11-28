@@ -22,8 +22,9 @@
 # This gate is separate on purpose: the production gate, its record and its blobs are unchanged, and this gate can never authorize the
 # production bundle: the bundle ID, the environment and the Apple App ID are constants of THIS file, not values of the record.
 #
-# The record names, each on a line of its own at column 0, exactly once, outside code blocks and HTML comments (the strict parser of the
-# production gate reads them: `check_signing_authorization.sh --print-field`):
+# The record is the data file config/release/authorization/staging.record: the ONLY machine-read source of this authorization (the former Markdown
+# record, docs/release-records/ios-staging-authorization.md, is documentation and is never read here). It names, each on a line of its own at column 0,
+# exactly once, outside code blocks and HTML comments (the strict parser of the production gate reads them: `check_signing_authorization.sh --print-field`):
 #   G2S-STAGING-STATUS: AUTHORIZED              WITHDRAWN (or anything else) refuses
 #   G2S-STAGING-OPERATION: sign-verify-and-upload
 #   G2S-STAGING-VERSION: X.Y.Z+N                equals pubspec.yaml of the commit that is being delivered
@@ -61,7 +62,7 @@ RE_HEX64='^[0-9a-f]{64}$'
 RE_DIGITS='^[0-9]{6,15}$'
 RE_DATE='^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
 RE_URL='^https://github\.com/CadenaBitcoin/signer_app/issues/(54|71)#issuecomment-[0-9]+$'
-RECORD_PATH="docs/release-records/ios-staging-authorization.md"
+RECORD_PATH="config/release/authorization/staging.record"
 DEV_REF="refs/staging-gate/development"
 RE_DECISION='^Decided by [A-Za-z0-9._-]+ on [0-9]{4}-[0-9]{2}-[0-9]{2}$'
 
@@ -221,5 +222,5 @@ if [ "$fail" -eq 0 ]; then
   echo "AUTHORIZED: automatic iOS staging delivery of $pub: ONE signing, verification and upload of the SAME verified IPA to the staging application (no tester assignment, no App Review, no release)"
   exit 0
 fi
-echo "Signing stays refused. The CTO's written decision and a merged, reviewed record pull request set the lines above (docs/IOS_STAGING_DELIVERY.md section 4)."
+echo "Signing stays refused. The CTO's written decision and a merged, reviewed record pull request set the lines of config/release/authorization/staging.record (docs/IOS_STAGING_DELIVERY.md section 4)."
 exit 1

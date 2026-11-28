@@ -54,7 +54,10 @@ record() { # OVERRIDES... -> stdout
 #   FF        1: staging is fast-forwarded instead of merged
 #   NEWER     1: another commit lands on staging after the merge
 #   PUBVER    pubspec version of the promoted commit
-#   NODEVREC  1: development has no record at all
+#   NODEVREC  1: development has no record at all (at the data-file path)
+#   HEAD_REC  - : the promoted commit carries no data file at all
+#   LEGACY_REC  a file at the FORMER Markdown record path, carried by the promotion (and so by development)
+#   DEV_LEGACY_REC  what the CURRENT tip of development has at the former path, committed after the merge ('-' removes the file): the mixed layout, a promotion that carries a legacy record while development has migrated
 scenario() { # DIR -> sets HEAD_SHA, REPO, REMOTE, RECFILE
   local d="$1" br
   rm -rf "$d"; mkdir -p "$d"
@@ -63,12 +66,14 @@ scenario() { # DIR -> sets HEAD_SHA, REPO, REMOTE, RECFILE
   ( cd "$REPO" || exit 1
     git checkout -q -b development
     git remote add origin "$REMOTE"
-    mkdir -p lib config/build android ios flutter_plugin docs/release-records
+    mkdir -p lib config/build android ios flutter_plugin config/release/authorization
     echo a > lib/a.dart; echo x > ios/x; echo x > android/x; echo x > flutter_plugin/x; echo '{}' > config/build/staging.json
     printf 'name: signer\nversion: 1.0.4+1000035\n' > pubspec.yaml; : > pubspec.lock
     git add -A; git commit -q -m base; git branch staging
     echo b > lib/b.dart; printf 'name: signer\nversion: %s\n' "${PUBVER:-$VERSION}" > pubspec.yaml
-    printf '%s\n' "${HEAD_REC:-$(record)}" > docs/release-records/ios-staging-authorization.md
+    [ "${HEAD_REC:-}" = "-" ] || printf '%s\n' "${HEAD_REC:-$(record)}" > config/release/authorization/staging.record
+    # LEGACY_REC: content of the former Markdown record path (docs/release-records/ios-staging-authorization.md), carried by the promoted commit
+    [ -z "${LEGACY_REC:-}" ] || { mkdir -p docs/release-records; printf '%s\n' "$LEGACY_REC" > docs/release-records/ios-staging-authorization.md; }
     git add -A; git commit -q -m feature
     if [ "${SIDE:-dev}" = off ]; then
       git checkout -q -b offside staging; echo c > lib/c.dart; git add -A; git commit -q -m offside; git checkout -q staging
@@ -81,15 +86,20 @@ scenario() { # DIR -> sets HEAD_SHA, REPO, REMOTE, RECFILE
     git rev-parse HEAD > "$d/head"
     [ "${NEWER:-0}" != 1 ] || { echo n > docs/n.md 2>/dev/null || { mkdir -p docs; echo n > docs/n.md; }; git add -A; git commit -q -m newer; }
     git checkout -q development
-    if [ "${NODEVREC:-0}" = 1 ]; then git rm -q docs/release-records/ios-staging-authorization.md; git commit -q -m "no record"
-    elif [ -n "${DEV_REC:-}" ]; then printf '%s\n' "$DEV_REC" > docs/release-records/ios-staging-authorization.md; git add -A; git commit -q -m "dev record"; fi
+    if [ "${NODEVREC:-0}" = 1 ]; then git rm -q config/release/authorization/staging.record; git commit -q -m "no record"
+    elif [ -n "${DEV_REC:-}" ]; then printf '%s\n' "$DEV_REC" > config/release/authorization/staging.record; git add -A; git commit -q -m "dev record"; fi
+    if [ -n "${DEV_LEGACY_REC:-}" ]; then
+      if [ "$DEV_LEGACY_REC" = "-" ]; then git rm -q docs/release-records/ios-staging-authorization.md
+      else printf '%s\n' "$DEV_LEGACY_REC" > docs/release-records/ios-staging-authorization.md; git add -A; fi
+      git commit -q -m "dev legacy path"
+    fi
     if [ "${SIDE:-dev}" != off ]; then :; fi
     git push -q origin development staging
   ) >/dev/null 2>&1
   HEAD_SHA="$(cat "$d/head")"
   # The workflow's checkout of the commit being delivered: a full clone at that commit.
   rm -rf "$d/ck"; git clone -q "$REMOTE" "$d/ck" 2>/dev/null; git -C "$d/ck" checkout -q "$HEAD_SHA" 2>/dev/null
-  git -C "$d/ck" show "$HEAD_SHA:docs/release-records/ios-staging-authorization.md" > "$d/record.md" 2>/dev/null
+  git -C "$d/ck" show "$HEAD_SHA:config/release/authorization/staging.record" > "$d/record.md" 2>/dev/null
   REPO="$d/ck"; RECFILE="$d/record.md"
 }
 
@@ -97,7 +107,7 @@ run_gate() { # [extra args...]; uses REPO REMOTE RECFILE HEAD_SHA
   bash "$gate" --record "$RECFILE" --head "$HEAD_SHA" --remote "$REMOTE" --bundle-id "$BUNDLE" --team-id "$TEAM" --tools-root "$root" --repo "$REPO" "$@"
 }
 authorized() { OUT="$(run_gate "$@" 2>&1)"; RC=$?; }
-reset_env() { unset HEAD_REC DEV_REC SIDE EVIL FF NEWER PUBVER NODEVREC; }
+reset_env() { unset HEAD_REC DEV_REC SIDE EVIL FF NEWER PUBVER NODEVREC LEGACY_REC DEV_LEGACY_REC; }
 expect_refused() { # DESCRIPTION [grep pattern of the reason]
   if [ "$RC" -eq 1 ] && { [ -z "${2:-}" ] || printf '%s\n' "$OUT" | grep -E -- "$2" >/dev/null; }; then ok "$1"; else bad "$1" "exit $RC; $(printf '%s\n' "$OUT" | grep -E 'NOT AUTHORIZED' | head -n 3 | tr '\n' ' ')"; fi
 }
@@ -150,12 +160,20 @@ reset_env; HEAD_REC="$(printf '%s\nG2S-STAGING-STATUS: AUTHORIZED\n' "$r")"; DEV
 expect_refused "a repeated status line is refused" "G2S-STAGING-STATUS must appear exactly once"
 reset_env; HEAD_REC="$(printf '%s\n' "$r" | sed 's/^G2S-STAGING-STATUS: AUTHORIZED$/ G2S-STAGING-STATUS: AUTHORIZED/')"; DEV_REC="$r"; scenario "$tmp/s4"; authorized
 expect_refused "an indented line does not count" "G2S-STAGING-STATUS must appear exactly once"
+reset_env; HEAD_REC="$(printf '%s\n' "$r" | sed 's/$/\r/')"; DEV_REC="$r"; scenario "$tmp/s4"; authorized
+expect_refused "a data file with CRLF line endings is refused" "must appear exactly once"
+reset_env; HEAD_REC="$(printf '%s\nG2S-STAGING-STATUS: WITHDRAWN\n' "$r")"; DEV_REC="$r"; scenario "$tmp/s4"; authorized
+expect_refused "contradictory status lines (AUTHORIZED, then WITHDRAWN) are refused, not resolved by order" "G2S-STAGING-STATUS must appear exactly once"
+reset_env; HEAD_REC="# a data file with comments only"; DEV_REC="$r"; scenario "$tmp/s4"; authorized
+expect_refused "a data file without any authorization line authorizes nothing" "must appear exactly once"
+reset_env; HEAD_REC="$(printf '%s\n' "$r" | grep -v '^G2S-STAGING-TOOL-BLOBS: ')"; DEV_REC="$r"; scenario "$tmp/s4"; authorized
+expect_refused "a data file that lacks the implementation binding authorizes nothing" "G2S-STAGING-TOOL-BLOBS must appear exactly once"
 
 echo "== the live record on development"
 reset_env; DEV_REC="$(record STATUS=WITHDRAWN)"; scenario "$tmp/s5"; authorized
 expect_refused "refused: the authorization was withdrawn on the current tip of development" "development says 'WITHDRAWN'"
 reset_env; NODEVREC=1; scenario "$tmp/s5"; authorized
-expect_refused "refused: development has no record" "development has no docs/release-records/ios-staging-authorization.md"
+expect_refused "refused: development has no record" "development has no config/release/authorization/staging.record"
 reset_env; DEV_REC="$(record VERSION=1.0.9+1000099)"; scenario "$tmp/s5"; authorized
 [ "$RC" -eq 0 ]; chk "a LATER development record for a newer version does not block this earlier, still authorized promotion" $? "$OUT"
 
@@ -190,19 +208,79 @@ bash "$gate" --bogus >/dev/null 2>&1; [ $? -eq 2 ]; chk "an unknown argument is 
 v="$(bash "$gate" --print-field G2S-STAGING-VERSION --record "$RECFILE" --tools-root "$root")"; [ "$v" = "$VERSION" ]; chk "--print-field reads one effective line ($v)" $?
 bash "$gate" --print-field G2S-VERSION --record "$RECFILE" --tools-root "$root" >/dev/null 2>&1; [ $? -eq 2 ]; chk "--print-field accepts only G2S-STAGING-... keys" $?
 
-echo "== the committed record never authorizes by itself"
-committed="$root/docs/release-records/ios-staging-authorization.md"
-[ -f "$committed" ]; chk "the committed staging record exists" $?
+echo "== the former Markdown record is not an authorization source (runtime: the gate itself)"
+NARR="$root/docs/release-records/ios-staging-authorization.md"
+FULL_LEGACY="$(record)"   # a complete, valid AUTHORIZED record, placed where the gate used to read it
+reset_env; LEGACY_REC="$FULL_LEGACY"; HEAD_REC="$(record STATUS=WITHDRAWN)"; DEV_REC="$HEAD_REC"; scenario "$tmp/l1"; authorized
+expect_refused "refused: an AUTHORIZED record at the former path does not override a WITHDRAWN data file" "G2S-STAGING-STATUS is 'WITHDRAWN'"
+reset_env; LEGACY_REC="$FULL_LEGACY"; HEAD_REC="-"; NODEVREC=1; scenario "$tmp/l2"; authorized
+expect_refused "refused: the promoted commit has no data file; an AUTHORIZED former record is no substitute" "G2S-STAGING-STATUS must appear exactly once"
+printf '%s\n' "$OUT" | grep -F "development has no config/release/authorization/staging.record" >/dev/null; chk "and development, which also carries the former AUTHORIZED record, is refused for having no data file" $?
+reset_env; LEGACY_REC="$FULL_LEGACY"; DEV_REC="$(record STATUS=WITHDRAWN)"; scenario "$tmp/l3"; authorized
+expect_refused "refused: the withdrawal in the data file on development stops a promotion although the former record on development says AUTHORIZED" "development says 'WITHDRAWN'"
+reset_env; LEGACY_REC="$FULL_LEGACY"; NODEVREC=1; scenario "$tmp/l4"; authorized
+expect_refused "refused: the data file was removed on development; the former AUTHORIZED record is not a fallback" "development has no config/release/authorization/staging.record"
+
+echo "== the same layout, seen by the gate as it was before step P2 (a frozen copy of the old gate)"
+OLDGATE="$root/tool/fixtures/staging-gate-before-p2.txt"
+[ "$(git hash-object "$OLDGATE")" = "46483dff8204a2cbfb98d6c2b670cedd4242d049" ]; chk "the fixture is byte-for-byte the pre-P2 gate (the blob the last authorization of 1.0.5+10005002 bound)" $?
+old_expected="$(bash "$OLDGATE" --print-expected --tools-root "$root")"
+old_line() { printf '%s\n' "$old_expected" | grep "^$1: "; }
+oldrecord() { record "$@" | grep -v '^G2S-STAGING-\(WORKFLOW-BLOB\|GATE-BLOB\|TOOL-BLOBS\): '; old_line G2S-STAGING-WORKFLOW-BLOB; old_line G2S-STAGING-GATE-BLOB; old_line G2S-STAGING-TOOL-BLOBS; }
+run_old() { # uses REPO REMOTE HEAD_SHA; the former path of the record, as the old workflow passed it
+  OUT="$(bash "$OLDGATE" --record "$REPO/docs/release-records/ios-staging-authorization.md" --head "$HEAD_SHA" --remote "$REMOTE" --bundle-id "$BUNDLE" --team-id "$TEAM" --tools-root "$root" --repo "$REPO" 2>&1)"; RC=$?
+}
+# Control: the old layout (a valid AUTHORIZED record at the former path, nothing at the new one) IS authorized by the old gate, so the refusal below is due to the layout and not to a broken fixture.
+reset_env; LEGACY_REC="$(oldrecord)"; HEAD_REC="-"; scenario "$tmp/o1"; run_old
+[ "$RC" -eq 0 ]; chk "control: in the old layout the old gate authorizes a valid record (the fixture works)" $? "$OUT"
+# The migrated layout: a valid AUTHORIZED data file, and at the former path the documentation, which holds no authorization line.
+reset_env; LEGACY_REC="$(cat "$NARR")"; scenario "$tmp/o2"; run_old
+[ "$RC" -eq 1 ]; chk "the old gate REFUSES the migrated layout although the data file is a valid AUTHORIZED record (exit $RC)" $? "$OUT"
+printf '%s\n' "$OUT" | grep -F 'G2S-STAGING-STATUS must appear exactly once' >/dev/null && printf '%s\n' "$OUT" | grep -F 'the record on the current tip of development has no single G2S-STAGING-STATUS line' >/dev/null; chk "for the right reasons: it finds no status line at the former path, in the promoted commit or on development" $?
+reset_env; LEGACY_REC="$(cat "$NARR")"; HEAD_REC="$(record STATUS=WITHDRAWN)"; DEV_REC="$HEAD_REC"; scenario "$tmp/o3"; run_old
+[ "$RC" -eq 1 ]; chk "the old gate also refuses when the data file is WITHDRAWN (it can never read it)" $?
+# The MIXED layout: the promoted commit carries a VALID, AUTHORIZED legacy record (the promotion was prepared before the migration), but the
+# current tip of development has migrated and holds no machine-readable legacy authorization (documentation only, or no file at all).
+reset_env; LEGACY_REC="$(oldrecord)"; HEAD_REC="-"; DEV_LEGACY_REC="$(cat "$NARR")"; scenario "$tmp/o4"; run_old
+[ "$RC" -eq 1 ]; chk "MIXED LAYOUT: a valid legacy authorization in the promoted commit, none on the migrated development tip: the old gate refuses (fails closed)" $? "$OUT"
+printf '%s\n' "$OUT" | grep -F 'ok: G2S-STAGING-STATUS = AUTHORIZED' >/dev/null && printf '%s\n' "$OUT" | grep -F 'ok: G2S-STAGING-VERSION' >/dev/null; chk "MIXED LAYOUT: the promoted commit's legacy record was itself valid and accepted (so only the migrated tip stops the delivery)" $?
+printf '%s\n' "$OUT" | grep -F 'the record on the current tip of development has no single G2S-STAGING-STATUS line: nothing is authorized' >/dev/null; chk "MIXED LAYOUT: and the stated reason is the migrated development tip" $?
+printf '%s\n' "$OUT" | grep -F 'AUTHORIZED: automatic iOS staging delivery' >/dev/null; [ $? -ne 0 ]; chk "MIXED LAYOUT: the gate never prints an authorization" $?
+reset_env; LEGACY_REC="$(oldrecord)"; HEAD_REC="-"; DEV_LEGACY_REC="-"; scenario "$tmp/o5"; run_old
+[ "$RC" -eq 1 ]; chk "MIXED LAYOUT: the same when development no longer has any file at the former path (the old gate refuses)" $?
+printf '%s\n' "$OUT" | grep -F 'development has no docs/release-records/ios-staging-authorization.md: nothing is authorized' >/dev/null; chk "MIXED LAYOUT: with the stated reason that development has no record there" $?
+# And the new gate in the mirror case: the promoted commit carries only a legacy record, development has the (WITHDRAWN) data file.
+reset_env; LEGACY_REC="$(oldrecord)"; HEAD_REC="-"; DEV_REC="$(record STATUS=WITHDRAWN)"; scenario "$tmp/o6"; authorized
+expect_refused "MIXED LAYOUT, new gate: a promoted commit with only a legacy record is refused (it has no data file)" "G2S-STAGING-STATUS must appear exactly once"
+
+echo "== the committed data file (runtime refusal by the real gate, then schema checks)"
+committed="$root/config/release/authorization/staging.record"
+[ -f "$committed" ]; chk "the committed staging authorization data file exists" $?
 st="$(bash "$gate" --print-field G2S-STAGING-STATUS --record "$committed" --tools-root "$root" 2>/dev/null)"
-if [ "$st" = "AUTHORIZED" ]; then
-  # An AUTHORIZED record must bind exactly the files of this checkout, or the first delivery would be refused (or, worse, unbound).
+cver="$(bash "$gate" --print-field G2S-STAGING-VERSION --record "$committed" --tools-root "$root" 2>/dev/null)"
+# RUNTIME: the real gate, on the real committed file, in a real promotion whose pubspec carries the file's own version.
+reset_env; HEAD_REC="$(cat "$committed")"; DEV_REC="$HEAD_REC"; PUBVER="$cver"; scenario "$tmp/c1"; authorized
+if [ "$st" = "WITHDRAWN" ]; then
+  expect_refused "RUNTIME: the real gate refuses the committed data file because it is WITHDRAWN (the resting state)" "G2S-STAGING-STATUS is 'WITHDRAWN'"
+elif [ "$st" = "AUTHORIZED" ]; then
+  # An AUTHORIZED data file must bind exactly the files of this checkout, or the first delivery is refused (or, worse, unbound).
   for k in WORKFLOW-BLOB GATE-BLOB TOOL-BLOBS; do
     a="$(bash "$gate" --print-field "G2S-STAGING-$k" --record "$committed" --tools-root "$root" 2>/dev/null)"
-    [ "$a" = "$(line_of "G2S-STAGING-$k" | sed "s/^G2S-STAGING-$k: //")" ]; chk "an AUTHORIZED committed record binds the current $k" $?
+    [ "$a" = "$(line_of "G2S-STAGING-$k" | sed "s/^G2S-STAGING-$k: //")" ]; chk "an AUTHORIZED committed data file binds the current $k" $?
   done
 else
-  [ "$st" = "WITHDRAWN" ]; chk "the committed record is WITHDRAWN until the CTO's authorization is merged (status: ${st:-none})" $?
+  bad "the committed data file has an unknown status '${st:-none}'"
 fi
+# SCHEMA (a test-only check of the file's form; the gate's own refusals above are what is enforced at run time).
+KEYS="STATUS OPERATION VERSION BUNDLE-ID TEAM-ID APP-APPLE-ID CERT-SHA256 DLC-WALLET-SHA256 WORKFLOW-BLOB GATE-BLOB TOOL-BLOBS AUTHORIZATION DECISION-S1 DECISION-S2 DECISION-S3 DECISION-S4"
+n_ok=0; for k in $KEYS; do bash "$gate" --print-field "G2S-STAGING-$k" --record "$committed" --tools-root "$root" >/dev/null 2>&1 && n_ok=$((n_ok + 1)); done
+[ "$n_ok" -eq 16 ]; chk "SCHEMA: all 16 keys are present exactly once for the strict parser ($n_ok of 16)" $?
+[ "$(grep -cE '^G2S-' "$committed")" -eq 16 ] && ! grep -E '^G2S-' "$committed" | grep -vE "^G2S-STAGING-($(printf '%s' "$KEYS" | tr ' ' '|')): " >/dev/null; chk "SCHEMA: no other G2S line, and no key outside the 16" $?
+! grep -vE -e '^#' -e '^G2S-STAGING-[A-Z0-9-]+: .+$' -e '^$' "$committed" >/dev/null; chk "SCHEMA: the file holds only comment lines, blank lines and key lines (no prose to parse)" $?
+{ [ "$st" = "WITHDRAWN" ] || [ "$st" = "AUTHORIZED" ]; }; chk "SCHEMA: the status is AUTHORIZED or WITHDRAWN" $?
+bash "$gate" --print-field G2S-STAGING-STATUS --record "$NARR" --tools-root "$root" >/dev/null 2>&1; [ $? -eq 1 ]; chk "STATIC: the former Markdown record carries no status line for the parser (it cannot act as a record)" $?
+[ "$(grep -cE '^G2S-STAGING-' "$NARR")" -eq 0 ]; chk "STATIC: the former Markdown record carries no authorization line at column 0 at all" $?
+! grep -vE '^[[:space:]]*#' "$gate" | grep -F 'docs/release-records' >/dev/null; chk "STATIC: no executable line of the gate names the former record path (no fallback)" $?
 
 echo
 echo "check_staging_authorization: $pass passed, $failed failed"

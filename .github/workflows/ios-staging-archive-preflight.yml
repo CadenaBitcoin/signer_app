@@ -1,6 +1,6 @@
 # Manual, credential-free PREFLIGHT of the staging archive: what hash will the staging delivery see for the dlc_wallet framework?
 #
-# WHY. The staging authorization (docs/release-records/ios-staging-authorization.md) pins the SHA-256 of
+# WHY. The staging authorization (config/release/authorization/staging.record) pins the SHA-256 of
 # Frameworks/dlc_wallet.framework/dlc_wallet inside the UNSIGNED ARCHIVE that the delivery's `build` job makes (`flutter build ipa --release
 # --no-codesign --flavor staging`) and its `sign` job extracts from the hand-over tar. The proposed pin comes from the PRODUCTION archives of
 # 1.0.4; no staging archive was ever made. A mismatch would stop a real delivery (before any secret) and, under RELEASE_POLICY.md 7.3, consume the
@@ -238,7 +238,7 @@ jobs:
           fw="$ARCHIVE/Products/Applications/Runner.app/Frameworks/dlc_wallet.framework/dlc_wallet"
           [ -f "$fw" ] && [ ! -L "$fw" ] || { echo "::error::The archive has no regular file Frameworks/dlc_wallet.framework/dlc_wallet."; exit 1; }
           actual="$(shasum -a 256 "$fw" | awk '{print $1}')"
-          proposed="$(bash tool/check_staging_authorization.sh --print-field G2S-STAGING-DLC-WALLET-SHA256 --record docs/release-records/ios-staging-authorization.md --tools-root .)"; rc=$?
+          proposed="$(bash tool/check_staging_authorization.sh --print-field G2S-STAGING-DLC-WALLET-SHA256 --record config/release/authorization/staging.record --tools-root .)"; rc=$?
           if [ "$rc" -ne 0 ] || ! isexact "$proposed" "$re_hex64"; then echo "::error::The staging record carries no single, valid G2S-STAGING-DLC-WALLET-SHA256 line."; exit 1; fi
           isexact "$actual" "$re_hex64" || { echo "::error::The framework hash could not be computed."; exit 1; }
           if [ "$actual" = "$proposed" ]; then result=MATCH; else result=DIFFERENT; fi
