@@ -74,6 +74,10 @@ These documents keep their paths. Authorization gates, workflows and tests cite 
 | Authorization records (machine-read) and delivery records.
 |===
 
+== Operational procedures
+
+* xref:60-operations/apple-credential-runbook.adoc#cred-runbook[Apple credential runbook]: the operator's procedure and emergency actions around a staging delivery.
+
 == Record templates
 
 * xref:60-operations/templates/delivery-record.adoc#tpl-delivery-record[Delivery-record template]

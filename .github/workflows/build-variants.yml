@@ -175,6 +175,11 @@ jobs:
           tool/test_check_signing_authorization.sh
           tool/test_ios_hosted_signing.sh
 
+      # The local operator tool for the three temporary Apple credentials (WP-A1, docs/60-operations/apple-credential-runbook.adoc). Credential-free:
+      # a stand-in for `gh`, synthetic values and throwaway git repositories. Nothing here holds a credential or contacts GitHub or Apple.
+      - name: Test the Apple credential operator tool
+        run: tool/test_apple_credentials.sh
+
       # The Android release signing and verification (Issue #72), credential-free: the static
       # checks of android/app/build.gradle.kts and the ledgers, the verifier's ELF and fingerprint
       # code, the release driver's refusals and the credential-free state of the workflows. No

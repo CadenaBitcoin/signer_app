@@ -430,9 +430,9 @@ Its historical meaning is retained in xref:ch04-exceptions-and-reconciliation.ad
 | Credential provisioning, status verification and cleanup are supported by a local operator-controlled tool. The tool must not print credential values, create unnecessary persistent copies or retain them in logs or evidence.
 | CTO direction; DEC-28
 | D
-| No operator tool has been implemented.
-| NONE
-| WP-A1; xref:ch08-operator-credential-tool.adoc#ch08[Chapter 8].
+| `tool/apple_credentials.py` (WP-A1): implemented, tested credential-free, not yet operationally accepted.
+| PARTIAL
+| Operational acceptance after the `FQ-14` rehearsal and a supervised first use: WP-A1; xref:ch08-operator-credential-tool.adoc#ch08[Chapter 8].
 
 | CRD-06
 | Long-term Apple credential custody, recovery, continuity, privileges, rotation and revocation must be established. The previously proposed requirement for at least two custodians remains subject to explicit CTO resolution.

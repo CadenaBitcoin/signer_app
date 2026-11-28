@@ -12,7 +12,7 @@ ifndef::docsdir[:docsdir: ../]
 
 The specification states what the framework must be. This page states what exists. The two differ on purpose until the migration of xref:{specdir}ch09-migration-sequence.adoc#ch09[Chapter 9] is complete. The state words and evidence labels are those of the xref:{docsdir}00-front/conventions.adoc#conv-conventions[conventions page].
 
-*No target mechanism is active on any branch.* Magic, persistent allocation, the iOS-only staging promotion, version inheritance, persistent build records and the operator credential tool do not exist in the repository. A branch-by-branch activation table (Chapter 9, step P6) is not yet needed. It is added when the first of these reaches `development`.
+*No target mechanism is active on any branch.* Magic, persistent allocation, the iOS-only staging promotion, version inheritance, and persistent build records do not exist in the repository. The operator credential tool (`tool/apple_credentials.py`, WP-A1) is a local aid and not a delivery mechanism; it is implemented as described under _Temporary Apple credentials_. A branch-by-branch activation table (Chapter 9, step P6) is not yet needed. It is added when the first of the target delivery mechanisms reaches `development`.
 
 Where a row cites a decision (`DEC-NN`), the requirement is in Chapter 2. Where it cites an exception (`EXC-NN`), the disposition is in Chapter 4.
 
@@ -85,7 +85,7 @@ Where a row cites a decision (`DEC-NN`), the requirement is in Chapter 2. Where 
 | Temporary Apple credentials
 | Current, manual
 | Three secrets, provisioned for one authorized delivery and removed afterwards. The `10005002` delivery provisioned and verified them before the promotion merge, which is the order `DEC-28` makes the only supported one. They were removed afterwards (the record). The Admin key itself was not revoked. External custody is not verified (`DEC-09`, `UNR-02`).
-| The local operator tool, interruption handling and absence checks: `CRD-05`, WP-A1. Not implemented. Until then the manual procedure of `IOS_STAGING_DELIVERY.md` section 8.1 and Chapter 8 applies.
+| Implemented, not verified: the local operator tool, interruption handling and absence checks (`CRD-05`, WP-A1), `tool/apple_credentials.py` with the runbook `docs/60-operations/apple-credential-runbook.adoc`. Its credential-free tests pass and its read-only commands ran against the repository. It has not been used with a real credential, and cancellation and interruption on the platform (`FQ-14`) are not demonstrated. Until it is accepted, the first real use is a supervised rehearsal, and the manual procedure of `IOS_STAGING_DELIVERY.md` section 8.1 and Chapter 8 remains the reference.
 
 | Native `dlc_wallet` framework
 | Current
@@ -202,7 +202,7 @@ Work is tracked in issue #54 and its children; this page does not duplicate that
 
 * P2 (W1): done for staging. Outstanding from it: the production record separation (W4) and the items above.
 * `AUT-01` (verification of the written decision referenced by the record) is deferred to P6, WP-C2, and must be verified before the staging cutover.
-* P3: operator credential tool, infrastructure checks, repository hardening.
+* P3: the operator credential tool is implemented (WP-A1) and awaits its `FQ-14` rehearsal and supervised first use. Infrastructure checks (WP-A2) and repository hardening (WP-A3) are outstanding.
 * P4 and P5: investigation, then implementation, of Magic and persistent storage (W2).
 * P6 and P7: staging cutover (W3), then the first delivery under the revised architecture.
 * P8: migration of the remaining documents into the hierarchy.

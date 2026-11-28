@@ -122,6 +122,12 @@ Rules:
   scripts, temp files or command output.
 - Never log secrets. The never-log list and the HTTPS-only transport rule are in
   `docs/SECURITY_BOUNDARY.md`; do not weaken either, in any build mode.
+- Apple delivery credentials: never read an Apple `.p8` key file or the key and
+  issuer IDs, and never run `tool/apple_credentials.py provision` or `cleanup`
+  (except `--dry-run`). Those are performed by the human operator
+  (`docs/60-operations/apple-credential-runbook.adoc`). `status`,
+  `check-promotion`, `verify` and `--dry-run` read only metadata and may be run.
+  This is a governance instruction, not an access-control mechanism.
 
 ## 6. Sensitive code — investigate first, never "clean up"
 
