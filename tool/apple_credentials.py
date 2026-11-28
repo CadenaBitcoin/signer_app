@@ -100,8 +100,12 @@ def register_secret(value):
 
 
 def scrub(text):
+    """Blank out every occurrence of a registered value. By position, not by str.replace: the value itself is only searched for, never copied into the result."""
     for part in sorted(_SCRUB, key=len, reverse=True):
-        text = text.replace(part, "[REDACTED]")
+        size, i = len(part), text.find(part)
+        while i != -1:
+            text = text[:i] + "[REDACTED]" + text[i + size:]
+            i = text.find(part, i + len("[REDACTED]"))
     return text
 
 

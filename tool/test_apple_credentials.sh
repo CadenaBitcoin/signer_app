@@ -54,6 +54,7 @@ mkrepo() { # NAME MODE(authorized|withdrawn|badblob|badversion) -> prints the co
   local d="$tmp/repos/$1" mode="$2"; mkdir -p "$d"
   git -C "$root" archive HEAD tool .github/workflows config/release/authorization pubspec.yaml | tar -x -C "$d"
   cp "$tool" "$d/tool/apple_credentials.py"   # the checkout the tool runs from is the fixture: its gate is the one that is executed
+  rm -rf "$d/tool/test_apple_credentials.sh" "$d/tool/fixtures/apple_credentials"   # the fixtures need the tool and the gates, not the tests (whose source holds the sentinel literals)
   local exp ver; exp="$(bash "$d/tool/check_staging_authorization.sh" --print-expected --tools-root "$d")"
   ver="$(sed -n 's/^version:[[:space:]]*//p' "$d/pubspec.yaml" | head -n1 | tr -d '[:space:]')"
   [ "$mode" != badversion ] || ver="9.9.9+1"
@@ -94,7 +95,7 @@ reset() { # restore the resting state: a ready promotion PR #160 of $SRC, nothin
 import json, sys, datetime
 path, src, tip = sys.argv[1:4]
 now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-def env(branch): return {"exists": True, "reviewers": 2, "admin_bypass": False, "custom": True, "protected": False, "branches": [branch], "secrets": {"UNRELATED_SECRET": {"updated_at": now}}}
+def env(branch): return {"exists": True, "reviewers": 2, "admin_bypass": False, "custom": True, "protected": False, "branches": [branch], "items": {"UNRELATED_SECRET": {"updated_at": now}}}
 state = {
   "login": "CadenaWizard", "repo": "CadenaBitcoin/signer_app",
   "envs": {"ios-hosted-signing-stg": env("staging"), "ios-hosted-signing": env("development")},
@@ -109,7 +110,7 @@ json.dump(state, open(path, "w"))
 PY
 }
 E_STG='s["envs"]["ios-hosted-signing-stg"]'; E_PRD='s["envs"]["ios-hosted-signing"]'
-provisioned() { st "${E_STG}[\"secrets\"].update({'$P8': sec(0.2), '$KID': sec(0.2), '$ISS': sec(0.2)})"; }
+provisioned() { st "${E_STG}[\"items\"].update({'$P8': sec(0.2), '$KID': sec(0.2), '$ISS': sec(0.2)})"; }
 
 # ------------------------------------------------------------------ running the tool
 OUT=""; RC=0; N=0
@@ -165,9 +166,9 @@ echo "== status"
 reset; run status
 rc_is 0 && has "none of the three names" && has "EXPOSURE: none" && has "Organization Dependabot secrets are outside"; chk "status at rest: nothing present, no exposure, org Dependabot scope declared out of scope (0)" $?
 has "ios-hosted-signing-stg" && has "2 required reviewer" && has "deployment branches ['staging']"; chk "status reports observed environment protection" $?
-reset; st "${E_STG}[\"secrets\"].update({'$P8': sec(1.5)})"; run status
+reset; st "${E_STG}[\"items\"].update({'$P8': sec(1.5)})"; run status
 rc_is 0 && has "PRESENT" && has "EXPOSURE: began" && has "elapsed 1h"; chk "status shows presence, start time and elapsed exposure (0)" $?
-reset; st "${E_STG}[\"secrets\"].update({'$P8': sec(5)})"; run status
+reset; st "${E_STG}[\"items\"].update({'$P8': sec(5)})"; run status
 rc_is 11 && has "LIMIT EXCEEDED"; chk "status past the 4-hour operator limit says so (11)" $?
 reset; st "s['runs'].append({'id': 77, 'status': 'waiting', 'path': '.github/workflows/ios-staging-delivery.yml', 'html_url': 'https://example.invalid/run/77'})"; run status
 rc_is 0 && has "RUNNING" && has "gh run cancel" && has "never cancels"; chk "status lists a waiting run and only PRINTS the cancel command" $?
@@ -204,11 +205,11 @@ reset; st "s['runs'].append({'id': 6, 'status': 'queued', 'path': '.github/workf
 rc_is 10; chk "a queued production signing run also blocks (10)" $?
 reset; st "s['runs'].append({'id': 7, 'status': 'in_progress', 'path': '.github/workflows/build-variants.yml', 'html_url': 'u'})"; run check-promotion --env staging --pr 160
 rc_is 0; chk "an unrelated running workflow does not block (0)" $?
-reset; st "${E_STG}[\"secrets\"].update({'$KID': sec()})"; run check-promotion --env staging --pr 160
+reset; st "${E_STG}[\"items\"].update({'$KID': sec()})"; run check-promotion --env staging --pr 160
 rc_is 11 && has "already present"; chk "an already-present designated credential: unexpected state (11)" $?
 reset; st "s['repo_actions'].update({'$ISS': sec()})"; run check-promotion --env staging --pr 160
 rc_is 11 && has "repository Actions secrets"; chk "a designated name at repository scope: unexpected state (11)" $?
-reset; st "${E_PRD}[\"secrets\"].update({'$P8': sec()})"; run check-promotion --env staging --pr 160
+reset; st "${E_PRD}[\"items\"].update({'$P8': sec()})"; run check-promotion --env staging --pr 160
 rc_is 11 && has "environment ios-hosted-signing (production)"; chk "a designated name in the OTHER environment: unexpected state (11)" $?
 reset; st "s['org_actions'].update({'$P8': sec()})"; run check-promotion --env staging --pr 160
 rc_is 11; chk "a designated name at organization Actions scope: unexpected state (11)" $?
@@ -287,9 +288,9 @@ reset; tty -- provision --env staging --repo $REPO --pr 160 --p8-file "$P8FILE"
 rc_is 2 && has "--source, --target"; chk "provision without the checked source and target is refused (2)" $?
 use withdrawn; reset; tty -- provision --env staging --repo $REPO --pr 160 --source $SRC --target $TIP0 --p8-file "$P8FILE" --key-id-file "$KIDFILE" --issuer-id-file "$ISSFILE"
 rc_is 10 && has "Nothing was uploaded. No credential was read" && [ "$(writes)" -eq 0 ]; chk "a withdrawn authorization refuses provisioning (10), no write" $?
-use ok; reset; st "${E_STG}[\"secrets\"].update({'$P8': {'updated_at': '2026-01-01T00:00:00Z', 'sha': 'untouched'}})"
+use ok; reset; st "${E_STG}[\"items\"].update({'$P8': {'updated_at': '2026-01-01T00:00:00Z', 'sha': 'untouched'}})"
 tty -- provision --env staging --repo $REPO --pr 160 --source $SRC --target $TIP0 --p8-file "$P8FILE" --key-id-file "$KIDFILE" --issuer-id-file "$ISSFILE"
-rc_is 11 && [ "$(writes)" -eq 0 ] && [ "$(python3 -I -c "import json;print(json.load(open('$FAKE_GH_STATE'))['envs']['$STG']['secrets']['$P8']['sha'])")" = untouched ]; chk "an existing designated credential refuses provisioning (11) and is never overwritten" $?
+rc_is 11 && [ "$(writes)" -eq 0 ] && [ "$(python3 -I -c "import json;print(json.load(open('$FAKE_GH_STATE'))['envs']['$STG']['items']['$P8']['sha'])")" = untouched ]; chk "an existing designated credential refuses provisioning (11) and is never overwritten" $?
 reset; tty -- provision --env staging --repo $REPO --pr 160 --source $SRC --target $TIP1 --p8-file "$P8FILE" --key-id-file "$KIDFILE" --issuer-id-file "$ISSFILE"
 rc_is 10 && has "STALE" && [ "$(writes)" -eq 0 ]; chk "a stale TARGET commit refuses provisioning (10)" $?
 reset; tty -- provision --env staging --repo $REPO --pr 160 --source $SRC_WD --target $TIP0 --p8-file "$P8FILE" --key-id-file "$KIDFILE" --issuer-id-file "$ISSFILE"
@@ -316,8 +317,8 @@ rc_is 10 && [ "$(writes)" -eq 0 ]; chk "a delivery run appearing after the check
 echo "== provision: success, exact operations, confidentiality"
 reset; tty "$STG" "$S_KID" "$S_ISS" -- provision --env staging --repo $REPO --pr 160 --source $SRC --target $TIP0 --p8-file "$P8FILE"
 rc_is 0 && has "PROVISIONED" && has "EXPOSURE: began" && has "AUDIT "; chk "interactive provisioning with hidden prompts succeeds (0)" $?
-[ "$(secrets_in "s['envs']['$STG']['secrets']")" = "$ISS,$KID,$P8,UNRELATED_SECRET" ]; chk "exactly the three designated names are now in the staging environment, beside the unrelated one" $?
-[ "$(secrets_in "s['envs']['$PRD']['secrets']")" = "UNRELATED_SECRET" ] && [ "$(secrets_in "s['repo_actions']")" = "UNRELATED_REPO_SECRET" ]; chk "nothing was placed in the production environment or at repository scope" $?
+[ "$(secrets_in "s['envs']['$STG']['items']")" = "$ISS,$KID,$P8,UNRELATED_SECRET" ]; chk "exactly the three designated names are now in the staging environment, beside the unrelated one" $?
+[ "$(secrets_in "s['envs']['$PRD']['items']")" = "UNRELATED_SECRET" ] && [ "$(secrets_in "s['repo_actions']")" = "UNRELATED_REPO_SECRET" ]; chk "nothing was placed in the production environment or at repository scope" $?
 python3 -I - "$FAKE_GH_LOG" "$REPO" "$STG" "$want_p8" "$want_kid" "$want_iss" <<'PY'
 import json, sys
 log, repo, env, p8, kid, iss = sys.argv[1:7]
@@ -331,7 +332,7 @@ leak=0; for s in "${SENTINELS[@]}"; do grep -rqF -- "$s" "$tmp/out" "$FAKE_GH_LO
 [ "$leak" -eq 0 ]; chk "no credential value appears in the terminal transcript (hidden input is not echoed), in the argument log, or in the state" $?
 has "AUDIT ts=" && has "op=provision" && has "result=provisioned" && has "operator=CadenaWizard"; chk "the audit line names operator, repository, environment, operation and result" $?
 reset; tty "$STG" -- provision --env staging --repo $REPO --pr 160 --source $SRC --target $TIP0 --p8-file "$P8FILE" --key-id-file "$KIDFILE" --issuer-id-file "$ISSFILE"
-rc_is 0 && [ "$(secrets_in "s['envs']['$STG']['secrets']")" = "$ISS,$KID,$P8,UNRELATED_SECRET" ]; chk "credential files for the key ID and issuer ID work as well (0)" $?
+rc_is 0 && [ "$(secrets_in "s['envs']['$STG']['items']")" = "$ISS,$KID,$P8,UNRELATED_SECRET" ]; chk "credential files for the key ID and issuer ID work as well (0)" $?
 python3 -I - "$FAKE_GH_LOG" "$want_p8" "$want_kid" "$want_iss" <<'PY'
 import json, sys
 sets = [json.loads(l)["stdin_sha256"] for l in open(sys.argv[1]) if json.loads(l)["argv"][:2] == ["secret", "set"]]
@@ -369,28 +370,38 @@ except m.Fatal as e:
 PY
 chk "hidden input fails CLOSED when secure terminal input is unavailable (no visible fallback)" $?
 
+python3 -I - "$tool" <<'PY'
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("ac", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+m.register_secret("-----BEGIN PRIVATE KEY-----\nZZZZ1111SYNTHETIC\n-----END PRIVATE KEY-----"); m.register_secret("KEYID12345")
+text = "a KEYID12345 b KEYID12345KEYID12345 c ZZZZ1111SYNTHETIC d -----BEGIN PRIVATE KEY----- e"
+out = m.scrub(text)
+sys.exit(0 if "KEYID12345" not in out and "ZZZZ1111SYNTHETIC" not in out and "BEGIN PRIVATE KEY" not in out and out.count("[REDACTED]") == 5 and out.startswith("a [REDACTED] b") else 1)
+PY
+chk "the output scrubber removes every occurrence of a registered value, adjacent and repeated ones included, and each line of a multi-line key" $?
+
 echo "== provision: partial, ambiguous and failed uploads"
 prov() { tty "$STG" -- provision --env staging --repo $REPO --pr 160 --source "$SRC" --target $TIP0 --p8-file "$P8FILE" --key-id-file "$KIDFILE" --issuer-id-file "$ISSFILE"; }
 for n in 1 2 3; do
   reset; st "s['faults']['set']={'nth':$n,'mode':'reject'}"; prov
-  rc_is 14 && has "DID NOT COMPLETE" && has "Rolled back: absence is VERIFIED" && ! has "UNRESOLVED UPLOAD OUTCOME" && [ "$(secrets_in "s['envs']['$STG']['secrets']")" = "UNRELATED_SECRET" ]; chk "upload $n of 3 rejected: provisioning stops (14), what was uploaded is removed, absence verified" $?
+  rc_is 14 && has "DID NOT COMPLETE" && has "Rolled back: absence is VERIFIED" && ! has "UNRESOLVED UPLOAD OUTCOME" && [ "$(secrets_in "s['envs']['$STG']['items']")" = "UNRELATED_SECRET" ]; chk "upload $n of 3 rejected: provisioning stops (14), what was uploaded is removed, absence verified" $?
   [ "$(calls secret set)" -eq "$n" ]; chk "...and no further upload was attempted after the failure" $?
   d="$(deleted)"; case $n in 1) [ -z "$d" ];; 2) [ "$d" = "$P8" ];; 3) [ "$d" = "$P8,$KID" ];; esac; chk "...only the credentials actually present were deleted (deleted: ${d:-none}); the unrelated secret was not touched" $?
 done
 reset; st "s['faults']['set']={'nth':2,'mode':'accepted_error','hidden_polls':1}"; prov
-rc_is 14 && has "may or may not have accepted" && has "Rolled back: absence is VERIFIED at this moment" && has "UNRESOLVED UPLOAD OUTCOME" && has "NOT a guarantee of permanent absence" && has "after at least 5 minutes" && has "unresolved=yes" && [ "$(secrets_in "s['envs']['$STG']['secrets']")" = "UNRELATED_SECRET" ]; chk "ambiguous upload (error although GitHub accepted it, listed late): rollback inspects the REAL state, and finds and removes it (14)" $?
+rc_is 14 && has "may or may not have accepted" && has "Rolled back: absence is VERIFIED at this moment" && has "UNRESOLVED UPLOAD OUTCOME" && has "NOT a guarantee of permanent absence" && has "after at least 5 minutes" && has "unresolved=yes" && [ "$(secrets_in "s['envs']['$STG']['items']")" = "UNRELATED_SECRET" ]; chk "ambiguous upload (error although GitHub accepted it, listed late): rollback inspects the REAL state, and finds and removes it (14)" $?
 reset; st "s['faults']['set']={'nth':3,'mode':'accepted_502'}"; prov
-rc_is 14 && [ "$(secrets_in "s['envs']['$STG']['secrets']")" = "UNRELATED_SECRET" ] && has "UNRESOLVED UPLOAD OUTCOME"; chk "ambiguous upload (HTTP 502 although accepted): the stored secret is removed (14) and the outcome is announced as unresolved" $?
+rc_is 14 && [ "$(secrets_in "s['envs']['$STG']['items']")" = "UNRELATED_SECRET" ] && has "UNRESOLVED UPLOAD OUTCOME"; chk "ambiguous upload (HTTP 502 although accepted): the stored secret is removed (14) and the outcome is announced as unresolved" $?
 reset; st "s['faults']['set']={'nth':2,'mode':'lost'}"; prov
-rc_is 14 && has "may or may not have accepted" && has "UNRESOLVED UPLOAD OUTCOME" && [ "$(secrets_in "s['envs']['$STG']['secrets']")" = "UNRELATED_SECRET" ]; chk "ambiguous upload (connection lost, nothing stored): rolled back and verified (14), still announced as unresolved" $?
+rc_is 14 && has "may or may not have accepted" && has "UNRESOLVED UPLOAD OUTCOME" && [ "$(secrets_in "s['envs']['$STG']['items']")" = "UNRELATED_SECRET" ]; chk "ambiguous upload (connection lost, nothing stored): rolled back and verified (14), still announced as unresolved" $?
 reset; st "s['faults']['set']={'nth':3,'mode':'ok_hidden','hidden_polls':2}"; prov
-rc_is 14 && has "presence verification did not succeed" && [ "$(secrets_in "s['envs']['$STG']['secrets']")" = "UNRELATED_SECRET" ]; chk "success reported but presence cannot be verified: rolled back, never left half-verified (14)" $?
+rc_is 14 && has "presence verification did not succeed" && [ "$(secrets_in "s['envs']['$STG']['items']")" = "UNRELATED_SECRET" ]; chk "success reported but presence cannot be verified: rolled back, never left half-verified (14)" $?
 reset; st "s['faults']['set']={'nth':2,'mode':'reject'}; s['faults']['delete_fail']=['*']"; prov
-rc_is 14 && has "OPERATIONAL INCIDENT" && has "MAY remain" && [ "$(secrets_in "s['envs']['$STG']['secrets']")" = "$P8,UNRELATED_SECRET" ]; chk "rollback that cannot delete: an operational incident (14) with the credentials said to MAY remain, not 'absent'" $?
+rc_is 14 && has "OPERATIONAL INCIDENT" && has "MAY remain" && [ "$(secrets_in "s['envs']['$STG']['items']")" = "$P8,UNRELATED_SECRET" ]; chk "rollback that cannot delete: an operational incident (14) with the credentials said to MAY remain, not 'absent'" $?
 reset; st "s['faults']['set']={'nth':2,'mode':'reject'}; s['faults']['forbidden']=['environments/$STG/secrets']"; prov
 ! rc_is 0 && ! has "Rolled back: absence is VERIFIED"; chk "rollback whose inspection is forbidden never claims verified absence" $?
 reset; st "s['faults']['set_forbidden']=True"; prov
-rc_is 14 && has "HTTP 403" && [ "$(secrets_in "s['envs']['$STG']['secrets']")" = "UNRELATED_SECRET" ]; chk "insufficient permission to upload: refusal reported as HTTP 403 (14), nothing remains" $?
+rc_is 14 && has "HTTP 403" && [ "$(secrets_in "s['envs']['$STG']['items']")" = "UNRELATED_SECRET" ]; chk "insufficient permission to upload: refusal reported as HTTP 403 (14), nothing remains" $?
 reset; st "s['faults']['set']={'nth':2,'mode':'reject'}; s['faults']['echo_stdin']=True"; prov
 rc_is 14; chk "a hostile gh that echoes its input on failure: provisioning still rolls back (14)" $?
 leak=0; for s in "${SENTINELS[@]}"; do grep -qF -- "$s" <<<"$OUT" && leak=1; done
@@ -400,11 +411,11 @@ leak=0; for s in "${SENTINELS[@]}"; do grep -qF -- "$s" <<<"$OUT" && leak=1; don
 [ "$leak" -eq 0 ]; chk "an ambiguous failure that echoes the value leaks nothing either" $?
 reset; st "s['faults']['set_delay']=1.0"
 tty_sig INT 0.3 "Uploading the three" "$STG" -- provision --env staging --repo $REPO --pr 160 --source $SRC --target $TIP0 --p8-file "$P8FILE" --key-id-file "$KIDFILE" --issuer-id-file "$ISSFILE"
-rc_is 14 && has "interrupted by signal SIGINT" && has "Rolled back: absence is VERIFIED" && [ "$(secrets_in "s['envs']['$STG']['secrets']")" = "UNRELATED_SECRET" ]; chk "Ctrl-C during provisioning: the step in flight finishes, the rest is skipped, everything is rolled back and verified (14)" $?
+rc_is 14 && has "interrupted by signal SIGINT" && has "Rolled back: absence is VERIFIED" && [ "$(secrets_in "s['envs']['$STG']['items']")" = "UNRELATED_SECRET" ]; chk "Ctrl-C during provisioning: the step in flight finishes, the rest is skipped, everything is rolled back and verified (14)" $?
 ! has "Traceback"; chk "...without a traceback" $?
 reset; st "s['faults']['set_delay']=1.0"
 tty_sig TERM 0.3 "Uploading the three" "$STG" -- provision --env staging --repo $REPO --pr 160 --source $SRC --target $TIP0 --p8-file "$P8FILE" --key-id-file "$KIDFILE" --issuer-id-file "$ISSFILE"
-rc_is 14 && has "SIGTERM" && [ "$(secrets_in "s['envs']['$STG']['secrets']")" = "UNRELATED_SECRET" ]; chk "SIGTERM during provisioning is handled the same way (14)" $?
+rc_is 14 && has "SIGTERM" && [ "$(secrets_in "s['envs']['$STG']['items']")" = "UNRELATED_SECRET" ]; chk "SIGTERM during provisioning is handled the same way (14)" $?
 mkdir -p "$tmp/slow"; printf '#!/bin/sh\nexec sleep 5\n' > "$tmp/slow/gh"; chmod +x "$tmp/slow/gh"
 PATH="$tmp/slow:$PATH" python3 -I - "$tool" <<'PY'
 import importlib.util, sys
@@ -442,15 +453,15 @@ reset; st "${E_PRD}['exists']=False"; run verify --expect absent
 rc_is 12; chk "a signing environment that cannot be found is not verified absence (12)" $?
 reset; provisioned; run verify --env staging --expect present
 rc_is 0 && has "RESULT: PRESENT" && has "does not show that the values are correct"; chk "verify --expect present with all three in the right place: 0" $?
-reset; st "${E_STG}[\"secrets\"].update({'$P8': sec(0.2), '$KID': sec(0.2)})"; run verify --env staging --expect present
+reset; st "${E_STG}[\"items\"].update({'$P8': sec(0.2), '$KID': sec(0.2)})"; run verify --env staging --expect present
 rc_is 11 && has "$ISS missing"; chk "only two of three present: 11, the missing name is named" $?
-reset; provisioned; st "${E_PRD}[\"secrets\"].update({'$P8': sec()})"; run verify --env staging --expect present
+reset; provisioned; st "${E_PRD}[\"items\"].update({'$P8': sec()})"; run verify --env staging --expect present
 rc_is 11 && has "UNEXPECTED PLACEMENT"; chk "present, but also in the other environment: 11" $?
 reset; provisioned; st "s['repo_actions'].update({'$KID': sec()})"; run verify --env staging --expect present
 rc_is 11 && has "UNEXPECTED PLACEMENT"; chk "present, but also at repository scope: 11" $?
 reset; provisioned; st "s['faults']['forbidden']=['organization-secrets']"; run verify --env staging --expect present
 rc_is 12 && has "INCOMPLETE"; chk "present, but a prohibited scope cannot be inspected: 12" $?
-reset; st "${E_STG}[\"secrets\"].update({'$P8': sec(4.5), '$KID': sec(4.4), '$ISS': sec(4.3)})"; run verify --env staging --expect present
+reset; st "${E_STG}[\"items\"].update({'$P8': sec(4.5), '$KID': sec(4.4), '$ISS': sec(4.3)})"; run verify --env staging --expect present
 rc_is 11 && has "EXPOSURE LIMIT EXCEEDED"; chk "present past the 4-hour limit: 11, 'run cleanup now'" $?
 reset; provisioned; run verify --env staging --expect present --pr 160 --source $SRC --target $TIP0
 rc_is 0 && has "unchanged since it was checked" && has "Merging remains the Maintainer's decision"; chk "before the merge, an unchanged promotion re-verifies (0)" $?
@@ -485,18 +496,18 @@ rc_is 2 && has "interactive terminal" && [ "$(writes)" -eq 0 ]; chk "without a t
 reset; provisioned; st "s['login']='someone-else'"; tty -- "${CLEAN[@]}"
 rc_is 12 && has "Authenticated as someone-else" && [ "$(writes)" -eq 0 ]; chk "the wrong GitHub account may not remove (12)" $?
 reset; provisioned; tty -- "${CLEAN[@]}"
-rc_is 0 && has "CLEANUP COMPLETE" && has "Absence is VERIFIED" && [ "$(secrets_in "s['envs']['$STG']['secrets']")" = "UNRELATED_SECRET" ]; chk "cleanup removes the three and verifies absence (0)" $?
+rc_is 0 && has "CLEANUP COMPLETE" && has "Absence is VERIFIED" && [ "$(secrets_in "s['envs']['$STG']['items']")" = "UNRELATED_SECRET" ]; chk "cleanup removes the three and verifies absence (0)" $?
 [ "$(deleted)" = "$P8,$KID,$ISS" ] && [ "$(secrets_in "s['repo_actions']")" = "UNRELATED_REPO_SECRET" ]; chk "...touching only the three designated names (the unrelated secrets remain)" $?
 has "did not revoke the Apple key"; chk "...and says that the Apple key itself is not revoked" $?
 tty -- "${CLEAN[@]}"
 rc_is 0 && has "CLEANUP COMPLETE"; chk "cleanup is safe to repeat: already absent is not an error (0)" $?
 reset; provisioned; tty -- "${CLEAN[@]}"; : > "$FAKE_GH_LOG"; tty -- "${CLEAN[@]}"
 rc_is 0 && [ "$(deleted)" = "" ]; chk "...and the repeat issues no delete at all" $?
-reset; st "${E_STG}[\"secrets\"].update({'$KID': sec()})"; tty -- "${CLEAN[@]}"
+reset; st "${E_STG}[\"items\"].update({'$KID': sec()})"; tty -- "${CLEAN[@]}"
 rc_is 0 && [ "$(deleted)" = "$KID" ]; chk "partial provisioning left over: only the name that is there is removed (0)" $?
 reset; provisioned; st "s['prs']['160'].update(state='MERGED', mergedAt='x'); s['runs'].append({'id':1,'status':'in_progress','path':'.github/workflows/ios-staging-delivery.yml','html_url':'u'})"; use withdrawn; tty -- "${CLEAN[@]}"; use ok
 rc_is 0 && has "CLEANUP COMPLETE"; chk "cleanup does not depend on readiness: merged PR, withdrawn authorization, a run in flight (0)" $?
-reset; st "${E_STG}[\"secrets\"].update({'$P8': sec(9), '$KID': sec(9), '$ISS': sec(9)})"; tty -- "${CLEAN[@]}"
+reset; st "${E_STG}[\"items\"].update({'$P8': sec(9), '$KID': sec(9), '$ISS': sec(9)})"; tty -- "${CLEAN[@]}"
 rc_is 0 && has "LIMIT EXCEEDED"; chk "cleanup stays available after the exposure deadline has passed (0)" $?
 reset; provisioned; st "s['faults']['delete_fail']=['*']"; tty -- "${CLEAN[@]}"
 rc_is 15 && has "CLEANUP INCOMPLETE" && has "STILL PRESENT"; chk "deletes that fail: cleanup incomplete (15), credentials said to be still present" $?
@@ -507,17 +518,17 @@ for sc in "${SCOPE_PATHS[@]}"; do
   rc_is 15 && ! has "CLEANUP COMPLETE" && ! has "VERIFIED ABSENT"; chk "cleanup with scope '$sc' not inspectable: incomplete (15), never reported complete" $?
 done
 reset; provisioned; st "s['faults']['forbidden']=['organization-secrets']"; tty -- "${CLEAN[@]}"
-rc_is 15 && has "absence is NOT verified" && [ "$(secrets_in "s['envs']['$STG']['secrets']")" = "UNRELATED_SECRET" ]; chk "removed, but a scope cannot be inspected: 15 'not verified', never success" $?
+rc_is 15 && has "absence is NOT verified" && [ "$(secrets_in "s['envs']['$STG']['items']")" = "UNRELATED_SECRET" ]; chk "removed, but a scope cannot be inspected: 15 'not verified', never success" $?
 reset; provisioned; st "s['repo_actions'].update({'$P8': sec()})"; tty -- "${CLEAN[@]}"
 rc_is 11 && has "present elsewhere" && [ "$(secrets_in "s['repo_actions']")" = "$P8,UNRELATED_REPO_SECRET" ]; chk "a designated name at repository scope is REPORTED, not deleted (11)" $?
 reset; provisioned; st "s['faults']['delete_delay']=0.6"; tty_sig INT 0.3 "Removing. Signals are held" -- "${CLEAN[@]}"
-rc_is 0 && has "interrupt was received" && [ "$(secrets_in "s['envs']['$STG']['secrets']")" = "UNRELATED_SECRET" ]; chk "Ctrl-C during cleanup: removal is finished and verified first (0)" $?
+rc_is 0 && has "interrupt was received" && [ "$(secrets_in "s['envs']['$STG']['items']")" = "UNRELATED_SECRET" ]; chk "Ctrl-C during cleanup: removal is finished and verified first (0)" $?
 reset; provisioned; run cleanup --env staging --repo $REPO --dry-run
 rc_is 0 && has "PLAN: would remove" && [ "$(writes)" -eq 0 ]; chk "cleanup --dry-run reports the plan and deletes nothing (0)" $?
-reset; st "${E_PRD}[\"secrets\"].update({'$P8': sec(), '$KID': sec(), '$ISS': sec()})"; tty -- cleanup --env production --repo $REPO
-rc_is 0 && [ "$(secrets_in "s['envs']['$PRD']['secrets']")" = "UNRELATED_SECRET" ]; chk "production cleanup is supported (0)" $?
-reset; provisioned; st "${E_PRD}[\"secrets\"].update({'$P8': sec()})"; tty -- "${CLEAN[@]}"
-rc_is 11 && [ "$(secrets_in "s['envs']['$PRD']['secrets']")" = "$P8,UNRELATED_SECRET" ]; chk "cleanup of staging does not remove the name found in production (reported, 11)" $?
+reset; st "${E_PRD}[\"items\"].update({'$P8': sec(), '$KID': sec(), '$ISS': sec()})"; tty -- cleanup --env production --repo $REPO
+rc_is 0 && [ "$(secrets_in "s['envs']['$PRD']['items']")" = "UNRELATED_SECRET" ]; chk "production cleanup is supported (0)" $?
+reset; provisioned; st "${E_PRD}[\"items\"].update({'$P8': sec()})"; tty -- "${CLEAN[@]}"
+rc_is 11 && [ "$(secrets_in "s['envs']['$PRD']['items']")" = "$P8,UNRELATED_SECRET" ]; chk "cleanup of staging does not remove the name found in production (reported, 11)" $?
 
 echo "== boundaries of the tool itself"
 reset; run verify --env production --expect present

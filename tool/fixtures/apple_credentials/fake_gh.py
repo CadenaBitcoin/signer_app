@@ -113,7 +113,7 @@ def api(st, faults, repo, path):
             print(json.dumps({"total_count": len(env["branches"]), "branch_policies": [{"name": b, "type": "branch"} for b in env["branches"]]}))
             return
         if sub == "/secrets":
-            collection = env["secrets"]
+            collection = env["items"]
             polls = True
     elif rest == "actions/secrets":
         collection, polls = st["repo_actions"], False
@@ -193,7 +193,7 @@ def secret_set(st, faults, repo, argv, stdin):
             fail(422, "Validation Failed")
         sys.stderr.write("error: connection reset by peer " + ECHO.decode("utf-8", "replace") + "\n")
         sys.exit(1)
-    st["envs"][envname]["secrets"][name] = {"updated_at": now(), "sha": hashlib.sha256(stdin).hexdigest(),
+    st["envs"][envname]["items"][name] = {"updated_at": now(), "sha": hashlib.sha256(stdin).hexdigest(),
                                             "hidden_polls": f.get("hidden_polls", 0) if mode else 0}
     save(st)
     if mode == "accepted_error":
@@ -213,9 +213,9 @@ def secret_delete(st, faults, repo, argv):
     bad = faults.get("delete_fail", [])
     if "*" in bad or name in bad:
         fail(500, "Server Error")
-    if name not in st["envs"][envname]["secrets"]:
+    if name not in st["envs"][envname]["items"]:
         fail(404, "Not Found")
-    del st["envs"][envname]["secrets"][name]
+    del st["envs"][envname]["items"][name]
     save(st)
     print("Deleted secret %s from %s" % (name, envname))
 
