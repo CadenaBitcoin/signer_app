@@ -12,7 +12,7 @@ ifndef::docsdir[:docsdir: ../]
 
 The specification states what the framework must be. This page states what exists. The two differ on purpose until the migration of xref:{specdir}ch09-migration-sequence.adoc#ch09[Chapter 9] is complete. The state words and evidence labels are those of the xref:{docsdir}00-front/conventions.adoc#conv-conventions[conventions page].
 
-*No target mechanism is active on any branch.* Magic, persistent allocation, the iOS-only staging promotion, version inheritance, and persistent build records do not exist in the repository. The operator credential tool (`tool/apple_credentials.py`, WP-A1) is a local aid and not a delivery mechanism; it is implemented as described under _Temporary Apple credentials_. A branch-by-branch activation table (Chapter 9, step P6) is not yet needed. It is added when the first of the target delivery mechanisms reaches `development`.
+*Only one target mechanism exists, and it is not yet operationally verified:* Magic, the manual staging APK build with allocated build numbers and persistent releases (`.github/workflows/magic.yml`; see its row). The iOS-only staging promotion, version inheritance and durable delivery records do not exist in the repository. The operator credential tool (`tool/apple_credentials.py`, WP-A1) is a local aid and not a delivery mechanism; it is implemented as described under _Temporary Apple credentials_. A branch-by-branch activation table (Chapter 9, step P6) is not yet needed. It is added when the first of the target delivery mechanisms reaches `development`.
 
 Where a row cites a decision (`DEC-NN`), the requirement is in Chapter 2. Where it cites an exception (`EXC-NN`), the disposition is in Chapter 4.
 
@@ -40,7 +40,7 @@ Where a row cites a decision (`DEC-NN`), the requirement is in Chapter 2. Where 
 | Consumption of build numbers
 | Current, human-controlled
 | A failed or interrupted delivery is recovered through a new build number, a new written decision and a new reviewed promotion (`DEC-13`). Nothing enforces it automatically (`VER-04`). Demonstrated by the recovery from `10005001` to `10005002`.
-| Allocation before compilation by Magic: `DEC-32`. Not implemented.
+| Allocation before compilation by Magic: `DEC-32`. Implemented for the Android staging build, not verified in operation (see _Magic_). The staging iOS delivery does not yet inherit it.
 
 | Release identifiers `vX.Y.Z-rc.N`
 | Current, superseded
@@ -52,7 +52,12 @@ Where a row cites a decision (`DEC-NN`), the requirement is in Chapter 2. Where 
 | A push to `staging` runs `build-variants` (`android-staging-apk`, `ios-staging`), `android-ci-validation`, `ios-ci-validation`, and `ios-staging-delivery` (which refuses unless its authorization record says `AUTHORIZED`). A push to `production` runs the three production variants of `build-variants`. `build-variants` and `android-ci-validation` can be started by hand. (`docs/RELEASE_TRIGGERS.md`; workflow `on:` blocks.)
 | Magic by hand; the staging promotion delivers iOS only; the production promotion builds three artifacts: `DEC-33` to `DEC-36`, `DEC-39`. Not implemented.
 
-| Android staging APK
+| Magic: manual staging APK build
+| Implemented, not verified
+| `.github/workflows/magic.yml` and `tool/magic.py`, run by hand on `development` (`docs/60-operations/magic-runbook.adoc`). It allocates the next build number of the version in `pubspec.yaml` as a git tag `magic/X.Y.Z+N` at the source commit, builds the staging APK with the existing release build, `tool/verify_artifact.sh` and the build manifest, and publishes it as a GitHub pre-release with its manifest and evidence. `pubspec.yaml` is not changed (development takes only reviewed pull requests): its build number is the floor of the sequence. Credential-free tests pass (`tool/test_magic.sh`); the first live run, in-place update behavior and the hosted token's permissions are not demonstrated.
+| Operational acceptance: runs A, B, C of the runbook. Staging signing identity `UNR-01 (a)`, access policy `UNR-01 (b)`. The promotion-triggered Android builds still exist: their consolidation, and inheritance by the iOS delivery, are the staging-promotion step.
+
+| Android staging APK (promotion and validation builds)
 | Current
 | A debug-signed CI validation build, "not approved for public distribution" (`docs/ANDROID_CI.md`). It uses the staging flavor and `config/build/staging.json`. No persistent signing identity or access policy exists (`EXC-03`).
 | Magic as the sole routine staging APK mechanism, persistent storage, signing identity via `UNR-01 (a)`: `DEC-32`, `DEC-35`, `DEC-39`.
@@ -203,7 +208,7 @@ Work is tracked in issue #54 and its children; this page does not duplicate that
 * P2 (W1): done for staging. Outstanding from it: the production record separation (W4) and the items above.
 * `AUT-01` (verification of the written decision referenced by the record) is deferred to P6, WP-C2, and must be verified before the staging cutover.
 * P3: the operator credential tool is implemented (WP-A1) and awaits its `FQ-14` rehearsal and supervised first use. Infrastructure checks (WP-A2) and repository hardening (WP-A3) are outstanding.
-* P4 and P5: investigation, then implementation, of Magic and persistent storage (W2).
+* P4 and P5: Magic and persistent storage are implemented without touching an authorization-bound file (no W2 change was needed) and await operational acceptance. Staging signing identity and access policy (`UNR-01`) remain open.
 * P6 and P7: staging cutover (W3), then the first delivery under the revised architecture.
 * P8: migration of the remaining documents into the hierarchy.
 * P9 and P10: production pipeline (W4), then a separate release authorization.

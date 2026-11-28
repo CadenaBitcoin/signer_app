@@ -77,6 +77,7 @@ These documents keep their paths. Authorization gates, workflows and tests cite 
 == Operational procedures
 
 * xref:60-operations/apple-credential-runbook.adoc#cred-runbook[Apple credential runbook]: the operator's procedure and emergency actions around a staging delivery.
+* xref:60-operations/magic-runbook.adoc#magic-runbook[Magic runbook]: the manual staging APK build, its build-number allocation and its GitHub pre-releases.
 
 == Record templates
 

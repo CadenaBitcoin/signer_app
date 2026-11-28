@@ -1,0 +1,260 @@
+# Magic: the manual staging Android build (DEC-32; docs/60-operations/magic-runbook.adoc).
+#
+# Run it by hand: Actions -> Magic -> Run workflow, on `development`. It allocates the next build number of the version in pubspec.yaml, builds the
+# staging APK of the exact current tip of `development` with that number, verifies it, and publishes it as a GitHub pre-release. Nothing starts it
+# automatically: there is no push, pull-request, tag, release or schedule trigger here, and no other workflow listens to the tags and releases it creates.
+#
+# What is reused, unchanged: the manual-run rule of tool/plan_build_variants.sh (development tip only), the Android job of build-variants.yml (the
+# release build of the staging flavor with the staging configuration, tool/verify_artifact.sh, tool/build_manifest.py), and the repository's temporary
+# debug signing. What is new: tool/magic.py (the allocation, the version of this runner's pubspec.yaml, the release) and the three jobs around the build.
+#
+#   allocate  (contents: write; runs no build code)  creates the tag magic/X.Y.Z+N at the source commit: the number is consumed from here on.
+#   build     (contents: read; runs the third-party build) builds and verifies with the allocated number. It can never write to the repository.
+#   publish   (contents: write; runs no build code)  re-verifies the finished APK and creates the release. A failed run publishes nothing and
+#             never changes an earlier release; its allocated number stays consumed (a tag without a release = a number whose build did not deliver).
+#
+# The APK is signed with the runner's temporary debug key: it is for testing only, and a build can be installed over an earlier one only if the signer
+# certificate is the same (the release notes show it). Staging and production remain separate applications (staging flavor, staging configuration).
+name: Magic
+
+on:
+  workflow_dispatch:
+
+# Least privilege by default; only `allocate` and `publish` raise it, for themselves.
+permissions:
+  contents: read
+
+# One Magic run at a time, and a queued run is never cancelled by another. (The atomic tag is the real guard: two runs can never hold the same number.)
+concurrency:
+  group: magic
+  cancel-in-progress: false
+
+env:
+  BUILD_VARIANT: android-staging-apk
+  BUILD_ENV: staging
+  BUILD_CONFIG_FILE: config/build/staging.json
+
+jobs:
+  allocate:
+    name: Allocate the build number
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    outputs:
+      version: ${{ steps.allocate.outputs.version }}
+      build: ${{ steps.allocate.outputs.build }}
+      tag: ${{ steps.allocate.outputs.tag }}
+      on_development: ${{ steps.origin.outputs.on_development }}
+    steps:
+      - name: Checkout exact commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      # The same rule as every manual staging build: the workflow of `development`, at the current tip of `development`, else nothing is allocated.
+      - name: Only the current tip of development
+        id: origin
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          if relation="$(gh api "repos/$REPO/compare/development...$GITHUB_SHA" --jq .status 2>/dev/null)" && printf '%s' "$relation" | grep -Eqx '[a-z]+'; then :; else relation=unknown; fi
+          echo "Commit $GITHUB_SHA relative to development: $relation"
+          tool/plan_build_variants.sh workflow_dispatch "$GITHUB_REF" "$BUILD_VARIANT" "" "" "$relation" > "$RUNNER_TEMP/origin-plan.txt"
+          echo "on_development=$(sed -n 's/^on_development=//p' "$RUNNER_TEMP/origin-plan.txt")" >> "$GITHUB_OUTPUT"
+
+      - name: Allocate the next build number (creates the tag at the source commit)
+        id: allocate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: python3 -I tool/magic.py allocate --repo "$REPO" --sha "$GITHUB_SHA"
+
+  build:
+    name: Build and verify the staging APK
+    needs: allocate
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      MAGIC_BUILD: ${{ needs.allocate.outputs.build }}
+      MAGIC_TAG: ${{ needs.allocate.outputs.tag }}
+      CADENA_COMMIT_ON_DEVELOPMENT: ${{ needs.allocate.outputs.on_development }}
+    steps:
+      - name: Checkout exact commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      # Only the build number of this runner's pubspec.yaml changes; the commit is the reviewed development commit. Every build and verification tool reads the
+      # version from that file, so each of them builds and checks exactly the allocated version without being changed.
+      - name: Apply the allocated build number (this runner only)
+        run: |
+          python3 -I tool/magic.py apply --build "$MAGIC_BUILD"
+          tool/verify_version.sh
+          sed -n 's/^version:/pubspec.yaml version:/p' pubspec.yaml
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter 3.35.3
+        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+        with:
+          flutter-version: "3.35.3"
+          channel: stable
+          cache: true
+
+      - name: Show toolchain
+        run: |
+          flutter config --jdk-dir "$JAVA_HOME"
+          flutter --version
+          java -version
+          echo "ANDROID_HOME=${ANDROID_HOME:-unset}"
+
+      - name: Resolve dependencies
+        run: |
+          flutter pub get --enforce-lockfile
+          (cd flutter_plugin/flutter_plugin && flutter pub get)
+
+      - name: Verify the build configuration
+        run: |
+          tool/verify_build_config.sh verify
+          resolved="$(tool/verify_build_config.sh resolve "$BUILD_CONFIG_FILE" "$BUILD_ENV")"
+          echo "$resolved"
+          if ! grep -qx "APP_ENV=$BUILD_ENV" <<<"$resolved"; then
+            echo "::error::$BUILD_CONFIG_FILE does not resolve to APP_ENV=$BUILD_ENV"
+            exit 1
+          fi
+
+      - name: Analyze (errors fail; pre-existing warnings/info do not)
+        run: flutter analyze --no-fatal-infos --no-fatal-warnings
+
+      - name: Build (android-staging-apk)
+        run: flutter build apk --release --flavor "$BUILD_ENV" --dart-define-from-file="$BUILD_CONFIG_FILE"
+
+      - name: Locate the built artifact
+        run: |
+          artifact="build/app/outputs/flutter-apk/app-${BUILD_ENV}-release.apk"
+          if [ ! -f "$artifact" ]; then
+            echo "::error::Expected artifact not found: $artifact"
+            find build/app/outputs -maxdepth 4 -type f 2>/dev/null | head -n 30
+            exit 1
+          fi
+          ls -l "$artifact"
+          echo "ARTIFACT_PATH=$artifact" >> "$GITHUB_ENV"
+
+      - name: Verify the built artifact (identity, version, signing, environment)
+        run: |
+          tool/verify_artifact.sh selftest apk "$BUILD_ENV" "$ARTIFACT_PATH" --signing debug
+          tool/verify_artifact.sh apk "$BUILD_ENV" "$ARTIFACT_PATH" --signing debug --evidence "$RUNNER_TEMP/artifact-evidence.txt"
+
+      - name: Record evidence and the build manifest
+        run: |
+          mkdir -p handover
+          flutter_version="$(flutter --version | head -n1)"
+          java_version="$(java -version 2>&1 | head -n1)"
+          {
+            echo "variant=$BUILD_VARIANT"
+            echo "build_command=flutter build apk --release --flavor $BUILD_ENV --dart-define-from-file=$BUILD_CONFIG_FILE"
+            echo "config_file=$BUILD_CONFIG_FILE"
+            echo "config_file_sha256=$(sha256sum "$BUILD_CONFIG_FILE" | cut -d' ' -f1)"
+            echo "commit=$GITHUB_SHA"
+            echo "ref=$GITHUB_REF_NAME"
+            echo "run=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID (attempt $GITHUB_RUN_ATTEMPT)"
+            echo "magic_tag=$MAGIC_TAG"
+            echo "flutter=$flutter_version"
+            echo "java=$java_version"
+            cat "$RUNNER_TEMP/artifact-evidence.txt"
+          } > handover/evidence.txt
+          {
+            echo "flutter=$flutter_version"
+            echo "dart=$(dart --version 2>&1 | awk '{print $4}')"
+            echo "java=$java_version"
+            echo "runner_image=${ImageOS:-unknown} ${ImageVersion:-unknown}"
+            sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$(sed -n 's/^sdk\.dir=//p' android/local.properties)}}"
+            echo "android_build_tools=$(find "$sdk/build-tools" -mindepth 1 -maxdepth 1 -printf '%f\n' | sort -V | tail -n1)"
+          } > "$RUNNER_TEMP/toolchain.txt"
+          python3 -I tool/build_manifest.py create --evidence handover/evidence.txt --toolchain "$RUNNER_TEMP/toolchain.txt" --out handover/manifest.json
+          python3 -I tool/build_manifest.py verify handover/manifest.json --repo . --evidence handover/evidence.txt --require-current
+          cp "$ARTIFACT_PATH" handover/app.apk
+          cat handover/evidence.txt
+
+      # A temporary handover to the publish job only (the persistent copy is the GitHub Release).
+      - name: Hand the verified build over to the publish job
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: magic-handover
+          path: handover/
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    name: Publish the GitHub pre-release
+    needs: [allocate, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      MAGIC_BUILD: ${{ needs.allocate.outputs.build }}
+      MAGIC_TAG: ${{ needs.allocate.outputs.tag }}
+    steps:
+      - name: Checkout exact commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Download the verified build
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: magic-handover
+          path: handover
+
+      # The APK is checked again here, independently of the build job and without any write access in this step: the same identity, version and
+      # signing checks, and the manifest against the evidence and the repository at this commit.
+      - name: Verify the handed-over build again
+        run: |
+          python3 -I tool/magic.py apply --build "$MAGIC_BUILD"
+          tool/verify_artifact.sh apk "$BUILD_ENV" handover/app.apk --signing debug --evidence "$RUNNER_TEMP/reverify.txt"
+          python3 -I tool/build_manifest.py verify handover/manifest.json --repo . --evidence handover/evidence.txt --require-current
+
+      - name: Create and publish the release (a pre-release, staging, not production)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          python3 -I tool/magic.py publish --repo "$REPO" --tag "$MAGIC_TAG" --sha "$GITHUB_SHA" \
+            --apk handover/app.apk --manifest handover/manifest.json --evidence handover/evidence.txt \
+            --run-url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          {
+            echo "### Magic: published"
+            echo
+            echo "Pre-release \`$MAGIC_TAG\`: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$MAGIC_TAG"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  # What happened to the allocated number, whatever happened to the build.
+  outcome:
+    name: Outcome of the allocated number
+    needs: [allocate, build, publish]
+    if: ${{ always() && needs.allocate.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Summarize
+        env:
+          TAG: ${{ needs.allocate.outputs.tag }}
+          BUILD_RESULT: ${{ needs.build.result }}
+          PUBLISH_RESULT: ${{ needs.publish.result }}
+        run: |
+          {
+            echo "### Magic: build number allocated"
+            echo
+            echo "- Allocation (tag): \`$TAG\` at \`$GITHUB_SHA\`. This number is consumed and is never reused."
+            echo "- Build: $BUILD_RESULT. Release: $PUBLISH_RESULT."
+            if [ "$PUBLISH_RESULT" != success ]; then
+              echo "- **No APK was delivered for this number.** Earlier releases are unchanged. Run Magic again to allocate the next number."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
