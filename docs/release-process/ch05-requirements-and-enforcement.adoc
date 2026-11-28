@@ -297,7 +297,7 @@ Its historical meaning is retained in xref:ch04-exceptions-and-reconciliation.ad
 | B
 | Existing authorization record references a written decision. The gate reportedly checks the authorization URL format only.
 | PARTIAL
-| Establish adequate verification of the referenced authorization and its authority: WP-A5, WP-C2.
+| Establish adequate verification of the referenced authorization and its authority: WP-C2 (P6), before the staging cutover. It is not part of P2 (erratum E-06).
 
 | AUT-02
 | Release authorization is recorded in a reviewed repository record and bound to the applicable version, application identity, certificate, native-library identity, workflow, gate and verification-tool identities.
@@ -702,7 +702,7 @@ The existence of a successfully built or signed artifact does not establish auth
 | B
 | Existing authorization records contain both machine-consumed information and explanatory prose.
 | PARTIAL
-| WP-A5; xref:ch07-machine-readable-state.adoc#ch07[Chapter 7].
+| WP-A5: staging at P2 (window W1), production at W4. xref:ch07-machine-readable-state.adoc#ch07[Chapter 7].
 
 | DOC-04
 | Proposed: authorization-bound implementation files should not depend on incidental documentation paths or wording where such dependencies have no operational purpose.

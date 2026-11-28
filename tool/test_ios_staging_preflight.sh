@@ -16,7 +16,7 @@ set -uo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 pf="$root/.github/workflows/ios-staging-archive-preflight.yml"
 dl="$root/.github/workflows/ios-staging-delivery.yml"
-rec="$root/docs/release-records/ios-staging-authorization.md"
+rec="$root/config/release/authorization/staging.record"
 pass=0; failed=0
 ok() { pass=$((pass + 1)); echo "ok   $1"; }
 bad() { failed=$((failed + 1)); echo "FAIL $1"; [ -z "${2:-}" ] || echo "     $2"; }
@@ -86,7 +86,7 @@ for frag in 'python3 -I tools/tool/validate_handover_archive.py list handover/Ru
   mine="$(printf '%s' "$frag" | sed 's#tools/tool#tool#')"
   printf '%s\n' "$dsign" | grep -F -- "$frag" >/dev/null && printf '%s\n' "$pjob" | grep -F -- "$mine" >/dev/null; chk "extraction command as in the signing job: ${mine%% --*}" $?
 done
-printf '%s\n' "$dsign" | grep -F -- '--print-field G2S-STAGING-DLC-WALLET-SHA256' >/dev/null && printf '%s\n' "$pjob" | grep -F -- '--print-field G2S-STAGING-DLC-WALLET-SHA256 --record docs/release-records/ios-staging-authorization.md' >/dev/null; chk "the pin is read from the record by the gate script, as in the signing job" $?
+printf '%s\n' "$dsign" | grep -F -- '--print-field G2S-STAGING-DLC-WALLET-SHA256' >/dev/null && printf '%s\n' "$pjob" | grep -F -- '--print-field G2S-STAGING-DLC-WALLET-SHA256 --record config/release/authorization/staging.record' >/dev/null; chk "the pin is read from the record by the gate script, as in the signing job" $?
 printf '%s\n' "$dsign" | grep -F -- 'actual="$(shasum -a 256 "$fw" | awk '"'"'{print $1}'"'"')"' >/dev/null && printf '%s\n' "$pjob" | grep -F -- 'actual="$(shasum -a 256 "$fw" | awk '"'"'{print $1}'"'"')"' >/dev/null; chk "the hash is computed with the same command" $?
 printf '%s\n' "$pjob" | grep -F -- '[ "$pbid" = "$BUNDLE_ID" ] && [ "$pbname" = "$DISPLAY_NAME" ] && [ "$pbver+$pbbld" = "$pubspec_version" ]' >/dev/null; chk "the archived app's identity and version are checked (bundle ID, name, pubspec version)" $?
 printf '%s\n' "$pjob" | grep -F 'preflight_result=$result' >/dev/null && printf '%s\n' "$pjob" | grep -F '[ "$result" != "MATCH" ]' >/dev/null; chk "a result other than MATCH fails the run (no silent green)" $?
@@ -135,11 +135,11 @@ PYEOF
 }
 sha() { printf '%s' "$1" | shasum -a 256 | awk '{print $1}'; }
 setup() { # $1 name $2 fw mode $3 fw content $4 pin ('' = no line)
-  local w="$tmp/$1"; rm -rf "$w"; mkdir -p "$w/docs/release-records" "$w/runner_temp" "$w/evidence"
+  local w="$tmp/$1"; rm -rf "$w"; mkdir -p "$w/config/release/authorization" "$w/runner_temp" "$w/evidence"
   cp -R "$root/tool" "$w/tool"
   cp -R "$root/.github" "$w/.github"   # the gate's record parser is the production gate's and wants the whole checkout
-  sed -E "s/^G2S-STAGING-DLC-WALLET-SHA256: .*/G2S-STAGING-DLC-WALLET-SHA256: $4/" "$rec" > "$w/docs/release-records/ios-staging-authorization.md"
-  [ -n "$4" ] || grep -vE '^G2S-STAGING-DLC-WALLET-SHA256:' "$rec" > "$w/docs/release-records/ios-staging-authorization.md"
+  sed -E "s/^G2S-STAGING-DLC-WALLET-SHA256: .*/G2S-STAGING-DLC-WALLET-SHA256: $4/" "$rec" > "$w/config/release/authorization/staging.record"
+  [ -n "$4" ] || grep -vE '^G2S-STAGING-DLC-WALLET-SHA256:' "$rec" > "$w/config/release/authorization/staging.record"
   printf 'version: 1.0.5+10005001\n' > "$w/pubspec.yaml"
   mkarchive "$w" "$2" "$3"
 }

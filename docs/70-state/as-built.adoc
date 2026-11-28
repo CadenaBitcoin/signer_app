@@ -6,7 +6,7 @@ ifndef::docsdir[:docsdir: ../]
 
 *Scope:* The current state of the release framework: mechanisms, authorization state, exceptions, documentation dependencies and outstanding work. It states implementation status. It defines no requirement.
 
-*Status:* Current as of `development` `b4eabbf` plus step P1 (2026-11-28). Maintained with every change that alters a mechanism listed here. Normative requirements are in the specification (xref:{specdir}index.adoc#ch01[Chapter 1] and following). This page changes no decision.
+*Status:* Current as of `development` `62e1631` plus step P2, controlled-change window W1 (2026-11-28). Branch-specific differences are stated in <<sta-branches>>. Maintained with every change that alters a mechanism listed here. Normative requirements are in the specification (xref:{specdir}index.adoc#ch01[Chapter 1] and following). This page changes no decision.
 
 == How to read this page
 
@@ -73,14 +73,14 @@ Where a row cites a decision (`DEC-NN`), the requirement is in Chapter 2. Where 
 | Staging promotion inherits version information from a Magic build and reports source differences: `DEC-33`, `EVD-06`, `EXC-13`. Not implemented.
 
 | Release authorization (staging)
-| Current
-| The record `docs/release-records/ios-staging-authorization.md` binds the version, the application identity, the certificate, the native library and the exact blobs of the workflow, the gate and seven tools. `tool/check_staging_authorization.sh` refuses unless the record says `AUTHORIZED`, and it reads the record on the current tip of `development`. 48 gate scenarios pass in the baseline run. The status at this commit is `WITHDRAWN`.
-| Structured data separate from prose (P2): `DOC-03`, WP-A5.
+| Current (on `development`)
+| The only machine-read authorization is the data file `config/release/authorization/staging.record` (16 `G2S-STAGING-*` lines, comment lines, no prose). It binds the version, the application identity, the certificate, the native library and the exact blobs of the workflow, the gate and seven tools. `tool/check_staging_authorization.sh` refuses unless the file says `AUTHORIZED`, and it reads the file on the current tip of `development`. The strict parser is unchanged: it is `tool/check_signing_authorization.sh --print-field`. The Markdown `docs/release-records/ios-staging-authorization.md` is documentation only and carries no authorization line; neither gate nor workflow reads it. The gate test (76 checks) passes, including the former-record tests and the old-gate tests, among them the mixed layout (a valid legacy authorization in the promoted commit, none on the migrated `development` tip), which fails closed. The status at this commit is `WITHDRAWN`. See <<sta-branches>> for `staging`.
+| Verification of the referenced decision (`AUT-01`): P6, WP-C2. Build selection (`AUT-10`): WP-C2. Not implemented.
 
 | Release authorization (production, iOS)
 | Current, withdrawn
-| The workflow `ios-hosted-signing.yml` runs only by hand. Its gate reads `docs/release-records/ios-1.0.4-1000035.md`, status `WITHDRAWN`. Upload exists behind the gate (PR #134); the workflow's name still says "no upload" (`REC-05`). The production pipeline is not operationally complete.
-| Production workflows and gate (W4, P9): `PRD-NN`.
+| The workflow `ios-hosted-signing.yml` runs only by hand. Its gate reads `docs/release-records/ios-1.0.4-1000035.md`, status `WITHDRAWN`. Upload exists behind the gate (PR #134); the workflow's name still says "no upload" (`REC-05`). The production pipeline is not operationally complete. The authorization data still sits inside the narrative record and the gate parses its prose (the `Record Status` line, the `APPROVED_SHA` row and the decision table). Step P2 changed none of this.
+| Production workflows, gate and record separation (W4, P9): `PRD-NN`, `DOC-03`.
 
 | Temporary Apple credentials
 | Current, manual
@@ -118,18 +118,39 @@ Today the version is the one declaration in `pubspec.yaml`, advanced by a review
 
 | iOS staging delivery
 | `WITHDRAWN`
-| `G2S-STAGING-STATUS` in `docs/release-records/ios-staging-authorization.md`. The live state is the record on the current tip of `development`.
+| `G2S-STAGING-STATUS` in `config/release/authorization/staging.record`. The live state is that file on the current tip of `development`.
 
 | iOS production signing
 | `WITHDRAWN`
 | `G2S-STATUS` in `docs/release-records/ios-1.0.4-1000035.md`.
 |===
 
-The authorization-bound files are those whose blobs the two records name. The gates print the expected values: `tool/check_staging_authorization.sh --print-expected --tools-root .` and `tool/check_signing_authorization.sh --print-expected --tools-root .`. At this commit they are, for staging, the workflow `ios-staging-delivery.yml`, the gate itself and seven tools, and for production, the workflow `ios-hosted-signing.yml`, the gate `check_signing_authorization.sh` and five tools. Step P1 changes none of them.
+The authorization-bound files are those whose blobs the two authorizations name. The gates print the expected values: `tool/check_staging_authorization.sh --print-expected --tools-root .` and `tool/check_signing_authorization.sh --print-expected --tools-root .`. At this commit they are, for staging, the workflow `ios-staging-delivery.yml`, the gate itself and seven tools, and for production, the workflow `ios-hosted-signing.yml`, the gate `check_signing_authorization.sh` and five tools. Step P2 changed the staging workflow and the staging gate (window W1) and refreshed their two blobs in the data file; the shared parser and the five shared tools are unchanged, and so is everything on the production side.
+
+[[sta-branches]]
+== Branch-specific state of the authorization mechanism
+
+[cols="1,4",options="header"]
+|===
+| Branch | State
+
+| `development`
+| The new layout is in force: the data file is the only authorization source, and the gate and workflow read only it. The former Markdown record carries no authorization line.
+
+| `staging` (`f31e598`)
+| The previous mechanism is retained until the first promotion that carries step P2: the old gate, the old workflow and the old record, which still reads `docs/release-records/ios-staging-authorization.md` from `development`. That path no longer holds an authorization line, so the old gate finds none and refuses (demonstrated by `tool/test_check_staging_authorization.sh` against a frozen copy of the old gate). No authorized delivery takes place between W1 and W3.
+
+| `production` (`42d358a`)
+| Unchanged: its gate, workflow and record, and the shared parser. The production authorization stays `WITHDRAWN`.
+|===
+
+At no time does a gate accept either of two authorization records. The first promotion into `staging` after P2 carries the new gate, workflow and data file together.
 
 == Statements known to be stale
 
-=== Inside authorization-bound files (corrected in their change window, not in P1)
+=== Inside authorization-bound files (corrected in their change window)
+
+The two staging items listed here at P1 (`REC-12`, and the header that said the credentials are provisioned while the job waits) were corrected in W1 (step P2). The production items remain for W4.
 
 [cols="3,4,2",options="header"]
 |===
@@ -142,15 +163,13 @@ The authorization-bound files are those whose blobs the two records name. The ga
 | `.github/workflows/ios-hosted-signing.yml`, comment before `environment: ios-hosted-signing`
 | "No required reviewers". `docs/IOS_HOSTED_SIGNING.md` section 4 lists the required reviewers of that environment. The actual setting of the production environment is not verified by P1.
 | W4
-
-| `.github/workflows/ios-staging-delivery.yml`, version-format message
-| The example `1.0.5+1000036` is obsolete (`REC-12`).
-| W1
-
-| `.github/workflows/ios-staging-delivery.yml`, header paragraph "THE APPROVAL AND THE CREDENTIAL"
-| Says the CTO provisions the three secrets "by hand while the job waits". `DEC-28` requires provisioning and verification before the promotion merge, and that is the order of the delivery of `1.0.5+10005002`. The workflow's behavior is unaffected: its steps read the secrets only after the environment approval. `tool/test_ios_staging_delivery.sh` asserts only that the header states the approval and the temporary credential.
-| W1
 |===
+
+=== Production-side items for W4 (not changed by P2)
+
+* The recorded `G2S-TOOL-BLOBS` of `docs/release-records/ios-1.0.4-1000035.md` differ from the checkout (`tool/build_manifest.py` has changed since). The record is `WITHDRAWN` and consumed, so the gate would refuse it in any case. It is not refreshed, and its history is not rewritten. It is reconciled when the production gate is replaced.
+* Separation of the production authorization data from the narrative record, and removal of the gate's dependence on its prose.
+* The stale comments of the shared bound tools (documentation paths in docstrings), which are not runtime dependencies.
 
 === In documents, reconciled by P1
 
@@ -168,7 +187,7 @@ The authorization-bound files are those whose blobs the two records name. The ga
 
 == Documentation dependencies
 
-* *Machine-read records.* The two authorization records are parsed by the gates and by tests. They keep their paths and their content until P2.
+* *Machine-read records.* The staging data file `config/release/authorization/staging.record` and the production record `docs/release-records/ios-1.0.4-1000035.md` are parsed by the gates and by tests. The production record keeps its path and content until W4.
 * *Documents cited by authorization-bound files.* `RELEASE_POLICY`, `RELEASE_TRIGGERS`, `RELEASE_VERSIONING`, `BUILD_CONFIGURATION`, `IOS_SIGNING`, `IOS_HOSTED_SIGNING`, `IOS_RELEASE`, `IOS_STAGING_DELIVERY` and the two records are cited in comments and messages. Their paths stay.
 * *Tests that assert narrative wording.* `tool/test_ios_staging_delivery.sh` (`IOS_STAGING_DELIVERY.md`, the staging record, the `.adoc` delivery record, `RELEASE_TRIGGERS.md`), `tool/test_ios_der_diagnostics.sh` (`IOS_SIGNING.md` sections 3.1b, 3.1c and 7), `tool/test_required_reason_scan.sh` (`IOS_RELEASE.md`). A change to asserted wording adapts the assertion in the same change.
 * *Entry points.* `CLAUDE.md`, `CONTRIBUTING.md`, `GOVERNANCE.md`, `SECURITY.md` and the pull request template keep their format and path.
@@ -181,7 +200,8 @@ Open exceptions: `EXC-01`, `EXC-03`, `EXC-05`, `EXC-07`, `EXC-09` (this document
 
 Work is tracked in issue #54 and its children; this page does not duplicate that register. Open at this commit, in the order of Chapter 9:
 
-* P2: authorization data separate from prose (W1).
+* P2 (W1): done for staging. Outstanding from it: the production record separation (W4) and the items above.
+* `AUT-01` (verification of the written decision referenced by the record) is deferred to P6, WP-C2, and must be verified before the staging cutover.
 * P3: operator credential tool, infrastructure checks, repository hardening.
 * P4 and P5: investigation, then implementation, of Magic and persistent storage (W2).
 * P6 and P7: staging cutover (W3), then the first delivery under the revised architecture.

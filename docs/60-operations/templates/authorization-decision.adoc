@@ -7,7 +7,7 @@ ifndef::docsdir[:docsdir: ../../]
 
 // TEMPLATE. Not machine-consumed. This page lists what a written release decision must name so that the authorization
 // record can be filled in without guessing. The binding authorization today is the structured record that the delivery
-// gate reads (the `G2S-STAGING-*` lines of docs/release-records/ios-staging-authorization.md for iOS staging; the
+// gate reads (the `G2S-STAGING-*` lines of config/release/authorization/staging.record for iOS staging; the
 // `G2S-*` lines of the production record for production). Nothing here is parsed, and filling in this page authorizes
 // nothing. Copy it into the issue comment or pull request that carries the decision, delete every comment, and rename
 // the anchor if the copy is kept under docs/.

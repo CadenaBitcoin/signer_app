@@ -194,8 +194,8 @@ printf '%s\n' "$acode" | grep -F 'short_sha' >/dev/null && printf '%s\n' "$acode
 ! printf '%s\n' "$acode" | grep -E 'secrets\.|CADENA_SIGNING' >/dev/null; chk "it holds no credential (debug-signed with an ephemeral key; no Android signing infrastructure is needed for staging)" $?
 
 echo "== the credential model: temporary Admin key, approval before signing (CTO decision on Issue #71, 2026-11-26)"
-doc="$root/docs/IOS_STAGING_DELIVERY.md"; rec="$root/docs/release-records/ios-staging-authorization.md"
-[ -f "$doc" ] && [ -f "$rec" ]; chk "the design document and the record exist" $?
+doc="$root/docs/IOS_STAGING_DELIVERY.md"; rec="$root/config/release/authorization/staging.record"; narr="$root/docs/release-records/ios-staging-authorization.md"
+[ -f "$doc" ] && [ -f "$rec" ] && [ -f "$narr" ]; chk "the design document, the authorization data file and its documentation exist" $?
 printf '%s\n' "$sign" | grep -E '^    environment: ios-hosted-signing-stg$' >/dev/null && printf '%s\n' "$sign" | grep -E '^    needs: \[authorize, build\]$' >/dev/null; chk "the signing job is the one that declares the approval environment, after authorize and build" $?
 ! printf '%s\n' "$authorize" | grep -E '^    environment:' >/dev/null && ! printf '%s\n' "$build" | grep -E '^    environment:' >/dev/null; chk "so the credential-free jobs authorize and build have no environment and never wait" $?
 grep -E '^# WHAT STARTS IT\.' "$wf" >/dev/null && grep -F 'waits for the approval of the protected environment `ios-hosted-signing-stg`' "$wf" >/dev/null && grep -F 'removes the secrets after the run' "$wf" >/dev/null; chk "the workflow header states the approval and the temporary credential" $?
@@ -215,13 +215,17 @@ printf '%s\n' "$step2" | grep -F 'APPLE_API_KEY_P8' >/dev/null && printf '%s\n' 
 printf '%s\n' "$step4" | grep -F 'Waiting' >/dev/null && printf '%s\n' "$step4" | grep -F 'no secret is released to it' >/dev/null && printf '%s\n' "$step5" | grep -F 'Approves' >/dev/null && printf '%s\n' "$step5" | grep -F 'before any secret is read' >/dev/null; chk "the signing job waits at the environment approval with no secret released to it, and only the approval (step 5) releases them" $?
 printf '%s\n' "$step7" | grep -F 'Removes the three secrets' >/dev/null && printf '%s\n' "$step7" | grep -F 'whatever the result' >/dev/null && printf '%s\n' "$step8" | grep -F 'must print `0`' >/dev/null && [ "$(grep -cE '^\| [0-9] \| ' <<<"$(sed -n '/^### 1.1 /,/^### 1.2 /p' "$doc")")" -eq 8 ]; chk "removal after every outcome and the check that all three are absent are the last two of exactly eight steps" $?
 grep -F 'At rest' "$doc" >/dev/null && grep -F 'Before the approval of step 5' "$doc" >/dev/null; chk "the document keeps apart: absence at rest, presence during one authorized delivery, inaccessibility before the approval, verified removal" $?
-bad_perm="$(grep -i 'permanent' "$doc" "$rec" "$wf" | grep -viE 'not authorized|never|NOT|no indefinite' || true)"
+bad_perm="$(grep -i 'permanent' "$doc" "$rec" "$narr" "$wf" | grep -viE 'not authorized|never|NOT|no indefinite' || true)"
 [ -z "$bad_perm" ]; chk "no sentence asks for or allows permanent storage of the key (every mention is a prohibition)" $? "$bad_perm"
-! grep -E 'No required reviewers|unattended signing|signs without a person' "$doc" "$rec" >/dev/null; chk "neither the document nor the record still says no reviewers or unattended signing" $?
-srow="$(grep -E '^\| S2 \|' "$rec")"
+! grep -E 'No required reviewers|unattended signing|signs without a person' "$doc" "$rec" "$narr" >/dev/null; chk "neither the document nor the record still says no reviewers or unattended signing" $?
+srow="$(grep -E '^\| S2 \|' "$narr")"
 printf '%s\n' "$srow" | grep -F 'temporary provisioning' >/dev/null && printf '%s\n' "$srow" | grep -F 'Permanent storage of the key in GitHub is not authorized' >/dev/null && printf '%s\n' "$srow" | grep -F 'removes the three secrets' >/dev/null; chk "decision S2 in the record is temporary provisioning, with removal after the run" $?
-grep -E '^\| S3 \|' "$rec" | grep -F 'confirms the deployment only' >/dev/null; chk "decision S3 keeps the record as the authorization and the approval as a confirmation only" $?
-grep -E '^G2S-STAGING-STATUS: WITHDRAWN$' "$rec" >/dev/null && [ "$(grep -cE '^G2S-STAGING-STATUS: ' "$rec")" -eq 1 ] && [ "$(grep -cE '^G2S-STAGING-[A-Z0-9-]+: PENDING$' "$rec")" -eq 0 ] && [ "$(grep -cE '^G2S-STAGING-DECISION-S[1-4]: Decided by CadenaWizard on 2026-11-27$' "$rec")" -eq 4 ] && grep -E '^G2S-STAGING-AUTHORIZATION: https://github.com/CadenaBitcoin/signer_app/issues/71#issuecomment-[0-9]+$' "$rec" >/dev/null; chk "after the delivery the record is WITHDRAWN (the only status line) and keeps its history: no PENDING value, S1 to S4 decided, the authorization comment on Issue #71" $?
+grep -E '^\| S3 \|' "$narr" | grep -F 'confirms the deployment only' >/dev/null; chk "decision S3 keeps the record as the authorization and the approval as a confirmation only" $?
+st="$(grep -E '^G2S-STAGING-STATUS: ' "$rec" | sed 's/^[^:]*: //')"; ver="$(grep -E '^G2S-STAGING-VERSION: ' "$rec" | sed 's/^[^:]*: //')"
+{ [ "$st" = "WITHDRAWN" ] || [ "$st" = "AUTHORIZED" ]; } && [ "$(grep -cE '^G2S-STAGING-STATUS: ' "$rec")" -eq 1 ] && [ "$(grep -cE '^G2S-STAGING-[A-Z0-9-]+: PENDING$' "$rec")" -eq 0 ] && [ "$(grep -cE '^G2S-STAGING-DECISION-S[1-4]: Decided by [A-Za-z0-9._-]+ on [0-9]{4}-[0-9]{2}-[0-9]{2}$' "$rec")" -eq 4 ] && grep -E '^G2S-STAGING-AUTHORIZATION: https://github.com/CadenaBitcoin/signer_app/issues/(54|71)#issuecomment-[0-9]+$' "$rec" >/dev/null; chk "the data file has one status line (AUTHORIZED or WITHDRAWN), no PENDING value, S1 to S4 decided, the authorization comment (schema; the gate's own refusals are tested in test_check_staging_authorization.sh)" $?
+if [ "$ver" = "1.0.5+10005002" ]; then
+  [ "$st" = "WITHDRAWN" ] && [ "$(grep -cE '^G2S-STAGING-DECISION-S[1-4]: Decided by CadenaWizard on 2026-11-27$' "$rec")" -eq 4 ] && grep -E '^G2S-STAGING-AUTHORIZATION: https://github.com/CadenaBitcoin/signer_app/issues/71#issuecomment-7218186057$' "$rec" >/dev/null; chk "history: the authorization of 1.0.5+10005002 was withdrawn after its delivery and keeps its decisions of 2026-11-27 and the recovery decision" $?
+fi
 adoc="$root/docs/release-records/staging-delivery-1.0.5-10005002.adoc"
 [ -f "$adoc" ]; chk "the durable delivery record exists as AsciiDoc (docs/release-records/staging-delivery-1.0.5-10005002.adoc)" $?
 grep -F 'f31e5980446e284158906afe8a719a95056b61c7' "$adoc" >/dev/null && grep -F '46005605593' "$adoc" >/dev/null && grep -F '4baabc47-2809-445c-a7ec-4cd24998923b' "$adoc" >/dev/null && grep -F 'b08cc7c2e759f2cae9f7d0ebd2d676f82476802609880e5b109a2d5240ab4f07' "$adoc" >/dev/null && grep -F '0935b88c948634c583e504b25d4d6ba288013271ade4815905a7e2e73d4cfd50' "$adoc" >/dev/null; chk "the delivery record holds the promotion commit, the run, the Apple delivery UUID and the IPA and APK checksums" $?
@@ -262,14 +266,20 @@ STAGING_DLC="92231f38c71864833cd6bcdf03c4849c72e6e0a7d66bd59b826dd2798680646d"; 
 [ "$(grep -cE '^G2S-STAGING-DLC-WALLET-SHA256: ' "$rec")" -eq 1 ] && grep -E "^G2S-STAGING-DLC-WALLET-SHA256: $STAGING_DLC\$" "$rec" >/dev/null; chk "the staging record carries the staging archive's framework hash on its one line" $?
 ! grep -E "^G2S-STAGING-DLC-WALLET-SHA256: $PROD_DLC" "$rec" >/dev/null; chk "and not the production value" $?
 grep -E "^G2S-DLC-WALLET-SHA256: $PROD_DLC\$" "$root/docs/release-records/ios-1.0.4-1000035.md" >/dev/null; chk "the production record's pin is unchanged" $?
-grep -F '45967581978' "$rec" >/dev/null && grep -F '45969558826' "$rec" >/dev/null && grep -F '2aac65d2b3ee33918f4a636c7442d52e139abdec' "$rec" >/dev/null && grep -F 'macos15 20261118.0550.1' "$rec" >/dev/null && grep -F 'Xcode 26.3 (17C529)' "$rec" >/dev/null; chk "the record documents both preflight runs, the source commit and the toolchain" $?
-grep -F 'Release-production-iphoneos' "$rec" >/dev/null && grep -F 'Release-staging-iphoneos' "$rec" >/dev/null && grep -F 'can never equal the production hash' "$rec" >/dev/null; chk "the record explains why the production hash cannot be reused" $?
-grep -F 'can change this hash' "$rec" >/dev/null && grep -F 'equality across images is **not** shown' "$rec" >/dev/null; chk "the record states the limitation (Xcode, runner image, paths; one image only)" $?
-grep -F 'measured three times, and matched the corrected pin once' "$rec" >/dev/null && grep -F '45976062284' "$rec" >/dev/null && grep -F 'accepted this value as decision C2 on 2026-11-27' "$rec" >/dev/null; chk "the record distinguishes three measurements from the single MATCH against the pin, and states the CTO's acceptance of C2" $?
+grep -F '45967581978' "$narr" >/dev/null && grep -F '45969558826' "$narr" >/dev/null && grep -F '2aac65d2b3ee33918f4a636c7442d52e139abdec' "$narr" >/dev/null && grep -F 'macos15 20261118.0550.1' "$narr" >/dev/null && grep -F 'Xcode 26.3 (17C529)' "$narr" >/dev/null; chk "the record documents both preflight runs, the source commit and the toolchain" $?
+grep -F 'Release-production-iphoneos' "$narr" >/dev/null && grep -F 'Release-staging-iphoneos' "$narr" >/dev/null && grep -F 'can never equal the production hash' "$narr" >/dev/null; chk "the record explains why the production hash cannot be reused" $?
+grep -F 'can change this hash' "$narr" >/dev/null && grep -F 'equality across images is **not** shown' "$narr" >/dev/null; chk "the record states the limitation (Xcode, runner image, paths; one image only)" $?
+grep -F 'measured three times, and matched the corrected pin once' "$narr" >/dev/null && grep -F '45976062284' "$narr" >/dev/null && grep -F 'accepted this value as decision C2 on 2026-11-27' "$narr" >/dev/null; chk "the record distinguishes three measurements from the single MATCH against the pin, and states the CTO's acceptance of C2" $?
 grep -F '### 10.1' "$doc" >/dev/null && grep -F '45967581978' "$doc" >/dev/null && grep -F '45969558826' "$doc" >/dev/null && grep -F "$STAGING_DLC" "$doc" >/dev/null; chk "the document records both runs and the staging hash (section 10.1)" $?
 ! grep -E "proposal is the production value|The proposed pin \(.9a2d1d98" "$doc" >/dev/null; chk "no sentence in the document calls the production value the expected staging hash" $?
-grep -E '^G2S-STAGING-VERSION: 1.0.5\+10005002$' "$rec" >/dev/null && grep -E '^version: 1.0.5\+10005002$' "$root/pubspec.yaml" >/dev/null; chk "the record authorizes exactly the version of pubspec.yaml (1.0.5+10005002), no other" $?
-grep -F '45995314041' "$rec" >/dev/null && grep -F 'A secret of the environment ios-hosted-signing-stg is missing' "$rec" >/dev/null && grep -F '`10005001` is **consumed**' "$rec" >/dev/null && grep -F 'issuecomment-7217999694' "$rec" >/dev/null; chk "the record documents the failed first attempt (run, reason, consumed number, the Issue #71 comment)" $?
+isexact_v() { [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+\+[0-9]+$ ]]; }
+isexact_v "$ver"; chk "the data file's version line is a valid X.Y.Z+N ($ver)" $?
+if [ "$st" = "AUTHORIZED" ]; then
+  grep -E "^version: ${ver//+/\\+}\$" "$root/pubspec.yaml" >/dev/null; chk "an AUTHORIZED data file authorizes exactly the version of pubspec.yaml, no other" $?
+else
+  ok "the data file is WITHDRAWN: it authorizes no version, and pubspec.yaml need not equal its history line"
+fi
+grep -F '45995314041' "$narr" >/dev/null && grep -F 'A secret of the environment ios-hosted-signing-stg is missing' "$narr" >/dev/null && grep -F '`10005001` is **consumed**' "$narr" >/dev/null && grep -F 'issuecomment-7217999694' "$narr" >/dev/null; chk "the record documents the failed first attempt (run, reason, consumed number, the Issue #71 comment)" $?
 grep -F '### 8.1' "$doc" >/dev/null && grep -F '45995314041' "$doc" >/dev/null && grep -F '**verified before the merge into `staging`**' "$doc" >/dev/null && grep -F 'the values are never read' "$doc" >/dev/null; chk "the document records the failed attempt and the second attempt's order (secrets verified before the merge, names and count only)" $?
 
 echo "ios-staging-delivery: $pass passed, $failed failed"

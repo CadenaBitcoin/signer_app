@@ -109,7 +109,7 @@ An authorization-bound file is a file whose identity is explicitly bound by the 
 
 The current gate and its expected-identity inspection mechanism determine the applicable set of bound files.
 
-The existing implementation reportedly provides this information through `--print-expected`.
+The existing implementation provides this information through `--print-expected` (verified at P2: each gate prints it with `--tools-root` naming a checkout; the sets differ, and the staging set includes the production gate, which is also the shared record parser).
 
 The actual binding scope must be verified before modifying the corresponding files.
 
@@ -484,6 +484,8 @@ State-dependent tests are reconciled with controlled fixtures and the underlying
 Existing operational behavior remains unchanged.
 
 Production-specific workflow replacement is deferred to P9 unless a shared dependency requires an earlier reviewed change.
+
+*Scope clarification (revision 4 erratum E-06).* In P2 the staging authorization data are separated into `config/release/authorization/staging.record`, the candidate of xref:ch07-machine-readable-state.adoc#ch07[Chapter 7]. The staging gate reads it through the existing strict parser, which is unchanged, and no fallback to the former Markdown record exists. The production authorization data, the production workflow and gate, and the comment-level documentation references in the shared bound tools remain for W4. The verification of the written decision that a record references (`AUT-01`) is assigned to P6 (WP-C2) and must be verified before the staging cutover. The strict parser is `tool/check_signing_authorization.sh`, which is both the production gate and a bound tool of the staging authorization: a change to it invalidates both authorizations.
 
 *Completion condition:* Authorization data can be maintained without unnecessary dependence on narrative documentation, and existing security behavior remains verified.
 

@@ -1,52 +1,46 @@
-# Staging authorization record: automatic iOS staging delivery (TestFlight)
+# Staging authorization: decisions, evidence and history of the automatic iOS staging delivery (TestFlight)
 
-> **Status: WITHDRAWN (after the successful delivery of `1.0.5+10005002`, run `46005605593`, 2026-11-27).** The lines below keep the authorization that was given for that one delivery as history (the CTO's decisions of 2026-11-27, section 3, and the recovery decision named by `G2S-STAGING-AUTHORIZATION`); with the status `WITHDRAWN` they authorize nothing. The first attempt, `1.0.5+10005001`, failed before signing and its number is consumed; the second, `1.0.5+10005002`, succeeded (section 5). A new delivery needs a new version, a reviewed pull request and a new CTO decision.
+> **Documentation only (documentation step P2, controlled-change window W1, 2026-11-28).** The machine-read authorization is the data file [`config/release/authorization/staging.record`](../../config/release/authorization/staging.record), and nothing else. This document is not read by the gate, the workflows or any tool as authorization, and it carries no authorization line. **The authorization was withdrawn after the successful delivery of `1.0.5+10005002`** (run `46005605593`, 2026-11-27); the data file keeps the values given for that one delivery as history (the CTO's decisions of 2026-11-27, section 3, and the recovery decision named by its `G2S-STAGING-AUTHORIZATION` line), and with the status `WITHDRAWN` they authorize nothing. The first attempt, `1.0.5+10005001`, failed before signing and its number is consumed; the second, `1.0.5+10005002`, succeeded (section 5). A new delivery needs a new version, a reviewed pull request and a new CTO decision.
 > The staging delivery workflow
-> (`.github/workflows/ios-staging-delivery.yml`) reads this file, and `tool/check_staging_authorization.sh` refuses to let it sign or upload unless it says `AUTHORIZED` and
-> binds the version, the implementation and the source of the run. Design, prerequisites and the meaning of every line: [docs/IOS_STAGING_DELIVERY.md](../IOS_STAGING_DELIVERY.md).
+> (`.github/workflows/ios-staging-delivery.yml`) reads the data file, and `tool/check_staging_authorization.sh` refuses to let it sign or upload unless it says `AUTHORIZED` and
+> binds the version, the implementation and the source of the run. Before step P2 the same lines were part of this document; a gate that still looked for them here would find none and refuse. Design, prerequisites and the meaning of every line: [docs/IOS_STAGING_DELIVERY.md](../IOS_STAGING_DELIVERY.md).
 
 This is **not** a production record and not part of `ios-1.0.4-1000035.md`. The production gate, its record and its consumed authorizations are untouched. This
-record can only ever authorize the **staging** bundle ID and a **staging** App Store Connect application: both are constants of the gate, not values of this file.
+record can only ever authorize the **staging** bundle ID and a **staging** App Store Connect application: both are constants of the gate, not values of the data file.
 
-## 1. What this record authorizes when it is AUTHORIZED
+## 1. What the authorization allows when it is AUTHORIZED
 
 Exactly this, and nothing else:
 
 - one automatic run of the staging delivery workflow for **each merge commit that is pushed to `staging`** and whose `pubspec.yaml` version equals
-  `G2S-STAGING-VERSION` below (a new build number needs this line updated, in the reviewed pull request that advances the version);
+  `G2S-STAGING-VERSION` of the data file (a new build number needs this line updated, in the reviewed pull request that advances the version);
 - that run builds the unsigned archive of that commit and then **waits for the approval of the environment `ios-hosted-signing-stg`** (the CTO's deployment confirmation, S2/S3);
   only after that approval does it sign with Apple's cloud-managed Distribution certificate named by `G2S-STAGING-CERT-SHA256`, verify the signed IPA, and upload **that same IPA**
   to the staging App Store Connect application `G2S-STAGING-APP-APPLE-ID`;
 - the only secrets involved are the three of the GitHub environment `ios-hosted-signing-stg`, **provisioned by the CTO for that run and removed after it** (never stored permanently).
 
-The environment approval is **not** an authorization: without this record in the state `AUTHORIZED` nothing is signed, whoever approves. And without the approval and the temporary secrets nothing is signed, whatever this record says.
+The environment approval is **not** an authorization: without the data file in the state `AUTHORIZED` nothing is signed, whoever approves. And without the approval and the temporary secrets nothing is signed, whatever this record says.
 
 It does **not** authorize: tester assignment, App Review, a public or external TestFlight group, a release, the production bundle ID or application, any other
 team, a different certificate, a different native library, a different workflow, gate or tool than the blobs below name, or any commit that is not a reviewed
 merge of `development` into `staging`.
 
-## 2. The authorization lines
+## 2. The authorization data (moved to the data file)
 
-Each line is read by the production gate's strict parser: at column 0, exactly once, LF only, outside code blocks and comments. The values below are the
-state **WITHDRAWN**; every other line is the authorization that was given for version `1.0.5+10005002` (the CTO's decisions, section 3, and the recovery decision named by `G2S-STAGING-AUTHORIZATION`), kept as history. The certificate value is the one observed in the production runs
-(decision C1: accepted with that provenance, corroborated by the attributes of Apple's certificate records but not by a fingerprint comparison), and the native-library value is the STAGING archive's own hash (section 2.1; decision C2).
+The 16 lines of the authorization are in [`config/release/authorization/staging.record`](../../config/release/authorization/staging.record). Each is read by the production gate's strict parser: at column 0, exactly once, LF only, outside code blocks and comments. This document contains none of them, on purpose. The values in the data file are the state **WITHDRAWN**, and every other line is the authorization that was given for version `1.0.5+10005002` (the CTO's decisions, section 3, and the recovery decision named by `G2S-STAGING-AUTHORIZATION`), kept as history. The certificate value is the one observed in the production runs (decision C1: accepted with that provenance, corroborated by the attributes of Apple's certificate records but not by a fingerprint comparison), and the native-library value is the STAGING archive's own hash (section 2.1; decision C2).
 
-G2S-STAGING-STATUS: WITHDRAWN
-G2S-STAGING-OPERATION: sign-verify-and-upload
-G2S-STAGING-VERSION: 1.0.5+10005002
-G2S-STAGING-BUNDLE-ID: com.app.cadenabitcoin.staging
-G2S-STAGING-TEAM-ID: D65458CPDP
-G2S-STAGING-APP-APPLE-ID: 6839776198
-G2S-STAGING-CERT-SHA256: 7ee3f6ce78eea83748e198102f6ab66527c626296baaea437c3a90db81ef418e
-G2S-STAGING-DLC-WALLET-SHA256: 92231f38c71864833cd6bcdf03c4849c72e6e0a7d66bd59b826dd2798680646d
-G2S-STAGING-WORKFLOW-BLOB: 0336bf49730851b0bda8bb7dffbeba1fee943809
-G2S-STAGING-GATE-BLOB: 46483dff8204a2cbfb98d6c2b670cedd4242d049
-G2S-STAGING-TOOL-BLOBS: tool/build_manifest.py=3041c560adcac9ad2f3b052378825762518df30e,tool/check_signing_authorization.sh=fe841d2d5eb5b533551f28608e294ca3165f1ac0,tool/ipa_inspect.py=20b7efc972d55b40a23276c5ed29a0e4b281269b,tool/validate_handover_archive.py=ef4ce2c686e2ae7c3eacb61d078764f8c5b71c3d,tool/verify_artifact.sh=b9d81a3aa171d4e3d900137f3a0c68fb8441fde4,tool/verify_build_config.sh=0e1bce96d68ade109ffb961258008b13a15beec4,tool/verify_ipa.py=7d31b621efa82448384f08f67ee119e765eb9338
-G2S-STAGING-AUTHORIZATION: https://github.com/CadenaBitcoin/signer_app/issues/71#issuecomment-7218186057
-G2S-STAGING-DECISION-S1: Decided by CadenaWizard on 2026-11-27
-G2S-STAGING-DECISION-S2: Decided by CadenaWizard on 2026-11-27
-G2S-STAGING-DECISION-S3: Decided by CadenaWizard on 2026-11-27
-G2S-STAGING-DECISION-S4: Decided by CadenaWizard on 2026-11-27
+| Key (all prefixed `G2S-STAGING-`) | Meaning |
+|---|---|
+| `STATUS` | `AUTHORIZED` or `WITHDRAWN`. Anything else refuses. |
+| `OPERATION` | `sign-verify-and-upload`. |
+| `VERSION` | `X.Y.Z+N`, equal to `pubspec.yaml` of the commit being delivered. |
+| `BUNDLE-ID`, `TEAM-ID` | The staging bundle ID and the Apple team (the bundle ID is also a constant of the gate). |
+| `APP-APPLE-ID` | The numeric staging App Store Connect application (never the production one, which is a constant of the gate). |
+| `CERT-SHA256` | The recorded Apple Distribution certificate; the signed IPA must carry exactly this one. |
+| `DLC-WALLET-SHA256` | The native library's framework that may be signed (section 2.1). |
+| `WORKFLOW-BLOB`, `GATE-BLOB`, `TOOL-BLOBS` | The implementation this authorization was given for. They are refreshed with `--print-expected`. |
+| `AUTHORIZATION` | The CTO's written decision (a comment on Issue #54 or #71). |
+| `DECISION-S1` to `DECISION-S4` | `Decided by <name> on YYYY-MM-DD` (section 3). |
 
 ### 2.1 Provenance of the native-library line (a proposal, not an approval)
 
@@ -97,11 +91,11 @@ C1 to C4 in that comment on 2026-11-27; the table below is the content of S1 to 
 
 1. Complete the Apple and GitHub prerequisites of docs/IOS_STAGING_DELIVERY.md section 5 (they are not repository changes): the environment exists with the branch restriction and the required reviewers, and **holds no secret**.
 2. Take the decisions S1 to S4 in writing on Issue #71 (the CTO's revised credential decision of 2026-11-26 is the basis of S2 and S3; its comment URL goes into `G2S-STAGING-AUTHORIZATION`).
-3. In this file: set `G2S-STAGING-AUTHORIZATION` and the four decision lines (`G2S-STAGING-APP-APPLE-ID` is already the verified `6839776198`); confirm or correct the certificate line from the production evidence and the native-library line from section 2.1 (and a fresh preflight on the final `development` tip); set `G2S-STAGING-VERSION` to the version in `pubspec.yaml` of the same pull request; refresh the three blob lines with
+3. In the data file `config/release/authorization/staging.record`: set `G2S-STAGING-AUTHORIZATION` and the four decision lines (`G2S-STAGING-APP-APPLE-ID` is already the verified `6839776198`); confirm or correct the certificate line from the production evidence and the native-library line from section 2.1 (and a fresh preflight on the final `development` tip); set `G2S-STAGING-VERSION` to the version in `pubspec.yaml` of the same pull request; refresh the three blob lines with
    `bash tool/check_staging_authorization.sh --print-expected --tools-root .`; and only then set `G2S-STAGING-STATUS` to `AUTHORIZED`.
 4. `tool/test_check_staging_authorization.sh` refuses an AUTHORIZED record whose blobs are not those of the checkout.
 
-**Withdraw** (done after the delivery of `1.0.5+10005002`; immediately effective for every later run): a pull request into `development` that sets `G2S-STAGING-STATUS` to `WITHDRAWN`. The gate reads this file on the
+**Withdraw** (done after the delivery of `1.0.5+10005002`; immediately effective for every later run): a pull request into `development` that sets `G2S-STAGING-STATUS` to `WITHDRAWN` in the data file. The gate reads that file on the
 **current tip of `development`** at run time, so a withdrawal there stops a delivery even if the promotion already carries `AUTHORIZED`. To stop at once without a merge:
 **reject** the waiting `sign` job, or do not provision the secrets (the environment holds none between deliveries); if they were already provisioned, remove them.
 

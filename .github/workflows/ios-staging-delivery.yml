@@ -9,13 +9,13 @@
 # build number), never by GitHub's Re-run (which the gate refuses as soon as staging has moved, and which could upload twice).
 #
 # THE APPROVAL AND THE CREDENTIAL (decision S2/S3, CTO, Issue #71). The `sign` job waits for the approval of the protected environment `ios-hosted-signing-stg`
-# (required reviewers). The Apple Admin API key is NOT stored: the CTO provisions the three environment secrets by hand while the job waits, approves, and
-# removes the secrets after the run, as for every production authorization. The approval confirms the deployment only; it does not replace the authorization
+# (required reviewers). The Apple Admin API key is NOT stored: the CTO provisions the three environment secrets by hand and verifies them BEFORE the promotion merge (the only
+# supported order, DEC-28), approves, and removes the secrets after the run, as for every production authorization. The approval confirms the deployment only; it does not replace the authorization
 # record below and adds no independence (the reviewers are one person). The unsigned archive of the `build` job is kept ONE day: the approval must come
 # within that day, or `sign` cannot download it and fails before any secret is used (docs/IOS_STAGING_DELIVERY.md section 1.2).
 #
 # THE AUTHORIZATION is given BEFORE the promotion, by the reviewed pull request that carries the version advance and the staging record
-# (docs/release-records/ios-staging-authorization.md), and is bound to what can be known then: the version, the staging bundle ID and Apple application,
+# (config/release/authorization/staging.record), and is bound to what can be known then: the version, the staging bundle ID and Apple application,
 # the Apple team, the recorded signing certificate, the native library, and the blobs of this workflow, of the gate and of the tools. What cannot be known
 # (the merge commit) is checked structurally by tool/check_staging_authorization.sh: the commit is the CURRENT tip of `staging`, a two-parent merge, its merged
 # side is part of the CURRENT `development`, and its application content equals that side. The same record on the CURRENT `development` must still say
@@ -102,7 +102,7 @@ jobs:
             echo "## iOS staging delivery: authorization gate"
             echo
           } >> "$GITHUB_STEP_SUMMARY"
-          record="docs/release-records/ios-staging-authorization.md"
+          record="config/release/authorization/staging.record"
           if [ "$GITHUB_REF" != "refs/heads/staging" ] || [ "$GITHUB_EVENT_NAME" != "push" ]; then
             echo "NOT AUTHORIZED: this run is on '$GITHUB_REF' (event $GITHUB_EVENT_NAME). Staging delivery runs only for a push to refs/heads/staging." > "$RUNNER_TEMP/gate.txt"; rc=1
           elif [ ! -f "$record" ]; then
@@ -353,7 +353,7 @@ jobs:
           fail=0
           isexact() { case "$1" in *$'\n'*|*$'\r'*) return 1 ;; esac; [[ "$1" =~ $2 ]]; }
           re_version='^[0-9]+\.[0-9]+\.[0-9]+\+[0-9]+$'
-          isexact "$EXPECTED_VERSION" "$re_version" || { echo "::error::The authorized version must look like 1.0.5+1000036."; fail=1; }
+          isexact "$EXPECTED_VERSION" "$re_version" || { echo "::error::The authorized version must look like 1.0.5+10005002."; fail=1; }
           [ "$GITHUB_REF" = "refs/heads/staging" ] || { echo "::error::Staging delivery runs only from refs/heads/staging."; fail=1; }
           [ "$GITHUB_EVENT_NAME" = "push" ] || { echo "::error::Staging delivery runs only for a push."; fail=1; }
           [ "$fail" -eq 0 ] || exit 1
@@ -371,7 +371,7 @@ jobs:
       - name: Re-check the authorization (staging record) before any secret is touched
         run: |
           set -uo pipefail
-          record="tools/docs/release-records/ios-staging-authorization.md"
+          record="tools/config/release/authorization/staging.record"
           bash tools/tool/check_staging_authorization.sh --record "$record" --head "$GITHUB_SHA" --remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" \
             --bundle-id "$BUNDLE_ID" --team-id "$TEAM_ID" --tools-root tools --repo tools \
             || { echo "::error::Staging delivery is not authorized by the staging record. Stopping before any secret is used."; exit 1; }
@@ -496,7 +496,7 @@ jobs:
           isexact() { case "$1" in *$'\n'*|*$'\r'*) return 1 ;; esac; [[ "$1" =~ $2 ]]; }
           re_hex64='^[0-9a-f]{64}$'
           mkdir -p evidence
-          record="tools/docs/release-records/ios-staging-authorization.md"
+          record="tools/config/release/authorization/staging.record"
           fw="$ARCHIVE/Products/Applications/Runner.app/Frameworks/dlc_wallet.framework/dlc_wallet"
           authorized="$(bash tools/tool/check_staging_authorization.sh --print-field G2S-STAGING-DLC-WALLET-SHA256 --record "$record" --tools-root tools)"; rc=$?
           if [ "$rc" -ne 0 ] || ! isexact "$authorized" "$re_hex64"; then echo "::error::The staging record carries no single, valid G2S-STAGING-DLC-WALLET-SHA256 line. Stopping before any secret exists."; exit 1; fi
@@ -890,7 +890,7 @@ jobs:
           [ -n "${IPA:-}" ] && [ -f "$IPA" ] && [ ! -L "$IPA" ] || fail "The verified IPA is missing."
           # The authorization, read again NOW (the live tip of staging and the live record on development are read inside the gate): a newer promotion
           # to staging or a withdrawal on development since the signing started stops the upload here.
-          record="tools/docs/release-records/ios-staging-authorization.md"
+          record="tools/config/release/authorization/staging.record"
           bash tools/tool/check_staging_authorization.sh --record "$record" --head "$GITHUB_SHA" --remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" \
             --bundle-id "$BUNDLE_ID" --team-id "$TEAM_ID" --tools-root tools --repo tools > "$RUNNER_TEMP/upload-gate.txt" 2>&1 \
             || { cat "$RUNNER_TEMP/upload-gate.txt"; fail "The staging record no longer authorizes this run."; }

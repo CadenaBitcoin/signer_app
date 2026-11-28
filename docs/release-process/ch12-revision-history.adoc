@@ -35,7 +35,7 @@ The first merge-triggered staging delivery (run 46005605593, `staging` `f31e598`
 
 == Errata to revision 4
 
-The following corrections were made on 2026-11-28 during step P1, after the adoption of revision 4 (pull request #155). They correct statements that were unambiguous defects. They change no decision, requirement, classification or identifier meaning, so the revision number stays 4.
+The following corrections were made on 2026-11-28 after the adoption of revision 4 (pull request #155): E-01 to E-05 during step P1 and E-06 and E-07 during step P2. They correct or clarify statements that were unambiguous defects or gaps. They change no decision, requirement, classification or identifier meaning, so the revision number stays 4.
 
 [cols="1,3,4",options="header"]
 |===
@@ -60,6 +60,14 @@ The following corrections were made on 2026-11-28 during step P1, after the adop
 | E-05
 | 9
 | P1 named "the applicable initial parts of WP-B2" and "correct statements about versioning" while preserving `RELEASE_VERSIONING.md`. The scope clarification in P1 lists the reconciliation items P1 performs and where versioning corrections are made.
+
+| E-06
+| 5, 9
+| Scope of step P2 recorded: staging authorization data separated at P2; production separation, the production workflow and gate and the shared bound tools' comment references at W4; `AUT-01` assigned to P6 (WP-C2) and to be verified before the staging cutover. The `AUT-01` gap no longer names WP-A5.
+
+| E-07
+| 9
+| The binding set of the gates is stated as verified: it is printed with `--print-expected` and `--tools-root`, the sets differ, and the staging set includes the production gate, which is also the shared record parser.
 |===
 
 The rendering procedure is not part of this book. It is recorded in `docs/00-front/conventions.adoc`.
