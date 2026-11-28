@@ -182,47 +182,25 @@ schema-1 files written by the previous tool are kept as test fixtures (`tool/fix
 `tool/verify_ipa.py` accepts a schema-1 build manifest too, because the unsigned build job of a hosted signing
 run can use an older commit's tools.
 
-**Which manual run gives an installable APK.** Two workflows can be started by hand, and they do different jobs:
+**Which manual run gives an installable APK.** Magic, and nothing else (issue #54, step P6; DEC-32, DEC-33, DEC-39). Three workflows can be started by hand, and they do different jobs:
 
 | I want | Start | Result |
 |---|---|---|
-| **An installable Android staging APK of the current `development`** | *Actions → Android CI validation build → Run workflow*, workflow from `development` | a downloadable, debug-signed, labelled APK (14 days) plus a notice file with the commit SHA, marked **MANUALLY GENERATED** |
-| Compile validation of the variants, with manifests and evidence (no binary) | *Actions → Build variants → Run workflow* | verified evidence and manifests, marked **MANUALLY GENERATED** |
+| **An installable Android staging APK of the current `development`**, with an allocated, persistent build number | *Actions → Magic → Run workflow*, workflow from `development` (`docs/60-operations/magic-runbook.adoc`) | a GitHub pre-release `magic/X.Y.Z+N` with the APK, its build manifest, its evidence and `SHA256SUMS.txt` |
+| Compile validation of the variants, with manifests and evidence (no binary) | *Actions → Build variants → Run workflow* | verified evidence and manifests, marked **MANUALLY GENERATED**; it never retains a staging APK |
 | The `dlc_wallet` hash of the iOS **staging archive**, before any authorization (credential-free) | *Actions → iOS staging archive preflight → Run workflow*, branch `development` | `MATCH` or `DIFFERENT` against the staging record's proposed pin; text evidence only, nothing signed or uploaded ([IOS_STAGING_DELIVERY.md](IOS_STAGING_DELIVERY.md) section 10) |
 
-The first is the existing workflow that already publishes the APK of a staging merge
-([ANDROID_CI.md](ANDROID_CI.md)); a manual run of it is the same build, verification and upload, with two
-differences: the MANUALLY GENERATED marking (artifact name, APK file name, notice, run summary) and the rule
-above (workflow from `development`, commit still the tip of `development`, decided by the same
-`tool/plan_build_variants.sh`; a refused run builds nothing). It runs independently of iOS: nothing in the
-iOS jobs can prevent the APK. The APK is the same kind of file a staging merge produces today and is what
-that policy already allows: a **debug-signed validation build** (ephemeral CI key, `staging` flavor, staging
-configuration, staging icon), installable next to the production app, **not** a release or a signed staging
-build. It cannot update an earlier run's APK (each run signs with a new key: uninstall first).
+`android-ci-validation.yml` no longer has a manual run: it was the earlier way to get a debug-signed APK of the current `development`, and it is superseded by Magic ([ANDROID_CI.md](ANDROID_CI.md)). It now only compiles and verifies the promoted source on a push to `staging` and keeps no APK. The planner's manual rule for the staging APK variant (`tool/plan_build_variants.sh`, workflow from `development`, commit still the tip) remains: Magic applies it before it allocates anything.
 
-**Why the APK is not published by `build-variants.yml`.** That workflow is the one that keeps artifacts only
-encrypted and uploads no plaintext binary (this is pinned by tests and by `CLAUDE.md`). Adding a readable APK
-upload to it would need an explicit policy exception. No exception is needed for the route above, because
-`android-ci-validation.yml` is the workflow `ANDROID_CI.md` and `RELEASE_POLICY.md` section 3 already allow to
-publish a labelled debug-signed validation APK. The policy limits are unchanged and still apply: a
-**release-signed** staging APK must not be an ordinary public Actions artifact (`RELEASE_POLICY.md` section
-8.2), so Android staging signing and its private delivery channel (#57, reconciling #72) are still open, as
-are iOS signing and TestFlight delivery (#71) and the build-number rules (`docs/RELEASE_VERSIONING.md`).
-Because the repository is public, any signed-in GitHub account can download this validation APK; it contains
-the staging configuration only and no secret.
+**Why the APK is not published by `build-variants.yml`.** That workflow is the one that keeps artifacts only encrypted and uploads no plaintext binary (this is pinned by tests and by `CLAUDE.md`), and it refuses to retain a staging APK at all: the staging APK is kept and published by Magic alone. The policy limits are unchanged and still apply: a **release-signed** staging APK must not be an ordinary public Actions artifact (`RELEASE_POLICY.md` section 8.2); the Magic APK is debug-signed with the runner's temporary key, so Android staging signing and its private delivery channel (`UNR-01`) are still open. Because the repository is public, Magic's pre-releases are downloadable by anyone; they hold the staging configuration only and no secret.
 
-**Scope: this is not yet a reproduction of all three workflows of a staging merge.** The manual path does
-not start `ios-ci-validation.yml`, and `build-variants.yml` and `android-ci-validation.yml` are started
-separately, not by one click. No Android signing, no signed APK download, no iOS signing and no TestFlight
-upload exist for either path, and nothing in them allocates, increments or consumes a build number: both
-ways of starting them build the version in `pubspec.yaml` as it is, so a manual run cannot use up a store
-build identity and a later promotion remains possible.
+**Scope.** A promotion into `staging` delivers the iOS application only, with the version **inherited** from the Magic build the staging record selects (`docs/IOS_STAGING_DELIVERY.md` sections 1.4 and 7). Nothing in a promotion allocates, increments or consumes a build number: Magic allocates, the promotion inherits.
 
 **What a successful `build-variants.yml` manual run is, and is not.** It is exactly what a successful
 promotion run of that workflow is today: the staging variants were compiled and verified (identity, version,
 staging configuration and icon, signing status), and their evidence and manifests were uploaded; no
 plaintext binary is uploaded by it. A successful run that contains only manifests, logs or evidence is **not**
-an installable APK and must not be reported as one: use the Android CI validation build for the APK.
+an installable APK and must not be reported as one: use Magic for the APK.
 
 ## One implementation, three decision points
 
@@ -328,15 +306,17 @@ and no secret or environment is involved.
 
 ## Other workflows on a push to `staging`
 
-`android-ci-validation.yml` and `ios-ci-validation.yml` also trigger on a push to `staging`
-(the release plan, decision T4, keeps them until it is decided otherwise; they are not
-changed by this work). A staging merge therefore starts **three workflow runs**:
+`android-ci-validation.yml`, `ios-ci-validation.yml` and `ios-staging-delivery.yml` also trigger on a push to `staging`
+(the release plan, decision T4, keeps the two validation workflows). A staging merge therefore starts **four workflow runs**:
 
 | Workflow | Starts on a staging merge | Builds |
 |---|---|---|
-| `build-variants.yml` (this document) | yes | exactly **two** variants: `android-staging-apk`, `ios-staging` (verified, evidence only) |
-| `android-ci-validation.yml` | yes, independently | a staging debug APK (kept 14 days, labelled not for distribution) |
+| `build-variants.yml` (this document) | yes | exactly **two** variants: `android-staging-apk`, `ios-staging` (verified, evidence only; a staging APK is never retained) |
+| `android-ci-validation.yml` | yes, independently | a compile check of a staging debug APK, which is discarded (a text notice only; the staging APK is Magic's) |
 | `ios-ci-validation.yml` | yes, independently | an unsigned staging `Runner.app` (kept 14 days) |
+| `ios-staging-delivery.yml` | yes, independently | the iOS staging delivery: refuses unless its authorization record says `AUTHORIZED`; inherits the version of the selected Magic build; signs and uploads the IPA only after the approval of the protected environment (`docs/IOS_STAGING_DELIVERY.md`) |
+
+Magic (`magic.yml`) is started only by hand, on `development`; no commit, merge, tag or release starts it.
 
 "Exactly two" describes the release-variant builds of `build-variants.yml` only. It is
 **not** a statement that only two application compilations happen across all GitHub

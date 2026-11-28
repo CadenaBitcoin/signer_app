@@ -12,8 +12,9 @@ record can only ever authorize the **staging** bundle ID and a **staging** App S
 
 Exactly this, and nothing else:
 
-- one automatic run of the staging delivery workflow for **each merge commit that is pushed to `staging`** and whose `pubspec.yaml` version equals
-  `G2S-STAGING-VERSION` of the data file (a new build number needs this line updated, in the reviewed pull request that advances the version);
+- one automatic run of the staging delivery workflow for **each merge commit that is pushed to `staging`** and whose `pubspec.yaml` carries the version name and a build number
+  not above those of `G2S-STAGING-VERSION` of the data file, the version **inherited from the Magic build `G2S-STAGING-MAGIC-TAG`** (a new delivery needs the Magic lines, the version and the
+  decision updated in the reviewed record pull request; `pubspec.yaml` is not edited to communicate the number, and nothing is allocated by the promotion);
 - that run builds the unsigned archive of that commit and then **waits for the approval of the environment `ios-hosted-signing-stg`** (the CTO's deployment confirmation, S2/S3);
   only after that approval does it sign with Apple's cloud-managed Distribution certificate named by `G2S-STAGING-CERT-SHA256`, verify the signed IPA, and upload **that same IPA**
   to the staging App Store Connect application `G2S-STAGING-APP-APPLE-ID`;
@@ -33,13 +34,16 @@ The 16 lines of the authorization are in [`config/release/authorization/staging.
 |---|---|
 | `STATUS` | `AUTHORIZED` or `WITHDRAWN`. Anything else refuses. |
 | `OPERATION` | `sign-verify-and-upload`. |
-| `VERSION` | `X.Y.Z+N`, equal to `pubspec.yaml` of the commit being delivered. |
+| `VERSION` | `X.Y.Z+N`, the version **inherited from the selected Magic build**: it is the version of `MAGIC-TAG`, and `pubspec.yaml` of the commit being delivered has the same `X.Y.Z` and a build number that is not above `N` (the floor of the sequence). |
+| `MAGIC-TAG` | `magic/X.Y.Z+N`: the ONE successful Magic build the delivery inherits from, selected by the CTO (never "the latest"). |
+| `MAGIC-COMMIT` | The source commit of that build's APK (the commit its allocation tag points at). Compared with the promoted source and reported; a difference does not refuse (DEC-33, EXC-13). |
+| `MAGIC-APK-SHA256` | The SHA-256 of that build's published APK, checked against the release, `SHA256SUMS.txt` and the build manifest by `tool/staging_inheritance.py`. |
 | `BUNDLE-ID`, `TEAM-ID` | The staging bundle ID and the Apple team (the bundle ID is also a constant of the gate). |
 | `APP-APPLE-ID` | The numeric staging App Store Connect application (never the production one, which is a constant of the gate). |
 | `CERT-SHA256` | The recorded Apple Distribution certificate; the signed IPA must carry exactly this one. |
 | `DLC-WALLET-SHA256` | The native library's framework that may be signed (section 2.1). |
 | `WORKFLOW-BLOB`, `GATE-BLOB`, `TOOL-BLOBS` | The implementation this authorization was given for. They are refreshed with `--print-expected`. |
-| `AUTHORIZATION` | The CTO's written decision (a comment on Issue #54 or #71). |
+| `AUTHORIZATION` | The CTO's written decision (a comment on Issue #54 or #71). It must name the exact `MAGIC-TAG`, be unedited, and be written by the owner or a member whose account is the name in the `DECISION-S1` to `S4` lines; the `inherit` job checks this with GitHub's API (AUT-01). |
 | `DECISION-S1` to `DECISION-S4` | `Decided by <name> on YYYY-MM-DD` (section 3). |
 
 ### 2.1 Provenance of the native-library line (a proposal, not an approval)
@@ -87,11 +91,11 @@ C1 to C4 in that comment on 2026-11-27; the table below is the content of S1 to 
 
 ## 4. How to authorize, and how to withdraw
 
-**Authorize** (one reviewed pull request into `development`, carried to `staging` with the version advance):
+**Authorize** (one reviewed pull request into `development`; the CTO's procedure with Magic is docs/IOS_STAGING_DELIVERY.md section 1.4):
 
 1. Complete the Apple and GitHub prerequisites of docs/IOS_STAGING_DELIVERY.md section 5 (they are not repository changes): the environment exists with the branch restriction and the required reviewers, and **holds no secret**.
-2. Take the decisions S1 to S4 in writing on Issue #71 (the CTO's revised credential decision of 2026-11-26 is the basis of S2 and S3; its comment URL goes into `G2S-STAGING-AUTHORIZATION`).
-3. In the data file `config/release/authorization/staging.record`: set `G2S-STAGING-AUTHORIZATION` and the four decision lines (`G2S-STAGING-APP-APPLE-ID` is already the verified `6839776198`); confirm or correct the certificate line from the production evidence and the native-library line from section 2.1 (and a fresh preflight on the final `development` tip); set `G2S-STAGING-VERSION` to the version in `pubspec.yaml` of the same pull request; refresh the three blob lines with
+2. Take the decisions S1 to S4 in writing on Issue #71 (the CTO's revised credential decision of 2026-11-26 is the basis of S2 and S3) and write the decision that names the selected Magic tag as a new comment on Issue #54 or #71; its URL goes into `G2S-STAGING-AUTHORIZATION`.
+3. In the data file `config/release/authorization/staging.record`: set `G2S-STAGING-AUTHORIZATION` and the four decision lines (`G2S-STAGING-APP-APPLE-ID` is already the verified `6839776198`); confirm or correct the certificate line from the production evidence and the native-library line from section 2.1 (and a fresh preflight on the final `development` tip); set `G2S-STAGING-VERSION`, `G2S-STAGING-MAGIC-TAG`, `G2S-STAGING-MAGIC-COMMIT` and `G2S-STAGING-MAGIC-APK-SHA256` to the Magic build selected in section 1.4 of the delivery document (`pubspec.yaml` is not edited); refresh the three blob lines with
    `bash tool/check_staging_authorization.sh --print-expected --tools-root .`; and only then set `G2S-STAGING-STATUS` to `AUTHORIZED`.
 4. `tool/test_check_staging_authorization.sh` refuses an AUTHORIZED record whose blobs are not those of the checkout.
 

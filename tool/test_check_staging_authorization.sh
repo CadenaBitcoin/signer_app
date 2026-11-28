@@ -33,14 +33,16 @@ record() { # OVERRIDES... -> stdout
     [STATUS]=AUTHORIZED [OPERATION]=sign-verify-and-upload [VERSION]="$VERSION" [BUNDLE-ID]="$BUNDLE" [TEAM-ID]="$TEAM"
     [APP-APPLE-ID]=1234567890 [CERT-SHA256]="$SHA64a" [DLC-WALLET-SHA256]="$SHA64b"
     [AUTHORIZATION]="https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-123456789"
+    [MAGIC-TAG]="" [MAGIC-COMMIT]="0123456789abcdef0123456789abcdef01234567" [MAGIC-APK-SHA256]="$SHA64b"
     [DECISION-S1]="Decided by cto on 2026-11-26" [DECISION-S2]="Decided by cto on 2026-11-26"
     [DECISION-S3]="Decided by cto on 2026-11-26" [DECISION-S4]="Decided by cto on 2026-11-26"
   )
   local kv k
   for kv in "$@"; do k="${kv%%=*}"; v[$k]="${kv#*=}"; done
+  [ -n "${v[MAGIC-TAG]}" ] || v[MAGIC-TAG]="magic/${v[VERSION]}"   # the Magic build the version is inherited from
   echo "# Staging authorization (test)"
   echo
-  for k in STATUS OPERATION VERSION BUNDLE-ID TEAM-ID APP-APPLE-ID CERT-SHA256 DLC-WALLET-SHA256 AUTHORIZATION DECISION-S1 DECISION-S2 DECISION-S3 DECISION-S4; do
+  for k in STATUS OPERATION VERSION MAGIC-TAG MAGIC-COMMIT MAGIC-APK-SHA256 BUNDLE-ID TEAM-ID APP-APPLE-ID CERT-SHA256 DLC-WALLET-SHA256 AUTHORIZATION DECISION-S1 DECISION-S2 DECISION-S3 DECISION-S4; do
     [ "${v[$k]}" = "-" ] || echo "G2S-STAGING-$k: ${v[$k]}"
   done
   line_of G2S-STAGING-WORKFLOW-BLOB; line_of G2S-STAGING-GATE-BLOB; line_of G2S-STAGING-TOOL-BLOBS
@@ -122,8 +124,16 @@ for case in \
   "STATUS=WITHDRAWN|G2S-STAGING-STATUS is 'WITHDRAWN'" \
   "STATUS=authorized|G2S-STAGING-STATUS is 'authorized'" \
   "OPERATION=sign-and-verify-only|G2S-STAGING-OPERATION is" \
-  "VERSION=1.0.5+1000037|G2S-STAGING-VERSION is '1.0.5\+1000037'" \
-  "VERSION=1.0.4+1000035|G2S-STAGING-VERSION is" \
+  "VERSION=1.0.5+1000035|above the inherited build 1000035" \
+  "VERSION=1.0.4+1000035|is at version 1.0.5, the inherited build is of 1.0.4" \
+  "VERSION=1.0.5|G2S-STAGING-VERSION must be X.Y.Z\+N" \
+  "MAGIC-TAG=magic/1.0.5+1000035|the record must name ONE build" \
+  "MAGIC-TAG=v1.0.5+1000036|must be a Magic allocation tag" \
+  "MAGIC-TAG=-|G2S-STAGING-MAGIC-TAG must appear exactly once" \
+  "MAGIC-COMMIT=abc123|source commit of the selected Magic APK" \
+  "MAGIC-COMMIT=-|G2S-STAGING-MAGIC-COMMIT must appear exactly once" \
+  "MAGIC-APK-SHA256=XYZ|SHA-256 of the selected Magic APK" \
+  "MAGIC-APK-SHA256=-|G2S-STAGING-MAGIC-APK-SHA256 must appear exactly once" \
   "BUNDLE-ID=com.app.cadenabitcoin|G2S-STAGING-BUNDLE-ID is" \
   "TEAM-ID=ZZZZZZZZZZ|G2S-STAGING-TEAM-ID is" \
   "APP-APPLE-ID=6753348211|PRODUCTION application" \
@@ -187,7 +197,16 @@ expect_refused "refused: the merged side never was part of development" "not an 
 reset_env; EVIL=1; scenario "$tmp/s6"; authorized
 expect_refused "refused: the merge itself changed application content" "differs from the merged development side"
 reset_env; PUBVER=1.0.6+1000040; scenario "$tmp/s6"; authorized
-expect_refused "refused: the record names another version than pubspec.yaml carries" "G2S-STAGING-VERSION is '1.0.5\+1000036', expected '1.0.6\+1000040'"
+expect_refused "refused: pubspec.yaml is at another version name than the inherited build" "is at version 1.0.6, the inherited build is of 1.0.5"
+reset_env; PUBVER=1.0.5+1000040; scenario "$tmp/s6"; authorized
+expect_refused "refused: pubspec.yaml declares a number above the inherited one (numbers are never lowered)" "declares build 1000040, above the inherited build 1000036"
+
+echo "== the inherited version (the Magic build named in the record; pubspec.yaml keeps only the floor of the sequence)"
+reset_env; HEAD_REC="$(record VERSION=1.0.5+1000037)"; DEV_REC="$HEAD_REC"; scenario "$tmp/s9"; authorized
+[ "$RC" -eq 0 ]; chk "a build number ABOVE the floor in pubspec.yaml (1000036) is inherited without editing pubspec.yaml" $? "$OUT"
+printf '%s\n' "$OUT" | grep -F 'delivery of 1.0.5+1000037 (inherited from the Magic build named in the record)' >/dev/null; chk "and the gate says which version it authorizes" $?
+reset_env; PUBVER=1.0.5+1000030; scenario "$tmp/s9"; authorized
+[ "$RC" -eq 0 ]; chk "a lower floor in pubspec.yaml than the inherited number is accepted" $? "$OUT"
 reset_env; scenario "$tmp/s7"
 rm -rf "$tmp/s7/remote.git"; authorized
 expect_refused "refused (fail closed): the remote cannot be read" "could not be read from the remote"
@@ -272,10 +291,10 @@ else
   bad "the committed data file has an unknown status '${st:-none}'"
 fi
 # SCHEMA (a test-only check of the file's form; the gate's own refusals above are what is enforced at run time).
-KEYS="STATUS OPERATION VERSION BUNDLE-ID TEAM-ID APP-APPLE-ID CERT-SHA256 DLC-WALLET-SHA256 WORKFLOW-BLOB GATE-BLOB TOOL-BLOBS AUTHORIZATION DECISION-S1 DECISION-S2 DECISION-S3 DECISION-S4"
+KEYS="STATUS OPERATION VERSION MAGIC-TAG MAGIC-COMMIT MAGIC-APK-SHA256 BUNDLE-ID TEAM-ID APP-APPLE-ID CERT-SHA256 DLC-WALLET-SHA256 WORKFLOW-BLOB GATE-BLOB TOOL-BLOBS AUTHORIZATION DECISION-S1 DECISION-S2 DECISION-S3 DECISION-S4"
 n_ok=0; for k in $KEYS; do bash "$gate" --print-field "G2S-STAGING-$k" --record "$committed" --tools-root "$root" >/dev/null 2>&1 && n_ok=$((n_ok + 1)); done
-[ "$n_ok" -eq 16 ]; chk "SCHEMA: all 16 keys are present exactly once for the strict parser ($n_ok of 16)" $?
-[ "$(grep -cE '^G2S-' "$committed")" -eq 16 ] && ! grep -E '^G2S-' "$committed" | grep -vE "^G2S-STAGING-($(printf '%s' "$KEYS" | tr ' ' '|')): " >/dev/null; chk "SCHEMA: no other G2S line, and no key outside the 16" $?
+[ "$n_ok" -eq 19 ]; chk "SCHEMA: all 19 keys are present exactly once for the strict parser ($n_ok of 19)" $?
+[ "$(grep -cE '^G2S-' "$committed")" -eq 19 ] && ! grep -E '^G2S-' "$committed" | grep -vE "^G2S-STAGING-($(printf '%s' "$KEYS" | tr ' ' '|')): " >/dev/null; chk "SCHEMA: no other G2S line, and no key outside the 19" $?
 ! grep -vE -e '^#' -e '^G2S-STAGING-[A-Z0-9-]+: .+$' -e '^$' "$committed" >/dev/null; chk "SCHEMA: the file holds only comment lines, blank lines and key lines (no prose to parse)" $?
 { [ "$st" = "WITHDRAWN" ] || [ "$st" = "AUTHORIZED" ]; }; chk "SCHEMA: the status is AUTHORIZED or WITHDRAWN" $?
 bash "$gate" --print-field G2S-STAGING-STATUS --record "$NARR" --tools-root "$root" >/dev/null 2>&1; [ $? -eq 1 ]; chk "STATIC: the former Markdown record carries no status line for the parser (it cannot act as a record)" $?

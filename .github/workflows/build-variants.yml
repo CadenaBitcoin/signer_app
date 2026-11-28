@@ -29,6 +29,8 @@
 #     public run therefore exposes ciphertext only; the runner holds no key that can read it.
 #     Retention is on for a push exactly when that file lists a key (it is empty today: nothing
 #     changes for pushes), and for a manual run when `retain` is chosen.
+#   - It never retains a STAGING APK, not even encrypted: the staging APK is made, kept and published by Magic alone (.github/workflows/magic.yml; the
+#     `retain` option is refused for a run that builds android-staging-apk). Here that variant only proves that the staging APK compiles and verifies.
 #   - It has no secrets, no deployment permission and no write access.
 #
 # Coordinated AND individual execution, from one set of build jobs:
@@ -263,6 +265,14 @@ jobs:
             echo
             echo "Recipients: $(sed -n 's/^recipient_count=//p' "$RUNNER_TEMP/retention.txt") (source: \`$(sed -n 's/^source=//p' "$RUNNER_TEMP/retention.txt")\`). $(sed -n 's/^note=//p' "$RUNNER_TEMP/retention.txt")"
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # Magic (magic.yml) is the ONLY routine mechanism that keeps or publishes a staging APK (DEC-32, DEC-35, DEC-39). This workflow validates that the staging APK
+      # compiles; it must not also retain one, encrypted or not. Nothing else is affected: the production variants and the staging iOS archive can still be retained.
+      - name: A staging APK is never retained here (Magic is the only staging APK mechanism)
+        if: ${{ steps.retention.outputs.retain == 'true' && contains(steps.plan.outputs.variants, 'android-staging-apk') }}
+        run: |
+          echo "::error::Retention was requested for a run that builds android-staging-apk. A staging APK is kept only by Magic (Actions -> Magic, on development). Run this workflow for the other variants, or without retention."
+          exit 1
 
   # ---------------------------------------------------------------------------------------
   # Shared verification prerequisite: runs for every selection.

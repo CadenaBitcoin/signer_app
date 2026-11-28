@@ -10,6 +10,10 @@
 # warning on a green run. The remedy is a reviewed change of the committed file, never an
 # exception in the workflow.
 #
+# One change is expected when a build inherits its version (the staging iOS delivery, tool/magic.py apply): the build number of the `version:` line of pubspec.yaml,
+# rewritten on the runner. Set CADENA_ALLOW_PUBSPEC_BUILD=N (digits) and exactly that change is accepted: pubspec.yaml may differ from the commit in that one line,
+# from X.Y.Z+old to the same X.Y.Z+N, and in nothing else. Without the variable every modified file, pubspec.yaml included, is drift, as before.
+#
 # Exit 0: no tracked file was modified. Exit 1: one was (listed; the lock's diff is printed).
 # When GITHUB_ENV is set, PODFILE_LOCK_DRIFT=no|yes is appended to it for the evidence record.
 set -euo pipefail
@@ -18,6 +22,24 @@ cd "$ROOT"
 
 LOCK=ios/Podfile.lock
 changed=$(git status --porcelain --untracked-files=no)
+
+# The expected inherited-build rewrite of pubspec.yaml (and nothing else of it) is not drift.
+allow="${CADENA_ALLOW_PUBSPEC_BUILD:-}"
+if [ -n "$allow" ] && [ -n "$changed" ]; then
+  case "$allow" in *[!0-9]*) echo "::error::CADENA_ALLOW_PUBSPEC_BUILD must be digits only."; exit 1 ;; esac
+  if [ "$(printf '%s\n' "$changed" | grep -c 'pubspec.yaml$')" -eq 1 ] && printf '%s\n' "$changed" | grep -qx ' M pubspec.yaml'; then
+    old_line=$(git diff -U0 -- pubspec.yaml | sed -n 's/^-version:/version:/p')
+    new_line=$(git diff -U0 -- pubspec.yaml | sed -n 's/^+version:/version:/p')
+    removed=$(git diff -U0 -- pubspec.yaml | grep -c '^-[^-]' || true)
+    added=$(git diff -U0 -- pubspec.yaml | grep -c '^+[^+]' || true)
+    if [ "$removed" -eq 1 ] && [ "$added" -eq 1 ] && [ -n "$old_line" ] && [ -n "$new_line" ] \
+       && [ "$(printf '%s' "$old_line" | sed 's/+[0-9]*//')" = "$(printf '%s' "$new_line" | sed 's/+[0-9]*//')" ] \
+       && printf '%s' "$new_line" | grep -Eq "^version:[[:space:]]*[0-9]+\.[0-9]+\.[0-9]+\+$allow([[:space:]]|#|$)"; then
+      echo "pubspec.yaml carries the inherited build number $allow (the one expected change of this build)."
+      changed=$(printf '%s\n' "$changed" | grep -vx ' M pubspec.yaml' || true)
+    fi
+  fi
+fi
 
 record() { if [ -n "${GITHUB_ENV:-}" ]; then echo "PODFILE_LOCK_DRIFT=$1" >> "$GITHUB_ENV"; fi; }
 
