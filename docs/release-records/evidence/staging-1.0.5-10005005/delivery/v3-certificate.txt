@@ -1,0 +1,16 @@
+ipa_sha256=19f3339a978ae606d9aaf55993f1d4c06fe07f99a68ae04279fe8b22211d8496
+bundle_id=com.app.cadenabitcoin.staging
+version_name=1.0.5
+version_code=10005005
+signer_subject=C=SV, CN=Apple Distribution: Cadena Bitcoin S.A. de C.V. (D65458CPDP), O=Cadena Bitcoin S.A. de C.V., OU=D65458CPDP, UID=D65458CPDP
+signer_issuer=C=US, CN=Apple Worldwide Developer Relations Certification Authority, O=Apple Inc., OU=G3
+signer_serial=6e0b1fc31a51b362a9fc9378161167d6
+signer_not_before=2026-07-09T14:51:09Z
+signer_not_after=2027-07-09T14:51:08Z
+signer_sha256=7ee3f6ce78eea83748e198102f6ab66527c626296baaea437c3a90db81ef418e
+signer_sha1=cd121c430bfeb3c650d3de75a6bb2bdd04a5d6f3
+profile_type=app-store
+checks_passed=5
+checks_failed=0
+checks_warned=2
+verified_by=tool/verify_ipa.py

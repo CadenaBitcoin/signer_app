@@ -1,0 +1,10 @@
+GitHub Actions artifacts of run 46277878157 (attempt 1) and of the Magic run, as reported by the GitHub API on 2026-11-29. They expire; the files in this directory are the durable, non-sensitive copy.
+name | bytes | created (UTC) | expires (UTC) | sha256 reported by GitHub
+ios-staging-inheritance_46277878157-1 | 3917 | 2026-11-29T15:21:05Z | 2026-12-29T15:21:05Z | 908ed1b3ff1155fbd5f4e782c368fe00bf5533ab170580014bd14cd39d317d70
+ios-staging-build-evidence_46277878157-1 | 5298 | 2026-11-29T15:25:18Z | 2026-12-29T15:25:17Z | 79432496b22b0d22fa9e4970ecd1e6b1ca583d32f0c70ea2f808e9b12934296b
+ios-staging-delivery-evidence_46277878157-1 | 96883 | 2026-11-29T17:21:10Z | 2026-12-29T17:21:09Z | 4963e35998f0dd9772d804c2b8750b3e52850649100c664bbc21f8538c1688b6
+ios-staging-unsigned-archive_46277878157-1 | 68380962 | 2026-11-29T15:25:16Z | 2026-11-30T15:25:09Z | 4d6cc4dabba7ce9562eeec18cde1c8fb166937b2cc4e0e6e38004b80339fcb5c   (the unsigned archive; one-day artifact, not retained)
+CI-VALIDATION-NOT-A-DELIVERY_cadena-signer_v1.0.5+10005002_staging_d2d847c_run14-1 | 987 | 2026-11-29T15:28:47Z | 2026-12-13T15:28:47Z | (a notice only; no APK; its name carries the pubspec floor 1.0.5+10005002, not the delivered number)
+Magic release assets (persistent, GitHub release magic/1.0.5+10005005): the APK (not copied here: SHA-256 below), the manifest, the evidence and SHA256SUMS.txt.
+apk sha256 2f331070390e271416d9471a64fb537a32efd46d37df07d47454bcbe60bfd01a (100406016 bytes)
+The signed IPA (SHA-256 19f3339a978ae606d9aaf55993f1d4c06fe07f99a68ae04279fe8b22211d8496, 22654052 bytes) is held by Apple (delivery UUID ba96a2e7-1f89-4ea7-8c64-3e4006533e8e); GitHub does not retain it.
