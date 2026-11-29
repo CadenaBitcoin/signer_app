@@ -9,6 +9,18 @@ Transport/logging security rules: `docs/SECURITY_BOUNDARY.md`.
 Branch model, authority levels and contribution rules: `GOVERNANCE.md`,
 `CONTRIBUTING.md`.
 
+**Newly initialized assistant: start with the documentation, not with guesses.** For anything
+about builds, versions, authorization, signing, delivery or promotion, read in this order:
+`docs/index.adoc` (entry point and the role of every document), then the state pages
+`docs/70-state/as-built.adoc` (what exists and what has been demonstrated),
+`docs/70-state/production-baseline.adoc` (the production gap overview) and
+`docs/70-state/outstanding-requirements.adoc` (open decisions and blockers), and the
+normative specification `docs/release-process/index.adoc`. The durable record of the last
+staging delivery is `docs/release-records/staging-delivery-1.0.5-10005005.adoc`. Where
+documents differ, the specification governs what is required and the as-built overview
+governs what the repository does today. The specification and the state pages are
+maintained; this file only summarizes policy and never overrides them.
+
 ## 1. What this repository is
 
 - **Cadena Bitcoin Signer**: a Flutter mobile app (Android and iOS) that signs

@@ -77,6 +77,33 @@ Implementation state uses these words, and only these, in the as-built page:
 
 A document that moved keeps a short stub only where a path is still referenced (Chapter 6, reference compatibility). Files read by the authorization gates, and the documents their comments cite, keep their paths until the planned change window.
 
+[[conv-baselines]]
+== Baselines and commit references
+
+A page that states what the repository does names the commit it describes, and says which kind of commit that is. Five kinds are distinguished, and they are different commits:
+
+[cols="2,5",options="header"]
+|===
+| Kind | Meaning
+
+| Implementation observation baseline
+| The commit at which the workflows, tools, settings and records were read. A state page says "observed at". It stays correct for as long as no implementation file changed after it; a later documentation-only change does not make it stale.
+
+| Documentation reconciliation
+| The change that last brought the text of the page in line with the implementation. It is a pull request and its merge commit.
+
+| Portable handoff snapshot
+| A copy of the repository text made at one commit for a reader without access. It names the commit it was made from, which must be a merged commit of `development`, never a feature-branch commit.
+
+| Actual delivery commit
+| The commit that a delivery ran on, for example the promotion merge of `staging`. It is recorded in the delivery record and is never replaced by a later commit.
+
+| Actual branch commit
+| The tip of `development`, `staging` or `production` at a stated time. The three branches differ by design (`GOVERNANCE.md` section 3).
+|===
+
+Rules: a historical commit reference is evidence and is not updated when `development` advances; a state page does not claim to be "current as of" a commit that it did not observe; and a document cannot name its own merge commit, so the commit of the change that reconciled a page is read from the Git history.
+
 == Rendering and checking
 
 The reference renderer is AsciidoctorJ 2.5.13 (Asciidoctor 2.0.23). Rendering must succeed at failure level WARN.

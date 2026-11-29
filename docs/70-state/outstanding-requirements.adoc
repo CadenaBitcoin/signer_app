@@ -6,7 +6,7 @@ ifndef::docsdir[:docsdir: ../]
 
 *Scope:* The outstanding items, as of the end of the first completed staging delivery under the revised architecture. For each one: what it is, where it is defined, which existing GitHub issue covers it, and whether it blocks the **implementation of the production infrastructure**, the **authorization of an actual production delivery**, or neither. It defines no requirement and resolves none.
 
-*Status:* Current as of `development` `7927129` (2026-11-29). The definitions stay where they are: decisions in xref:{specdir}ch03-unresolved-decisions.adoc#ch03[Chapter 3], exceptions in xref:{specdir}ch04-exceptions-and-reconciliation.adoc#ch04[Chapter 4], requirements in xref:{specdir}ch05-requirements-and-enforcement.adoc#ch05[Chapter 5], investigations in xref:{specdir}ch11-build-and-release-architecture.adoc#ch11[Chapter 11]. The classification below follows the "decision required before" statements of Chapter 3 and the production requirements of xref:{specdir}ch10-production-extensions.adoc#ch10[Chapter 10]. Where Chapter 3 does not say, the cell says so and the CTO decides. **An item is never closed by this page, and no wording here reduces a security requirement.**
+*Status:* Implementation observed at `development` `7927129` (2026-11-29); no implementation file has changed up to `06329b5` (see the conventions page, _Baselines and commit references_). Reconciled by WP-C3 and WP-C5. The definitions stay where they are: decisions in xref:{specdir}ch03-unresolved-decisions.adoc#ch03[Chapter 3], exceptions in xref:{specdir}ch04-exceptions-and-reconciliation.adoc#ch04[Chapter 4], requirements in xref:{specdir}ch05-requirements-and-enforcement.adoc#ch05[Chapter 5], investigations in xref:{specdir}ch11-build-and-release-architecture.adoc#ch11[Chapter 11]. The classification below follows the "decision required before" statements of Chapter 3 and the production requirements of xref:{specdir}ch10-production-extensions.adoc#ch10[Chapter 10]. Where Chapter 3 does not say, the cell says so and the CTO decides. **An item is never closed by this page, and no wording here reduces a security requirement.**
 
 [[out-how]]
 == How to read the classification
@@ -171,6 +171,167 @@ These are open application issues, not infrastructure items. They feed the accep
 == Repository and infrastructure hardening
 
 NEITHER as classified by the specification, but part of the same migration (xref:{specdir}ch09-migration-sequence.adoc#ch09[Chapter 9], P3 and P9): mandatory signed commits and required status checks on the permanent branches (`BRN-03`); WP-A2 read-only infrastructure verification; WP-A3 repository hardening; secret scanning and push protection; the CodeQL exception `EXC-05`; the protection of the `magic/*` allocation tags is done (ruleset "Protect Magic allocations", verified 2026-11-29). The open exceptions are listed in the as-built overview.
+
+[[out-boundaries]]
+== Boundaries that the specification does not decide (WP-C5)
+
+These are the points at which the implementation of the production infrastructure meets a question that the adopted specification does not answer. Each says what the specification already decides, where it is silent, and the alternatives. The alternative marked "proposed" is the implementer's suggestion for the CTO's review; **nothing here is adopted**, and none of these questions may be resolved as an incidental implementation detail (Chapter 10, "Requirement-driven implementation"). The facts behind them are in xref:{docsdir}70-state/production-baseline.adoc#sta-production-baseline[STA-02].
+
+[cols="1,4,4,5,2",options="header"]
+|===
+| ID | Question | What the specification decides | Alternatives | Needed before
+
+| `DP-01`
+| May a promotion from `staging` into `production` be merged while the production authorization is `WITHDRAWN`, only to bring the production infrastructure onto the branch (the activation promotion), although `production` is the Mainnet release branch?
+| `DEC-34`: an "authorized" merge starts the delivery. Chapter 9, W4: the authorization stays withdrawn during implementation and the existing production restrictions stay effective. `PRD-00`: the gates must be shown to refuse. Silent on a promotion without authorization and on whether `production` must always equal the released source.
+| A (proposed): permit it as an activation promotion that delivers nothing, is not an "authorized merge", consumes no number, and whose refusal at `authorize` is the evidence required by `PRD-00`. B: forbid it, so that the first production promotion carrying the workflow is already an authorized delivery (there is then no earlier refusal evidence). C: activate by another trigger (it contradicts `DEC-34` and `DEC-36`).
+| The activation promotion (S4 of the cutover in STA-02).
+
+| `DP-02`
+| Which "explicitly permitted environment-specific differences" may the promoted production content show against the source of the accepted staging iOS delivery?
+| `PRD-01`: the content must correspond, subject to such differences. No list exists. Both environment files are already in one tree and the flavor and the configuration file select the environment, so no source difference is needed.
+| A (proposed): none; the application content is identical. B: an enumerated list written into the production gate.
+| The production gate.
+
+| `DP-03`
+| How does the production gate behave before `UNR-06` defines the acceptance evidence?
+| `PRD-02`: the gate verifies the evidence "once its normative definition has been established". Chapters 7 and 11: missing or unverifiable evidence refuses.
+| A: accept an acceptance reference that is the CTO's authentic written decision naming the exact delivery, with no further criteria. That is in effect the policy "explicit CTO acceptance" of Chapter 3, so it is a decision on `UNR-06`. B (proposed): the gate cannot reach `AUTHORIZED` until the policy is recorded; recording it is then a reviewed change of a bound file in a further controlled-change window. `UNR-06` stays open.
+| The production gate is merged.
+
+| `DP-04`
+| May P9 be called complete while mechanisms that depend on `UNR-01` (c), `UNR-02` or `UNR-09` are blocked on those decisions?
+| Chapter 10, `PRD-00`: requirements that depend on unresolved decisions are identified as incomplete; the report must not present them as operationally ready; a complete delivery capability needs the decisions. Chapter 9: the P9 completion condition is the CTO's acceptance of an accurate assessment, and the same decisions are prerequisites of P10.
+| A (proposed): yes, in the sense of the completion condition: the readiness report lists those mechanisms as blocked, the CTO accepts the report, and no row is counted as implemented. B: P9 is complete only when those mechanisms exist, so that P9 waits for the decisions.
+| The readiness report.
+
+| `DP-05`
+| Is a record of production delivery attempts needed beyond the history of `production`, the delivery records and the published-version ledger?
+| `PRD-09`: reuse branch history and durable records "wherever sufficient"; an independent counter is prohibited. `FQ-06` is the open investigation.
+| a (proposed starting point): branch history, delivery records and maintainer-confirmed ledger entries (an iOS floor is data, no code change). b: a separate delivery-state record, which needs a write path to protected state and therefore a security review (Chapter 7). It becomes a CTO decision only if `FQ-06` shows that (a) is insufficient.
+| The production consumption check.
+
+| `DP-06`
+| Which GitHub settings change, and who changes them?
+| `PRD-05`: the environment policy must correspond to the promotion mechanism. `PRD-10`, `FQ-10`: release and tag protection to be investigated. `UNR-01` (c): possibly a signing environment.
+| Each is an action of the release authority or an administrator, never of this work: the deployment branch of `ios-hosted-signing` from `development` to `production` (S5); protection of the production release tags, if releases use tags; any new environment for Android signing.
+| The step that needs it.
+|===
+
+[[out-matrix]]
+== Ownership and dependency of the four open production decisions
+
+Read from the issues on 2026-11-29. #54 is the umbrella; its children relevant here are #71 (iOS signing and TestFlight delivery), #72 (Android release signing and artifact delivery) and #89 (native-library provenance); #66 (Google Play signing-key continuity) is an active investigation with #54 as its parent. **No child issue for the production promotion pipeline (P9) exists**; creating it is recommended in <<out-issues>> and is not done by WP-C5.
+
+[cols="2,3,3,3,3,3",options="header"]
+|===
+| Item and dependent requirements | Owning issue | Decision the CTO must take | May proceed independently | Must wait | Blocks P9 completion, P10
+| `UNR-01` (c): production Android signing and distribution (`PRD-08`, `PRD-10`, `PRD-19`, `PRD-15`; partly `PRD-12`)
+| #72 owns the mechanism; #66 owns key custody and continuity; the P9 child issue should carry the dependency.
+| Where production signing occurs (a controlled local procedure, a credentialed CI environment with temporary provisioning, or an offline step after a retained build); the signing identity of the public APK and its update compatibility with Google Play; whether Play delivery is automated; who authorizes publication.
+| Building and verifying the APK and AAB without signing (they are verified, debug-signed and never distributable today); the version cross-check; the evidence; the release-object mechanism in a scratch repository.
+| Production signing, Google Play delivery, the publication of a signed APK. If the chosen mechanism needs application files (for example Gradle), it changes application content (xref:{docsdir}70-state/production-baseline.adoc#prod-cutover[STA-02], activation).
+| P9: the mechanism is reported as blocked (`DP-04`). P10: **yes**.
+
+| `UNR-02`: Apple credential custody, continuity, privilege and revocation (`PRD-06`, `PRD-05`, `PRD-12`)
+| None specific. #71 partly. A decision record first, then an issue (recommended below).
+| Ownership and custody of the Admin key; whether that privilege is needed; backup and recovery; rotation and emergency revocation; whether staging and production share a credential.
+| The production logic of the credential tool with synthetic credentials; the environment checker; the runbook skeleton; the dry run in a scratch repository.
+| The operational adoption of any production credential arrangement and the first provisioning.
+| P9: the arrangement is reported as blocked. P10: **yes**.
+
+| `UNR-06`: staging acceptance evidence and final enforcement (`PRD-01`, `PRD-02`, `PRD-18`)
+| #54 (and #71 for the iOS acceptance of `10005005`); the P9 child issue for the gate.
+| What validation evidence makes a staging delivery acceptable for production, including the Android source discrepancy; the acceptance of a specific delivery.
+| The acceptance-record mechanism and the identity validation (xref:{docsdir}70-state/production-baseline.adoc#prod-acceptance[STA-02]).
+| The final enforcement of the criteria; the acceptance record of any delivery.
+| P9: the final gate is reported as incomplete (`DP-03`, `DP-04`). P10: **yes**.
+
+| `UNR-09`: partial production delivery and recovery (`PRD-09`, `PRD-12`, `PRD-18`, `PRD-19`, `PRD-20`)
+| #54; the P9 child issue.
+| The meaning of success and of partial delivery; when a number is consumed per channel; whether an incomplete delivery may be completed without a rebuild; how an indeterminate upload is resolved; how the stable public download behaves meanwhile.
+| The outcome model that records every state apart per artifact; the evidence; documentation of the conservative default (a new allocation, staging cycle, authorization and promotion).
+| Any targeted recovery or completion procedure and any retry.
+| P9: the recovery mechanism is reported as blocked. P10: **yes**.
+|===
+
+The authorization blockers that do not prevent independent infrastructure work stay as they are:
+
+[cols="2,3,3,2",options="header"]
+|===
+| Item | Owning issue | Effect | Blocks P9 completion, P10
+| `UNR-07`: native-library provenance
+| #89, #22
+| Chapter 9: does not prevent independent infrastructure implementation.
+| P9: no. P10: **yes**.
+
+| `UNR-08`: production acceptance criteria
+| #22, #35, #136, #110 (each to be classified; listing is not classifying)
+| Does not prevent implementation and credential-free verification.
+| P9: no. P10: **yes**.
+
+| `FQ-14` and `INV-11`: platform-level interruption and credential-disposal evidence
+| None (a new issue is recommended)
+| Accepted by the CTO for two supervised staging deliveries only; production needs its own decision.
+| P9: no (reported as unproven). P10: **yes**.
+
+| Apple requirements 90725 and 90068 (April 2027)
+| None (a new issue is recommended)
+| A toolchain or deployment-target change is application or bound-file work, and changes the application content that production must inherit from staging.
+| P9: no. P10: **yes** for any upload after the deadline.
+|===
+
+[[out-fwdefects]]
+== Framework defects (`FW-DEFECT`)
+
+Recorded under Chapter 10, "Framework defects", without a separate tracking system. "Corrected" means corrected in the document, with the verification named.
+
+[cols="1,3,3,3,3",options="header"]
+|===
+| ID | Information that was wrong or missing | Source of the correct information | Corrected in | State and verification
+
+| `FW-DEFECT-01`
+| The production requirements were cited as `PRD-00` to `PRD-15` (the documentation index, STA-02, the handoff manifest); `PRD-16` to `PRD-20` were absent from the gap analysis.
+| Chapter 10, which defines `PRD-00` to `PRD-20`.
+| The documentation index; STA-02 (the mechanism table and the coverage table).
+| Corrected. A search of the repository for `PRD-15` and for ranges, and the coverage table against Chapter 10. The handoff manifest is outside the repository and is regenerated.
+
+| `FW-DEFECT-02`
+| `GOVERNANCE.md` section 4 and `RELEASE_POLICY.md` sections 7.1, 7.3, 7.4 and open decision 4 still stated platform-specific build numbers, the `-rc.N` identifier and the manual advance on every merge as current rules; two marked notes said that nothing of the target was implemented.
+| `DEC-29` to `DEC-33`, `DEC-37`, `DEC-38`; the implemented and demonstrated Magic and staging promotion.
+| `GOVERNANCE.md` section 4; `RELEASE_POLICY.md` (marked notes, history kept).
+| Corrected. Search of the active documents for the legacy rules.
+
+| `FW-DEFECT-03`
+| STA-01 said that durable delivery records do not exist, that an activation table was not needed, and carried stale commit references, a stale tip of `staging` and stale counts of Magic builds.
+| The repository and the branches.
+| STA-01.
+| Corrected, with a branch activation table.
+
+| `FW-DEFECT-04`
+| "Release", "upload" and "publication" were used without distinction, and `RELEASE_POLICY.md` and `docs/ANDROID_RELEASE.md` placed the production APK on "Cadena's website" although `DEC-35` names GitHub Releases.
+| `DEC-35`, `PRD-07`, `PRD-10`, `PRD-11`, `PRD-19`.
+| `GOVERNANCE.md` section 4; `RELEASE_POLICY.md` section 8; `docs/ANDROID_RELEASE.md`; STA-02.
+| Corrected. The remaining decisions are open (<<out-boundaries>>).
+
+| `FW-DEFECT-05`
+| "Current as of" a commit was used for four different notions of baseline.
+| The Git history.
+| The conventions page and the four state pages.
+| Corrected.
+
+| `FW-DEFECT-06`
+| The specification does not define the stages of the production work (ready, in progress, accepted, complete), the behavior of the gate before `UNR-06`, the activation of the production branch or the environment-specific differences.
+| None: these are `DP-01` to `DP-05`.
+| STA-02 states proposals, STA-03 the decisions.
+| Open. Needs the CTO.
+
+| `FW-DEFECT-07`
+| The requirement register of Chapter 10 maps requirements to mechanisms but has no columns for status, evidence and open investigation, and the enforcement register of Chapter 5 covers only some `PRD` requirements.
+| Chapter 10, "Production requirement implementation register".
+| STA-02 (the coverage table) as the interim register.
+| Open until the register is maintained in the specification at P9.
+|===
 
 [[out-issues]]
 == Issues: existing coverage and recommendations

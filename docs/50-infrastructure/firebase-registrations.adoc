@@ -6,7 +6,7 @@ ifndef::docsdir[:docsdir: ../]
 
 *Scope:* Which identifier each environment and platform uses, what the Firebase registrations are reported to say about them, and what is unresolved. It records an inventory. It authorizes no change of an identifier, a Firebase project, a registration, an Apple setting or a workflow, and it is not an implementation plan.
 
-*Status:* Current as of `development` `7927129` (2026-11-29), recovered from section 5.5 of the working-tree proposal of `docs/RELEASE_VERSIONING.md` (2026-11-25, preserved in xref:{docsdir}90-archive/index.adoc#arch-index[the archive]). Every statement carries one of two labels: *REPOSITORY-VERIFIED* (checked against the files of the repository at the commit above) or *CONSOLE-REPORTED* (an observation of the Firebase Console or of a downloaded configuration file that the repository does not contain and a reader of the repository cannot check).
+*Status:* Observed at `development` `7927129` (2026-11-29; no implementation file has changed since, see the conventions page, _Baselines and commit references_), recovered from section 5.5 of the working-tree proposal of `docs/RELEASE_VERSIONING.md` (2026-11-25, preserved in xref:{docsdir}90-archive/index.adoc#arch-index[the archive]). Every statement carries one of two labels: *REPOSITORY-VERIFIED* (checked against the files of the repository at the commit above) or *CONSOLE-REPORTED* (an observation of the Firebase Console or of a downloaded configuration file that the repository does not contain and a reader of the repository cannot check).
 
 == Established application identifiers (REPOSITORY-VERIFIED)
 
