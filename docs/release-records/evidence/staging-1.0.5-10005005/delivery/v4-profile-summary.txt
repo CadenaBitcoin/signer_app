@@ -1,0 +1,8 @@
+Name=iOS Team Store Provisioning Profile: com.app.cadenabitcoin.staging
+TeamIdentifier=D65458CPDP
+ExpirationDate=Fri Jul 09 14:51:08 UTC 2027
+Platform=iOS
+application-identifier=D65458CPDP.com.app.cadenabitcoin.staging
+get-task-allow=false
+ProvisionedDevices=absent
+ProvisionsAllDevices=absent

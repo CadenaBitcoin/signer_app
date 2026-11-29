@@ -1,0 +1,1 @@
+pin_source=RECORDED in the staging release record (G2S-STAGING-CERT-SHA256)

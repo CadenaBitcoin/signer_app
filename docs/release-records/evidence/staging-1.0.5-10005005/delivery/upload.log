@@ -1,0 +1,17 @@
+Running altool at path '/Applications/Xcode_26.3.app/Contents/SharedFrameworks/ContentDelivery.framework/Resources/altool'...
+
+2026-11-29 17:21:06.278  INFO: [ContentDelivery.Uploader.600003AC84C0] 
+==========================================
+UPLOAD SUCCEEDED with no errors, 2 warnings
+Delivery UUID: ba96a2e7-1f89-4ea7-8c64-3e4006533e8e
+Transferred 22654052 bytes in 0.795 seconds (28.5MB/s, 228.045Mbps)
+==========================================
+2026-11-29 17:21:06.280  WARN: [altool.600003AC84C0] Deployment target too low. Your app targets iOS 14.0. Starting in April 2027, iOS apps must target 15.0 or later to be uploaded to App Store Connect or submitted for distribution. (90068)
+   server_warning : 
+      code : 90068
+      description : Deployment target too low. Your app targets iOS 14.0. Starting in April 2027, iOS apps must target 15.0 or later to be uploaded to App Store Connect or submitted for distribution.
+SDK version issue. This app was built with the iOS 26.2 SDK. Starting April 2027, iOS and iPadOS apps must be built with the iOS 27 SDK or later, included in Xcode 27 or later, in order to be uploaded to App Store Connect or submitted for distribution. (90725)
+   server_warning : 
+      code : 90725
+      description : SDK version issue. This app was built with the iOS 26.2 SDK. Starting April 2027, iOS and iPadOS apps must be built with the iOS 27 SDK or later, included in Xcode 27 or later, in order to be uploaded to App Store Connect or submitted for distribution.
+No errors, 2 warnings, uploading archive at '/Users/runner/work/_temp/export/signer.ipa'.
