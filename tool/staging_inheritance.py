@@ -46,6 +46,13 @@ RE_VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+\+[0-9]+$")
 RE_AUTH_URL = re.compile(r"^https://github\.com/CadenaBitcoin/signer_app/issues/(54|71)#issuecomment-([0-9]+)$")
 RE_NAME = re.compile(r"^[A-Za-z0-9._-]+$")
 DECIDER_ASSOCIATIONS = ("OWNER", "MEMBER")
+# The ONE account that may take the decision: the CTO-controlled release-authority account of GOVERNANCE.md. A record pull request is prepared by another maintainer
+# account, so what that pull request writes into its decision lines cannot designate the decider; this constant, bound with the tool, does. Changing it is a
+# reviewed change of a bound file.
+DECIDER_ACCOUNTS = ("CadenaWizard",)
+RE_REC_STATUS = re.compile(r"^G2S-STAGING-STATUS: (.*)$", re.M)
+RE_REC_VERSION = re.compile(r"^G2S-STAGING-VERSION: (.*)$", re.M)
+RECORD = "config/release/authorization/staging.record"
 MAX_LISTED_FILES = 60
 
 
@@ -103,6 +110,9 @@ def verify(a):
     if len(names) != 1 or not RE_NAME.match(names[0]):
         no("the record's decision lines must all name the same decider")
         names = []
+    elif names[0] not in DECIDER_ACCOUNTS:
+        no("the record's decision lines name '%s', which is not the designated decision account (%s)" % (names[0], ", ".join(DECIDER_ACCOUNTS)))
+        names = []
 
     # ---- AUT-01: the written decision ---------------------------------------------------------------------------------------------------------------
     mu = RE_AUTH_URL.match(a.authorization)
@@ -123,6 +133,8 @@ def verify(a):
             login = (c.get("user") or {}).get("login", "")
             if c.get("author_association") not in DECIDER_ASSOCIATIONS:
                 no("the decision comment %s was written by '%s' (%s), who is neither the owner nor a member" % (cid, login, c.get("author_association")))
+            elif login not in DECIDER_ACCOUNTS:
+                no("the decision comment %s was written by '%s', not by the designated decision account (%s)" % (cid, login, ", ".join(DECIDER_ACCOUNTS)))
             elif names and login != names[0]:
                 no("the decision comment %s was written by '%s', the record's decision lines name '%s'" % (cid, login, names[0]))
             else:
@@ -135,6 +147,24 @@ def verify(a):
                 yes("the decision comment names %s (version %s)" % (a.tag, a.version))
             else:
                 no("the decision comment %s does not name the selected build %s" % (cid, a.tag))
+
+    # ---- consumption: a version that already reached `staging` under an AUTHORIZED record is spent, whatever the outcome ----------------------------------
+    # Each earlier promotion is a commit on the first-parent line of `staging` before this one (RELEASE_POLICY.md 7.3: consumed when the promotion reaches staging).
+    # A failed delivery is therefore as consumed as a delivered one: the next attempt needs a NEW Magic build, a new decision and a new record.
+    rc, prior = git(a.git_dir, ["log", "--first-parent", "--format=%H", a.head + "^1", "--", RECORD])
+    if rc != 0:
+        no("the earlier promotions of this version cannot be established (git log of %s before %s failed)" % (RECORD, a.head))
+    else:
+        spent = []
+        for c in prior.split():
+            rc2, rec = git(a.git_dir, ["show", "%s:%s" % (c, RECORD)])
+            st_, ver_ = RE_REC_STATUS.search(rec) if rc2 == 0 else None, RE_REC_VERSION.search(rec) if rc2 == 0 else None
+            if st_ and ver_ and st_.group(1).strip() == "AUTHORIZED" and ver_.group(1).strip() == a.version:
+                spent.append(c)
+        if spent:
+            no("the version %s already reached staging under an AUTHORIZED record (promotion %s): it is consumed, whatever the outcome; select a NEW Magic build" % (a.version, spent[0]))
+        else:
+            yes("no earlier promotion of %s reached staging under an AUTHORIZED record" % a.version)
 
     # ---- the allocation: the tag at the recorded source commit ------------------------------------------------------------------------------------
     target = magic.tag_target(a.repo, a.tag)

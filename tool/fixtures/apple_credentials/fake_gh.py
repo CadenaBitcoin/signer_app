@@ -141,6 +141,13 @@ def api(st, faults, repo, path):
             fail(404, "Not Found")
         print(json.dumps({"ref": "refs/heads/" + gm.group(1), "object": {"sha": sha, "type": "commit"}}))
         return
+    tm = re.match(r"^git/ref/tags/(.+)$", rest)
+    if tm:
+        sha = st.get("tags", {}).get(tm.group(1))
+        if sha is None:
+            fail(404, "Not Found")
+        print(json.dumps({"ref": "refs/tags/" + tm.group(1), "object": {"sha": sha, "type": "commit"}}))
+        return
     cm = re.match(r"^issues/comments/([0-9]+)$", rest)
     if cm:
         c = st["comments"].get(cm.group(1))

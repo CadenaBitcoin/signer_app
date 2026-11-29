@@ -38,6 +38,7 @@ def sh(args, cwd=None):
 # a throwaway repository: the APK source, then a later promoted source
 repo = os.path.join(tmp, "repo"); os.makedirs(repo)
 sh(["git", "init", "-q", "-b", "development"], repo)
+open(os.path.join(repo, "README"), "w").write("base\n"); sh(["git", "add", "-A"], repo); sh(["git", "commit", "-q", "-m", "base (an earlier promotion)"], repo)
 for d in ("lib", "config/build"):
     os.makedirs(os.path.join(repo, d))
 open(os.path.join(repo, "lib/a.dart"), "w").write("a\n"); open(os.path.join(repo, "pubspec.yaml"), "w").write("version: 1.0.5+10005002\n")
@@ -77,7 +78,7 @@ def scenario(**o):
     open(os.path.join(assets, "SHA256SUMS.txt"), "w").write(sums)
     names = [STEM + ".apk", STEM + ".manifest.json", STEM + ".evidence.txt", "SHA256SUMS.txt"] if "assets" not in o else o["assets"]
     release = {"tagName": TAG, "isDraft": o.get("draft", False), "isPrerelease": o.get("prerelease", True), "assets": [{"name": x, "state": "uploaded"} for x in names]}
-    comment = {"issue_url": "https://api.github.com/repos/%s/issues/%s" % (REPO, o.get("comment_issue", "54")), "user": {"login": o.get("login", "cto")},
+    comment = {"issue_url": "https://api.github.com/repos/%s/issues/%s" % (REPO, o.get("comment_issue", "54")), "user": {"login": o.get("login", "CadenaWizard")},
                "author_association": o.get("assoc", "MEMBER"), "created_at": "2026-11-29T10:00:00Z", "updated_at": o.get("updated", "2026-11-29T10:00:00Z"),
                "body": o.get("body", "I authorize the delivery of %s, build %s." % (TAG, VERSION))}
     sc = {"repo": REPO, "assets_dir": assets, "tags": {} if o.get("no_tag") else {TAG: o.get("tag_target", commit)},
@@ -97,7 +98,7 @@ def run(sc=None, head=FEATURE_COMMIT, **kw):
         if k == "decided-by":
             continue
         cmd += ["--" + k, v]
-    for who in (args.get("decided-by") or ["cto"] * 4):
+    for who in (args.get("decided-by") or ["CadenaWizard"] * 4):
         cmd += ["--decided-by", who]
     env = dict(os.environ, FAKE_GH_SCENARIO=p, GITHUB_OUTPUT=os.path.join(os.path.dirname(p), "gh_output"), GITHUB_STEP_SUMMARY=os.path.join(os.path.dirname(p), "summary.md"))
     r = subprocess.run([sys.executable, "-I", tool] + cmd[3:], capture_output=True, text=True, env=env, stdin=subprocess.DEVNULL)
@@ -155,7 +156,10 @@ refused("the source commit of the APK is not in this checkout", "not in this che
 
 print("== AUT-01: the written decision")
 refused("the decision comment does not exist", "cannot be read", no_comment=True)
-refused("it was written by someone who is not the decider the record names", "the record's decision lines name 'cto'", login="mallory")
+refused("it was written by someone who is not the decider the record names", "not by the designated decision account", login="mallory")
+refused("it was written by another maintainer account (a member, but not the designated decider), even when the record's lines name that account",
+        "not the designated decision account", login="sziller", decided_by=["sziller"] * 4)
+refused("the lines name another maintainer account while the comment is by the designated one", "not the designated decision account", decided_by=["sziller"] * 4)
 refused("it was written by an outsider (no membership)", "neither the owner nor a member", assoc="NONE")
 refused("it was written by a contributor", "neither the owner nor a member", assoc="CONTRIBUTOR")
 refused("it was edited after it was written", "edited after it was written", updated="2026-11-29T11:00:00Z")
@@ -167,13 +171,46 @@ r, out, d = run(scenario(body="Decision: deliver (magic/1.0.5+10005004)."))
 t("the tag followed by punctuation is named", r.returncode == 0, r.stdout[-300:])
 refused("it is on another issue", "is not on issue #54", comment_issue="99")
 refused("the authorization URL is not a comment of #54 or #71", "not a comment of issue", authorization="https://example.com/x")
-refused("the decision lines name different people", "must all name the same decider", decided_by=["cto", "cto", "cto", "other"])
-r, out, d = run(scenario(), authorization="https://github.com/CadenaBitcoin/signer_app/issues/71#issuecomment-1", decided_by=["cto"] * 4)
+refused("the decision lines name different people", "must all name the same decider", decided_by=["CadenaWizard", "CadenaWizard", "CadenaWizard", "other"])
+r, out, d = run(scenario(), authorization="https://github.com/CadenaBitcoin/signer_app/issues/71#issuecomment-1", decided_by=["CadenaWizard"] * 4)
 t("a decision on issue #71 is as valid as one on #54 when the comment is on #71", r.returncode == 1 and "is not on issue #71" in r.stdout)
 r, out, d = run(scenario(comment_issue="71"), authorization="https://github.com/CadenaBitcoin/signer_app/issues/71#issuecomment-1")
 t("... and eligible when it really is on #71", r.returncode == 0, r.stdout[-400:])
 r, out, d = run(scenario(assoc="OWNER"))
 t("the owner may decide, too", r.returncode == 0, r.stdout[-400:])
+
+print("== consumption: a version that already reached staging under an AUTHORIZED record is spent, whatever the outcome")
+REC = "config/release/authorization/staging.record"
+
+
+def staging_history(name, *records):
+    """A throwaway `staging`: one commit per earlier promotion (each carrying the given record text), then the promotion being judged. Returns (directory, head)."""
+    d = os.path.join(tmp, name); os.makedirs(d)
+    sh(["git", "init", "-q", "-b", "staging"], d)
+    open(os.path.join(d, "README"), "w").write("base\n"); sh(["git", "add", "-A"], d); sh(["git", "commit", "-q", "-m", "base"], d)
+    for i, rec in enumerate(records):
+        os.makedirs(os.path.join(d, "config/release/authorization"), exist_ok=True)
+        open(os.path.join(d, REC), "w").write(rec); sh(["git", "add", "-A"], d); sh(["git", "commit", "-q", "-m", "promotion %d" % i], d)
+    open(os.path.join(d, "promoted"), "w").write("now\n"); sh(["git", "add", "-A"], d); sh(["git", "commit", "-q", "-m", "this promotion"], d)
+    return d, sh(["git", "rev-parse", "HEAD"], d).stdout.strip()
+
+
+def record_text(status, version):
+    return "G2S-STAGING-STATUS: %s\nG2S-STAGING-VERSION: %s\n" % (status, version)
+
+
+for desc, recs, ok_ in (
+        ("the same version delivered earlier (AUTHORIZED record on staging) is consumed", [record_text("AUTHORIZED", VERSION)], False),
+        ("... even after a later withdrawal commit (a FAILED or finished attempt stays consumed)", [record_text("AUTHORIZED", VERSION), record_text("WITHDRAWN", VERSION)], False),
+        ("an earlier AUTHORIZED record of another version does not consume this one", [record_text("AUTHORIZED", "1.0.5+10005002"), record_text("WITHDRAWN", "1.0.5+10005002")], True),
+        ("an earlier WITHDRAWN record of this version (never authorized on staging) does not consume it", [record_text("WITHDRAWN", VERSION)], True),
+        ("a staging that never carried a record has nothing consumed", [], True)):
+    gd, gh_ = staging_history("hist%d" % n[0], *recs); n[0] += 1
+    r, out, d = run(scenario(), head=gh_, git_dir=gd)
+    if ok_:
+        t(desc, "ok: no earlier promotion of " + VERSION in r.stdout and "consumed" not in r.stdout, r.stdout[-400:])  # (the APK commit is not in these histories: that other reason is not the subject)
+    else:
+        t(desc, r.returncode == 1 and "is consumed, whatever the outcome" in r.stdout, r.stdout[-400:])
 
 print("== the tool never allocates, publishes or writes to the repository")
 src = open(tool).read()

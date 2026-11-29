@@ -43,7 +43,7 @@ The 16 lines of the authorization are in [`config/release/authorization/staging.
 | `CERT-SHA256` | The recorded Apple Distribution certificate; the signed IPA must carry exactly this one. |
 | `DLC-WALLET-SHA256` | The native library's framework that may be signed (section 2.1). |
 | `WORKFLOW-BLOB`, `GATE-BLOB`, `TOOL-BLOBS` | The implementation this authorization was given for. They are refreshed with `--print-expected`. |
-| `AUTHORIZATION` | The CTO's written decision (a comment on Issue #54 or #71). It must name the exact `MAGIC-TAG`, be unedited, and be written by the owner or a member whose account is the name in the `DECISION-S1` to `S4` lines; the `inherit` job checks this with GitHub's API (AUT-01). |
+| `AUTHORIZATION` | The CTO's written decision (a comment on Issue #54 or #71). It must name the exact `MAGIC-TAG`, be unedited, and be written by the designated decision account `CadenaWizard` (constant of the bound `tool/staging_inheritance.py`; an owner or member, but no other maintainer account), which must also be the name in the `DECISION-S1` to `S4` lines; the `inherit` job checks this with GitHub's API (AUT-01), and `apple_credentials.py check-promotion` shows the same before the merge. |
 | `DECISION-S1` to `DECISION-S4` | `Decided by <name> on YYYY-MM-DD` (section 3). |
 
 ### 2.1 Provenance of the native-library line (a proposal, not an approval)
