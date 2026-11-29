@@ -164,3 +164,9 @@ jobs:
       # or a newer build is only reported. A stand-in for the GitHub CLI and a throwaway git repository: no network, no token, no build.
       - name: Test the staging version inheritance (eligibility of the selected Magic build, written decision, source comparison)
         run: tool/test_staging_inheritance.sh
+
+      # The local operator tool for the three temporary Apple credentials (tool/apple_credentials.py, WP-A1) and its readiness check of a promotion. Credential-free: a stand-in
+      # for the GitHub CLI, synthetic values and throwaway git repositories whose authorization data are fixed in the test (never read from the real record). It also runs in
+      # build-variants.yml on a push to staging; running it here too means a defect or a stale fixture is found BEFORE the promotion (run 46277878159 was found only after it).
+      - name: Test the Apple credential operator tool (readiness, provisioning, interruption, rollback, cleanup; credential-free)
+        run: tool/test_apple_credentials.sh
