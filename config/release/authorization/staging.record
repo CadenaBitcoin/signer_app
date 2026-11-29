@@ -9,17 +9,16 @@
 # (documentation only: nothing reads it as authorization).
 # THE VERSION IS INHERITED from ONE successful Magic build (DEC-33): G2S-STAGING-VERSION is the version of G2S-STAGING-MAGIC-TAG, whose source commit and APK
 # digest are the two lines after it. pubspec.yaml is not edited to communicate the number (it carries the floor of the sequence).
-# WITHDRAWN after the unintended promotion of 1.0.5+10005004 (PR #162, merge commit c4861464519301d42bde9f55499bff8c1ad64d93, run 46255626195): the authorization gate passed,
-# the inherit job refused (AUT-01: the decision comment's author association is read as COLLABORATOR with the workflow token), and the build and sign jobs were skipped.
-# Nothing was built, signed or uploaded. The version is CONSUMED (it reached `staging` under an AUTHORIZED record) and is never reused: the version, Magic and
-# AUTHORIZATION/DECISION lines below are the HISTORY of that attempt (docs/release-records/ios-staging-authorization.md, section 5), not a selection. A new delivery needs a NEW
-# Magic build, a new written decision that names its tag and a reviewed pull request that replaces these lines.
-G2S-STAGING-STATUS: WITHDRAWN
+# AUTHORIZED for ONE delivery: the build is magic/1.0.5+10005005, and G2S-STAGING-AUTHORIZATION is the CTO's written decision of 2026-11-29 (Issue #54, by CadenaWizard,
+# unedited, naming that tag). The earlier attempts are history (docs/release-records/ios-staging-authorization.md, section 5): 1.0.5+10005002 delivered, and 1.0.5+10005004 is
+# CONSUMED for iOS delivery (it reached `staging` under an AUTHORIZED record and was refused by the inherit job) and is never reused.
+# After the delivery, whatever its outcome, a reviewed pull request sets STATUS back to WITHDRAWN: the version is consumed (the gate and the inherit job refuse it again).
+G2S-STAGING-STATUS: AUTHORIZED
 G2S-STAGING-OPERATION: sign-verify-and-upload
-G2S-STAGING-VERSION: 1.0.5+10005004
-G2S-STAGING-MAGIC-TAG: magic/1.0.5+10005004
-G2S-STAGING-MAGIC-COMMIT: 28bb6657dc5760298529ade8910b3f3ecd3192aa
-G2S-STAGING-MAGIC-APK-SHA256: de73b5a354851e8f4ae44274b73484d4d34bf1716baeaaca947f984f3b2ba336
+G2S-STAGING-VERSION: 1.0.5+10005005
+G2S-STAGING-MAGIC-TAG: magic/1.0.5+10005005
+G2S-STAGING-MAGIC-COMMIT: 080ccf84c36c9ce5dbc8bca2f96d6bb4c4c4182a
+G2S-STAGING-MAGIC-APK-SHA256: 2f331070390e271416d9471a64fb537a32efd46d37df07d47454bcbe60bfd01a
 G2S-STAGING-BUNDLE-ID: com.app.cadenabitcoin.staging
 G2S-STAGING-TEAM-ID: D65458CPDP
 G2S-STAGING-APP-APPLE-ID: 6839776198
@@ -28,7 +27,7 @@ G2S-STAGING-DLC-WALLET-SHA256: 92231f38c71864833cd6bcdf03c4849c72e6e0a7d66bd59b8
 G2S-STAGING-WORKFLOW-BLOB: 5151f4606ca4c38eb481c0d0a7bc26c90e944cc9
 G2S-STAGING-GATE-BLOB: 7e3a0226aa264575843eaa613c69192dd308afa9
 G2S-STAGING-TOOL-BLOBS: tool/build_manifest.py=3041c560adcac9ad2f3b052378825762518df30e,tool/check_signing_authorization.sh=fe841d2d5eb5b533551f28608e294ca3165f1ac0,tool/ipa_inspect.py=20b7efc972d55b40a23276c5ed29a0e4b281269b,tool/magic.py=d2428c165375069d4ab51c1102c099c1fbc3f326,tool/staging_inheritance.py=df7985ab6fb59be81adc3e32b3313746f330f4ac,tool/validate_handover_archive.py=ef4ce2c686e2ae7c3eacb61d078764f8c5b71c3d,tool/verify_artifact.sh=b9d81a3aa171d4e3d900137f3a0c68fb8441fde4,tool/verify_build_config.sh=0e1bce96d68ade109ffb961258008b13a15beec4,tool/verify_ipa.py=7d31b621efa82448384f08f67ee119e765eb9338
-G2S-STAGING-AUTHORIZATION: https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-7253702015
+G2S-STAGING-AUTHORIZATION: https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-7257195107
 G2S-STAGING-DECISION-S1: Decided by CadenaWizard on 2026-11-29
 G2S-STAGING-DECISION-S2: Decided by CadenaWizard on 2026-11-29
 G2S-STAGING-DECISION-S3: Decided by CadenaWizard on 2026-11-29
