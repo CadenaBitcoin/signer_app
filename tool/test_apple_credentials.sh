@@ -50,36 +50,47 @@ want_p8="$(sha_of "$(printf -- '-----BEGIN PRIVATE KEY-----\n%s\n%s\n-----END PR
 want_kid="$(sha_of "$S_KID")"; want_iss="$(sha_of "$S_ISS")"
 
 # ------------------------------------------------------------------ the repositories that stand for the promoted commit
-mkrepo() { # NAME MODE(authorized|withdrawn|badblob|badversion) -> prints the commit
-  local d="$tmp/repos/$1" mode="$2"; mkdir -p "$d"
-  git -C "$root" archive HEAD tool .github/workflows config/release/authorization pubspec.yaml | tar -x -C "$d"
+# Three commits, as on the real branches: the staging tip (one shared root: identical in every fixture), the Magic APK source (the application content that was built),
+# and the promoted commit (everything else, the record, and in mode `differs` a change of the application content after the APK was built).
+export GIT_AUTHOR_DATE="2026-11-29T00:00:00Z" GIT_COMMITTER_DATE="2026-11-29T00:00:00Z"
+mkrepo() { # NAME MODE(authorized|withdrawn|badblob|badversion|differs|inherited10005002|badtag) -> prints the promoted commit
+  local d="$tmp/repos/$1" mode="$2" magic; mkdir -p "$d/lib"
+  git -C "$d" init -q -b development; echo base > "$d/README"; git -C "$d" add -A; git -C "$d" commit -q -m "staging tip"
+  git -C "$root" show HEAD:pubspec.yaml > "$d/pubspec.yaml"; echo "app" > "$d/lib/app.dart"; git -C "$d" add -A; git -C "$d" commit -q -m "magic source"
+  magic="$(git -C "$d" rev-parse HEAD)"
+  git -C "$root" archive HEAD tool .github/workflows config/release/authorization | tar -x -C "$d"
+  [ "$mode" != differs ] || echo "app changed after the APK was built" > "$d/lib/app.dart"
   cp "$tool" "$d/tool/apple_credentials.py"   # the checkout the tool runs from is the fixture: its gate is the one that is executed
   rm -rf "$d/tool/test_apple_credentials.sh" "$d/tool/fixtures/apple_credentials"   # the fixtures need the tool and the gates, not the tests (whose source holds the sentinel literals)
   local exp ver; exp="$(bash "$d/tool/check_staging_authorization.sh" --print-expected --tools-root "$d")"
-  ver="$(sed -n 's/^version:[[:space:]]*//p' "$d/pubspec.yaml" | head -n1 | tr -d '[:space:]')"
+  # The Magic build 1.0.5+10005004 is INHERITED; pubspec.yaml of the promoted commit stays at its floor (1.0.5+10005002): the two differ on purpose.
+  ver="1.0.5+10005004"
   [ "$mode" != badversion ] || ver="9.9.9+1"
-  python3 -I - "$d/config/release/authorization/staging.record" "$mode" "$ver" "$exp" <<'PY'
+  python3 -I - "$d/config/release/authorization/staging.record" "$mode" "$ver" "$exp" "$magic" <<'PY'
 import sys
-path, mode, ver, exp = sys.argv[1:5]
+path, mode, ver, exp, magic = sys.argv[1:6]
 blobs = dict(l.split(": ", 1) for l in exp.splitlines())
 out = []
 for line in open(path).read().splitlines():
     key = line.split(": ", 1)[0]
     if key == "G2S-STAGING-STATUS": line = "G2S-STAGING-STATUS: " + ("WITHDRAWN" if mode == "withdrawn" else "AUTHORIZED")
     elif key == "G2S-STAGING-VERSION": line = "G2S-STAGING-VERSION: " + ver
+    elif key == "G2S-STAGING-MAGIC-COMMIT": line = "G2S-STAGING-MAGIC-COMMIT: " + magic
+    elif key == "G2S-STAGING-MAGIC-TAG" and mode == "badtag": line = "G2S-STAGING-MAGIC-TAG: magic/1.0.5+10005003"
     elif key in blobs: line = "%s: %s" % (key, blobs[key])
     out.append(line)
 open(path, "w").write("\n".join(out) + "\n")
 PY
   [ "$mode" != badblob ] || echo "# a later change to a bound tool" >> "$d/tool/verify_ipa.py"
-  git -C "$d" init -q -b development && git -C "$d" add -A && git -C "$d" commit -q -m "promoted commit ($mode)" && git -C "$d" rev-parse HEAD
+  git -C "$d" add -A && git -C "$d" commit -q -m "promoted commit ($mode)" && git -C "$d" rev-parse HEAD
 }
 SRC_OK="$(mkrepo ok authorized)"; SRC_WD="$(mkrepo withdrawn withdrawn)"; SRC_BB="$(mkrepo badblob badblob)"; SRC_BV="$(mkrepo badversion badversion)"
-TIP0="$(printf 'b%.0s' $(seq 1 40))"; TIP1="$(printf 'c%.0s' $(seq 1 40))"
-for r in ok withdrawn badblob badversion; do [ -d "$tmp/repos/$r/.git" ] || { echo "FAIL setup: repository $r was not built"; exit 1; }; done
+SRC_DF="$(mkrepo differs differs)"; SRC_BT="$(mkrepo badtag badtag)"
+TIP0="$(git -C "$tmp/repos/ok" rev-parse HEAD~2)"; MAGIC_SHA="$(git -C "$tmp/repos/ok" rev-parse HEAD~1)"; TIP1="$(printf 'c%.0s' $(seq 1 40))"
+for r in ok withdrawn badblob badversion differs badtag; do [ -d "$tmp/repos/$r/.git" ] || { echo "FAIL setup: repository $r was not built"; exit 1; }; done
 
 CUR=ok; SRC="$SRC_OK"
-use() { CUR="$1"; case "$1" in ok) SRC="$SRC_OK";; withdrawn) SRC="$SRC_WD";; badblob) SRC="$SRC_BB";; badversion) SRC="$SRC_BV";; esac; }
+use() { CUR="$1"; case "$1" in ok) SRC="$SRC_OK";; withdrawn) SRC="$SRC_WD";; badblob) SRC="$SRC_BB";; badversion) SRC="$SRC_BV";; differs) SRC="$SRC_DF";; badtag) SRC="$SRC_BT";; esac; }
 
 # ------------------------------------------------------------------ simulated GitHub state
 st() { python3 -I - "$FAKE_GH_STATE" "$1" <<'PY'
@@ -91,9 +102,9 @@ PY
 }
 reset() { # restore the resting state: a ready promotion PR #160 of $SRC, nothing provisioned, unrelated secrets present
   cat "$FAKE_GH_LOG" >> "$tmp/all.log" 2>/dev/null; : > "$FAKE_GH_LOG"
-  python3 -I - "$FAKE_GH_STATE" "$SRC" "$TIP0" <<'PY'
+  python3 -I - "$FAKE_GH_STATE" "$SRC" "$TIP0" "$MAGIC_SHA" <<'PY'
 import json, sys, datetime
-path, src, tip = sys.argv[1:4]
+path, src, tip, magic = sys.argv[1:5]
 now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 def env(branch): return {"exists": True, "reviewers": 2, "admin_bypass": False, "custom": True, "protected": False, "branches": [branch], "items": {"UNRELATED_SECRET": {"updated_at": now}}}
 state = {
@@ -101,7 +112,9 @@ state = {
   "envs": {"ios-hosted-signing-stg": env("staging"), "ios-hosted-signing": env("development")},
   "repo_actions": {"UNRELATED_REPO_SECRET": {"updated_at": now}}, "repo_dependabot": {}, "org_actions": {},
   "runs": [], "refs": {"staging": tip, "development": src},
-  "comments": {"7218186057": {"user": {"login": "CadenaWizard"}, "created_at": now}},
+  "comments": {"7218186057": {"user": {"login": "CadenaWizard"}, "author_association": "MEMBER", "created_at": now, "updated_at": now,
+                              "body": "Decision: deliver magic/1.0.5+10005004 to the staging application."}},
+  "tags": {"magic/1.0.5+10005004": magic},
   "prs": {"160": {"number": 160, "state": "OPEN", "isDraft": False, "baseRefName": "staging", "headRefName": "development", "headRefOid": src,
                   "isCrossRepository": False, "reviewDecision": "APPROVED", "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "mergedAt": None,
                   "statusCheckRollup": [{"__typename": "CheckRun", "name": "ci", "status": "COMPLETED", "conclusion": "SUCCESS"}]}},
@@ -181,14 +194,52 @@ echo "== check-promotion"
 reset; use ok; run check-promotion --env staging --pr 160
 rc_is 0 && has "RESULT: READY (automatic conditions only)" && has "NOT the authorization gate" && has "BINDING: env=staging pr=160 source=$SRC target=$TIP0"; chk "an approved, authorized, unchanged promotion is READY (automatic only), bound to full source and target commits" $?
 has "MANUAL PREREQUISITES" && has "MANUAL 1" && has "MANUAL 2" && has "MANUAL 3" && has "AUTOMATICALLY VERIFIED"; chk "manual prerequisites are listed apart from the automatic ones" $?
-has "bound implementation identity WORKFLOW-BLOB matches the files at the source commit" && has "record version 1.0.5+10005002 equals pubspec.yaml"; chk "the gate interfaces were really exercised (bound blobs and version)" $?
+has "bound implementation identity WORKFLOW-BLOB matches the files at the source commit" && has "record version 1.0.5+10005004 is INHERITED from the Magic build"; chk "the gate interfaces were really exercised (bound blobs and the inherited version)" $?
 [ "$(writes)" -eq 0 ]; chk "check-promotion performs no write" $?
 use withdrawn; reset; run check-promotion --env staging --pr 160
 rc_is 10 && has "says 'WITHDRAWN'" && has "RESULT: NOT READY" && ! has "RESULT: READY"; chk "a WITHDRAWN authorization is not ready (10)" $?
 use badblob; reset; run check-promotion --env staging --pr 160
 rc_is 10 && has "does NOT match the files at the source commit"; chk "a changed bound implementation file is detected (10)" $?
 use badversion; reset; run check-promotion --env staging --pr 160
-rc_is 10 && has "differs from pubspec.yaml"; chk "a record version that differs from pubspec.yaml is detected (10)" $?
+rc_is 10 && has "another version name than pubspec.yaml"; chk "a record version of another version name than pubspec.yaml is detected (10)" $?
+use ok; reset; run check-promotion --env staging --pr 160
+has "pubspec.yaml at the source commit (1.0.5+10005002) is its floor" && grep -q "^version: 1.0.5+10005002" "$tmp/repos/ok/pubspec.yaml" && grep -q "^G2S-STAGING-VERSION: 1.0.5+10005004" "$tmp/repos/ok/config/release/authorization/staging.record"
+chk "M5: an AUTHORIZED promotion whose pubspec.yaml is 1.0.5+10005002 and whose selected Magic build is 1.0.5+10005004 is READY (inheritance, not equality)" $?
+has "the record names ONE Magic build, magic/1.0.5+10005004" && has "points at the recorded APK source commit" && has "is IDENTICAL to the promoted commit" && has "written decision 7218186057: author CadenaWizard (MEMBER; designated: CadenaWizard), unedited, names the whole tag" \
+  && has "of 1.0.5+10005004: the version is not consumed" ; chk "...with the Magic tag, the allocation, an identical source, the designated unedited decision and the unconsumed version all shown" $?
+reset; run provision --env staging --repo $REPO --pr 160 --source $SRC --target $TIP0 --p8-file /nonexistent/never-read --key-id-file "$KIDFILE" --issuer-id-file "$ISSFILE"
+! has "another version name" && ! has "is NOT READY"; chk "provision readiness evaluates the same inherited-version relation (no equality refusal)" $?
+reset; provisioned; run verify --env staging --expect present --pr 160 --source $SRC --target $TIP0
+rc_is 0 && has "RESULT: PRESENT" && has "is its floor" && has "The promotion is unchanged since it was checked"; chk "verify readiness supports the inheritance too (exit 0)" $?
+use differs; reset; run check-promotion --env staging --pr 160
+rc_is 0 && has "SOURCE DISCREPANCY (reported, not a refusal" && has "differs from the promoted commit" && has "M lib/app.dart" && has "does NOT show that the promoted source was tested on Android" && has "RESULT: READY"
+chk "M5: a Magic APK source that differs from the promoted source is shown to the CTO BEFORE promotion, as information (still READY, never a refusal)" $?
+use badtag; reset; run check-promotion --env staging --pr 160
+rc_is 10 && has "is not magic/1.0.5+10005004"; chk "a Magic tag that is not the inherited version's is refused (10)" $?
+use ok
+for cs in "tag moved|s['tags']['magic/1.0.5+10005004']='$TIP1'|points at $TIP1" "tag missing|s['tags']={}|cannot be read" \
+          "decision by another maintainer|s['comments']['7218186057']['user']['login']='sziller'|designated: CadenaWizard), unedited" \
+          "decision edited|s['comments']['7218186057']['updated_at']='2030-01-01T00:00:00Z'|EDITED after it was written" \
+          "decision names another build|s['comments']['7218186057']['body']='deliver magic/1.0.5+10005003'|does NOT name the tag" \
+          "decision names a longer number|s['comments']['7218186057']['body']='deliver magic/1.0.5+100050045'|does NOT name the tag" \
+          "decision by an outsider|s['comments']['7218186057']['author_association']='NONE'|(NONE; designated"; do
+  IFS='|' read -r what code expect <<<"$cs"
+  reset; st "$code"; run check-promotion --env staging --pr 160
+  has "$expect" && ! rc_is 0 && ! has "RESULT: READY"; chk "M5 readiness: $what is not ready" $?
+done
+# consumption: a version that already reached staging under an AUTHORIZED record is spent, whatever the outcome (the tip of staging is the first-parent line of promotions)
+consumed_tip() { # STATUS VERSION -> a fixture where the staging tip already carries that record
+  local d="$tmp/repos/ok" b; b="$(git -C "$d" rev-parse --abbrev-ref HEAD)"
+  git -C "$d" checkout -q -b "stg$N" "$TIP0" && mkdir -p "$d/config/release/authorization" && printf 'G2S-STAGING-STATUS: %s\nG2S-STAGING-VERSION: %s\n' "$1" "$2" > "$d/config/release/authorization/staging.record" \
+    && git -C "$d" add -A && git -C "$d" commit -q -m "earlier promotion" && git -C "$d" rev-parse HEAD; git -C "$d" checkout -q "$b"
+}
+for cs in "AUTHORIZED|1.0.5+10005004|1" "WITHDRAWN|1.0.5+10005004|0" "AUTHORIZED|1.0.5+10005002|0"; do
+  IFS='|' read -r stt ver spent <<<"$cs"; CUR=ok; SRC="$SRC_OK"; reset; ctip="$(consumed_tip "$stt" "$ver")"
+  st "s['refs']['staging']='$ctip'"; run check-promotion --env staging --pr 160
+  if [ "$spent" = 1 ]; then rc_is 10 && has "already reached staging under an AUTHORIZED record" && has "consumed, whatever the outcome"; else rc_is 0 && has "is not consumed"; fi
+  chk "consumption: an earlier $stt record of $ver on staging ($( [ "$spent" = 1 ] && echo spent || echo not spent))" $?
+done
+CUR=ok; SRC="$SRC_OK"
 use ok
 for cs in "unapproved|s['prs']['160']['reviewDecision']='REVIEW_REQUIRED'" "no review rule|s['prs']['160']['reviewDecision']=''" "merged|s['prs']['160'].update(state='MERGED', mergedAt='2026-01-01T00:00:00Z')" \
             "draft|s['prs']['160']['isDraft']=True" "wrong target|s['prs']['160']['baseRefName']='production'" "wrong source|s['prs']['160']['headRefName']='feature'" \

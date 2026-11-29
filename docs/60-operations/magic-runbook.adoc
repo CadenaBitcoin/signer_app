@@ -6,7 +6,7 @@ ifndef::docsdir[:docsdir: ../]
 
 *Scope:* The operator's procedure for the `Magic` workflow (`.github/workflows/magic.yml`, `tool/magic.py`), the allocation of the build number, the GitHub Release it publishes, and the limits of what it proves.
 
-*Status:* Implemented and tested credential-free (stand-in for the GitHub CLI, workflow rules, and a local run of the real build and verification tools). *Not yet verified in operation:* the first live run, the update-over-install behavior and the permissions of the hosted token are not demonstrated. The operational acceptance is the three steps at the end of this page.
+*Status:* Implemented and tested credential-free (stand-in for the GitHub CLI, workflow rules, and a local run of the real build and verification tools). *Operationally accepted for the staging APK* by the CTO (builds `1.0.5+10005003` and `1.0.5+10005004` were published and installed). The update-over-install behavior is not demonstrated: a persistent signing identity is deferred (`UNR-01 (a)`). The three steps at the end of this page are kept as the acceptance that was planned.
 
 == The procedure
 
@@ -61,12 +61,13 @@ This is the existing signing approach, unchanged. Making successive staging buil
 
 The repository is public, so a release asset is downloadable by anyone, including pre-releases. The release is marked as a pre-release, titled as staging software, and the APK is debug-signed and points at the staging backend. No secret is involved in the build. Whether staging APKs should instead be restricted is a separate decision (`UNR-01 (b)`).
 
-== What else still exists
+== What the staging promotion does with a Magic build
 
-Magic is added beside the existing builds; nothing was removed. A push to `staging` still starts `build-variants.yml` (including `android-staging-apk`), `android-ci-validation.yml`, `ios-ci-validation.yml` and `ios-staging-delivery.yml`, and the manual builds of `build-variants.yml` and `android-ci-validation.yml` still work. Their consolidation belongs to the staging-promotion step. Two things to know until then:
+Magic is the *only* mechanism that makes, numbers and publishes a staging APK. The promotion into `staging` no longer does: `android-ci-validation.yml` is a compile check that keeps no APK and has no manual run, and `build-variants.yml` refuses to retain a staging APK. A push to `staging` still starts `build-variants.yml`, `android-ci-validation.yml`, `ios-ci-validation.yml` and `ios-staging-delivery.yml` (compile validation, and the iOS delivery described in `docs/IOS_STAGING_DELIVERY.md`).
 
-* Those builds use the number in `pubspec.yaml` (`10005002` at this commit, which is consumed). They allocate nothing and are not releases.
-* The staging iOS delivery still takes its version from `pubspec.yaml` through its authorization record. It does not yet inherit a Magic number. Before any promotion, the pull request that carries the authorization sets `pubspec.yaml` as it does today.
+* The promotion **allocates no number**. The staging iOS delivery *inherits* the version and build number of **one** Magic build, named in the staging authorization record (tag, source commit, APK digest) and selected by the CTO in writing. Only a build with a published release qualifies. See `docs/IOS_STAGING_DELIVERY.md` sections 1.4 and 7.
+* The source of the APK and the promoted source may differ; the delivery reports it and warns, and does not refuse. A Magic APK of an earlier source does not show that the promoted source was tested on Android.
+* The number in `pubspec.yaml` stays the floor of the sequence and is not edited to communicate a build number.
 
 == Safe operation
 

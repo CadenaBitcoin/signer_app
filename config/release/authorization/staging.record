@@ -1,23 +1,31 @@
 # Staging authorization: the ONLY machine-read source of the automatic iOS staging delivery authorization.
 #
-# Read by tool/check_staging_authorization.sh (through the strict parser of tool/check_signing_authorization.sh --print-field)
-# and by .github/workflows/ios-staging-delivery.yml, from the promoted commit and from the current tip of `development`.
+# Read by tool/check_staging_authorization.sh (through the strict parser of tool/check_signing_authorization.sh --print-field),
+# by tool/staging_inheritance.py (through the workflow) and by .github/workflows/ios-staging-delivery.yml, from the promoted commit and from the current tip of `development`.
 # Each key is on a line of its own at column 0, exactly once, LF only. Lines that start with # are not read.
 # The resting state is WITHDRAWN. Authorizing means a reviewed pull request that sets every line for ONE delivery and only then
-# STATUS to AUTHORIZED; withdrawing means a reviewed pull request that sets STATUS to WITHDRAWN (docs/IOS_STAGING_DELIVERY.md section 4).
+# STATUS to AUTHORIZED; withdrawing means a reviewed pull request that sets STATUS to WITHDRAWN (docs/IOS_STAGING_DELIVERY.md sections 1.4 and 4).
 # The meaning of every line, the decisions and the delivery history are in docs/release-records/ios-staging-authorization.md
-# (documentation only: nothing reads it as authorization). The values below are the history of the one delivery that was authorized (1.0.5+10005002).
+# (documentation only: nothing reads it as authorization).
+# THE VERSION IS INHERITED from ONE successful Magic build (DEC-33): G2S-STAGING-VERSION is the version of G2S-STAGING-MAGIC-TAG, whose source commit and APK
+# digest are the two lines after it. pubspec.yaml is not edited to communicate the number (it carries the floor of the sequence). The version and Magic lines below
+# name the build selected for the NEXT delivery, so that the authorizing pull request is reviewed against a build that was verified eligible; while STATUS is
+# WITHDRAWN they authorize nothing. The AUTHORIZATION and DECISION lines are the history of the previous delivery (1.0.5+10005002) and are replaced, with a new
+# written decision that names the Magic tag, by the authorizing pull request.
 G2S-STAGING-STATUS: WITHDRAWN
 G2S-STAGING-OPERATION: sign-verify-and-upload
-G2S-STAGING-VERSION: 1.0.5+10005002
+G2S-STAGING-VERSION: 1.0.5+10005004
+G2S-STAGING-MAGIC-TAG: magic/1.0.5+10005004
+G2S-STAGING-MAGIC-COMMIT: 28bb6657dc5760298529ade8910b3f3ecd3192aa
+G2S-STAGING-MAGIC-APK-SHA256: de73b5a354851e8f4ae44274b73484d4d34bf1716baeaaca947f984f3b2ba336
 G2S-STAGING-BUNDLE-ID: com.app.cadenabitcoin.staging
 G2S-STAGING-TEAM-ID: D65458CPDP
 G2S-STAGING-APP-APPLE-ID: 6839776198
 G2S-STAGING-CERT-SHA256: 7ee3f6ce78eea83748e198102f6ab66527c626296baaea437c3a90db81ef418e
 G2S-STAGING-DLC-WALLET-SHA256: 92231f38c71864833cd6bcdf03c4849c72e6e0a7d66bd59b826dd2798680646d
-G2S-STAGING-WORKFLOW-BLOB: 9900d0bc102a087ea14f86d94f6e38a720ad1f8d
-G2S-STAGING-GATE-BLOB: c9fa790d59161d70165e890a1b07f9a8151ddea9
-G2S-STAGING-TOOL-BLOBS: tool/build_manifest.py=3041c560adcac9ad2f3b052378825762518df30e,tool/check_signing_authorization.sh=fe841d2d5eb5b533551f28608e294ca3165f1ac0,tool/ipa_inspect.py=20b7efc972d55b40a23276c5ed29a0e4b281269b,tool/validate_handover_archive.py=ef4ce2c686e2ae7c3eacb61d078764f8c5b71c3d,tool/verify_artifact.sh=b9d81a3aa171d4e3d900137f3a0c68fb8441fde4,tool/verify_build_config.sh=0e1bce96d68ade109ffb961258008b13a15beec4,tool/verify_ipa.py=7d31b621efa82448384f08f67ee119e765eb9338
+G2S-STAGING-WORKFLOW-BLOB: 5151f4606ca4c38eb481c0d0a7bc26c90e944cc9
+G2S-STAGING-GATE-BLOB: 7e3a0226aa264575843eaa613c69192dd308afa9
+G2S-STAGING-TOOL-BLOBS: tool/build_manifest.py=3041c560adcac9ad2f3b052378825762518df30e,tool/check_signing_authorization.sh=fe841d2d5eb5b533551f28608e294ca3165f1ac0,tool/ipa_inspect.py=20b7efc972d55b40a23276c5ed29a0e4b281269b,tool/magic.py=d2428c165375069d4ab51c1102c099c1fbc3f326,tool/staging_inheritance.py=784b4cab6421b6f82950c91bfc62c08f38892965,tool/validate_handover_archive.py=ef4ce2c686e2ae7c3eacb61d078764f8c5b71c3d,tool/verify_artifact.sh=b9d81a3aa171d4e3d900137f3a0c68fb8441fde4,tool/verify_build_config.sh=0e1bce96d68ade109ffb961258008b13a15beec4,tool/verify_ipa.py=7d31b621efa82448384f08f67ee119e765eb9338
 G2S-STAGING-AUTHORIZATION: https://github.com/CadenaBitcoin/signer_app/issues/71#issuecomment-7218186057
 G2S-STAGING-DECISION-S1: Decided by CadenaWizard on 2026-11-27
 G2S-STAGING-DECISION-S2: Decided by CadenaWizard on 2026-11-27

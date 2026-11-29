@@ -467,7 +467,7 @@ def gate_facts(rep, source, repo):
             r = bash("--print-field", "G2S-STAGING-" + key, "--record", record, "--tools-root", TOOL_ROOT)
             return r.stdout.decode("utf-8", "replace").strip() if r is not None and r.returncode == 0 else None
 
-        keys = ("STATUS", "OPERATION", "BUNDLE-ID", "VERSION", "WORKFLOW-BLOB", "GATE-BLOB", "TOOL-BLOBS", "TEAM-ID", "APP-APPLE-ID", "CERT-SHA256",
+        keys = ("STATUS", "OPERATION", "BUNDLE-ID", "VERSION", "MAGIC-TAG", "MAGIC-COMMIT", "MAGIC-APK-SHA256", "WORKFLOW-BLOB", "GATE-BLOB", "TOOL-BLOBS", "TEAM-ID", "APP-APPLE-ID", "CERT-SHA256",
                 "DLC-WALLET-SHA256", "AUTHORIZATION", "DECISION-S1", "DECISION-S2", "DECISION-S3", "DECISION-S4")
         with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:  # independent read-only calls of the gate: run side by side
             exp_future = pool.submit(bash, "--print-expected", "--tools-root", TOOL_ROOT)
@@ -505,10 +505,20 @@ def gate_facts(rep, source, repo):
     bundle = values["BUNDLE-ID"]
     (rep.ok if bundle == STAGING_BUNDLE_ID else rep.fail)("record bundle ID is %r (expected %s)" % (bundle, STAGING_BUNDLE_ID))
     version = values["VERSION"]
-    if version and version == pub:
-        rep.ok("record version %s equals pubspec.yaml at the source commit" % version)
+    # The version is INHERITED from one named Magic build (M5): pubspec.yaml keeps only the floor of the sequence (the same X.Y.Z, a build number not above the
+    # inherited one). The same relation the gate enforces after the merge (tool/check_staging_authorization.sh); equality would refuse every inherited build.
+    mv, mp = RE_VERSION.match(version or ""), RE_VERSION.match(pub or "")
+    if not mv:
+        rep.fail("record version %r is not X.Y.Z+N" % version)
+    elif not mp:
+        rep.fail("pubspec.yaml at the source commit has no valid version (%r)" % pub)
+    elif mv.group(1) != mp.group(1):
+        rep.fail("record version %s is of another version name than pubspec.yaml (%s) at the source commit: a Magic build of another version is not inherited" % (version, pub))
+    elif int(mp.group(2)) > int(mv.group(2)):
+        rep.fail("pubspec.yaml (%s) declares a build number above the inherited %s: the numbers of a version are never lowered" % (pub, version))
     else:
-        rep.fail("record version %r differs from pubspec.yaml at the source commit (%r)" % (version, pub))
+        rep.ok("record version %s is INHERITED from the Magic build named in the record; pubspec.yaml at the source commit (%s) is its floor (same version name, build number not above)" % (version, pub))
+    magic_facts(rep, source, repo, values, version, mv is not None)
     for key in ("WORKFLOW-BLOB", "GATE-BLOB", "TOOL-BLOBS"):
         got = values[key]
         if got and want[key] and got == want[key]:
@@ -526,6 +536,91 @@ def gate_facts(rep, source, repo):
             rep.ok("authorization comment %s exists (author %s, created %s); WHO wrote it is for the operator (manual item 1)" % (m.group(2), c.data["user"].get("login"), c.data.get("created_at")))
         else:
             rep.unverified("authorization comment %s cannot be read (%s)" % (m.group(2), c.reason()), perm=c.kind == "forbidden")
+
+
+RE_VERSION = re.compile(r"^([0-9]+\.[0-9]+\.[0-9]+)\+([0-9]{1,12})$")
+RE_AUTH_STATUS = re.compile(r"^G2S-STAGING-STATUS: (.*)$", re.M)
+RE_AUTH_VERSION = re.compile(r"^G2S-STAGING-VERSION: (.*)$", re.M)
+
+
+def content_paths():
+    """The application content that `staging` must carry (the gate's CONTENT_PATHS of THIS checkout, byte-identical to the candidate's): never a second copy of the list."""
+    try:
+        with open(os.path.join(TOOL_ROOT, STAGING_GATE), encoding="utf-8") as f:
+            m = re.search(r'^CONTENT_PATHS="([^"]+)"', f.read(), re.M)
+    except OSError:
+        m = None
+    return m.group(1).split() if m else None
+
+
+def magic_facts(rep, source, repo, values, version, version_ok):
+    """What the delivery will inherit, judged BEFORE the merge with read-only git plumbing and GitHub reads (nothing of the candidate is executed):
+    the named Magic build, the written decision, the source discrepancy between the Magic APK and the promoted commit (reported, never refused),
+    and whether the version is already consumed on `staging`."""
+    tag, commit, apk = values["MAGIC-TAG"], values["MAGIC-COMMIT"], values["MAGIC-APK-SHA256"]
+    if version_ok and tag == "magic/" + version:
+        rep.ok("the record names ONE Magic build, %s, whose version is the inherited one" % tag)
+    else:
+        rep.fail("record MAGIC-TAG %r is not magic/%s: the record must name the one build the inherited version belongs to" % (tag, version))
+    if not (commit and RE_SHA.match(commit) and apk and re.match(r"^[0-9a-f]{64}$", apk)):
+        rep.fail("record MAGIC-COMMIT or MAGIC-APK-SHA256 is missing or malformed")
+        return
+    t = api("repos/%s/git/ref/tags/%s" % (repo, tag))
+    obj = t.data.get("object") if t.ok and isinstance(t.data, dict) else None
+    if isinstance(obj, dict) and obj.get("type") == "commit" and obj.get("sha") == commit:
+        rep.ok("the allocation tag %s points at the recorded APK source commit %s" % (tag, commit[:12]))
+    elif isinstance(obj, dict):
+        rep.fail("the allocation tag %s points at %s, the record names %s as the APK source: the allocation was moved or the record is wrong" % (tag, obj.get("sha"), commit))
+    else:
+        rep.unverified("the allocation tag %s cannot be read (%s)" % (tag, t.reason()), perm=t.kind == "forbidden")
+    # the source discrepancy, before anything is promoted (the delivery reports the same afterwards, and refuses nothing)
+    paths = content_paths()
+    if not paths:
+        rep.unverified("the application content paths cannot be read from the gate of this checkout: the source discrepancy cannot be shown")
+    elif git_local("cat-file", "-e", commit + "^{commit}").returncode != 0:
+        rep.unverified("the Magic APK source commit %s is not in this checkout: run `git fetch origin` and repeat, so that the source discrepancy can be shown" % commit)
+    else:
+        d = git_local("diff", "--name-status", commit, source, "--", *paths)
+        changed = d.stdout.decode("utf-8", "replace").splitlines() if d.returncode == 0 else None
+        if changed is None:
+            rep.unverified("the Magic APK source %s and the promoted commit cannot be compared" % commit[:12])
+        elif not changed:
+            rep.ok("source: the application content of the Magic APK (%s) is IDENTICAL to the promoted commit (%s)" % (commit[:12], source[:12]))
+        else:
+            anc = "yes" if git_local("merge-base", "--is-ancestor", commit, source).returncode == 0 else "no"
+            rep.info("SOURCE DISCREPANCY (reported, not a refusal; DEL-05, EXC-13): the Magic APK source %s differs from the promoted commit %s in %d application file(s) (%s); "
+                     "the APK is an ancestor of the promoted commit: %s. The Android APK does NOT show that the promoted source was tested on Android. CTO: accept this or select another build. %s"
+                     % (commit[:12], source[:12], len(changed), " ".join(paths), anc, "; ".join(l.replace("\t", " ") for l in changed[:12]) + ("; ..." if len(changed) > 12 else "")))
+    # the written decision (AUT-01): the designated account, unedited, naming the whole tag
+    m = RE_AUTH_URL.match(values["AUTHORIZATION"] or "")
+    if m:
+        c = api("repos/%s/issues/comments/%s" % (repo, m.group(2)))
+        if c.ok and isinstance(c.data, dict) and isinstance(c.data.get("user"), dict):
+            login, assoc = c.data["user"].get("login"), c.data.get("author_association")
+            body = c.data.get("body") or ""
+            ok_ = login in OPERATOR_LOGINS and assoc in ("OWNER", "MEMBER") and c.data.get("created_at") == c.data.get("updated_at") \
+                and re.search(r"(?<![0-9A-Za-z/])" + re.escape(tag or "-") + r"(?![0-9A-Za-z])", body) is not None
+            (rep.ok if ok_ else rep.fail)("written decision %s: author %s (%s; designated: %s), %s, %s" % (
+                m.group(2), login, assoc, ", ".join(OPERATOR_LOGINS), "unedited" if c.data.get("created_at") == c.data.get("updated_at") else "EDITED after it was written",
+                "names the whole tag %s" % tag if re.search(r"(?<![0-9A-Za-z/])" + re.escape(tag or "-") + r"(?![0-9A-Za-z])", body) else "does NOT name the tag %s" % tag))
+    # consumption: a version that already reached `staging` under an AUTHORIZED record is spent, whatever the outcome (the delivery refuses it too)
+    if rep.target and version_ok:
+        if git_local("cat-file", "-e", rep.target + "^{commit}").returncode != 0:
+            rep.unverified("the current tip of staging %s is not in this checkout: run `git fetch origin` and repeat, so that earlier promotions can be examined" % rep.target)
+            return
+        lg = git_local("log", "--first-parent", "--format=%H", rep.target, "--", STAGING_RECORD)
+        spent = []
+        for h in lg.stdout.decode("ascii", "replace").split() if lg.returncode == 0 else []:
+            r = git_local("show", "%s:%s" % (h, STAGING_RECORD)).stdout.decode("utf-8", "replace")
+            st_, vr_ = RE_AUTH_STATUS.search(r), RE_AUTH_VERSION.search(r)
+            if st_ and vr_ and st_.group(1).strip() == "AUTHORIZED" and vr_.group(1).strip() == version:
+                spent.append(h)
+        if lg.returncode != 0:
+            rep.unverified("the earlier promotions on staging cannot be read")
+        elif spent:
+            rep.fail("the version %s already reached staging under an AUTHORIZED record (%s): it is consumed, whatever the outcome; a NEW Magic build and a new decision are needed" % (version, spent[0][:12]))
+        else:
+            rep.ok("no earlier promotion on staging carried an AUTHORIZED record of %s: the version is not consumed" % version)
 
 
 def readiness(repo, envkey, pr, expect, bind=None, full=True):
