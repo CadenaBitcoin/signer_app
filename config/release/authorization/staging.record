@@ -9,10 +9,12 @@
 # (documentation only: nothing reads it as authorization).
 # THE VERSION IS INHERITED from ONE successful Magic build (DEC-33): G2S-STAGING-VERSION is the version of G2S-STAGING-MAGIC-TAG, whose source commit and APK
 # digest are the two lines after it. pubspec.yaml is not edited to communicate the number (it carries the floor of the sequence).
-# AUTHORIZED for ONE delivery: the build is magic/1.0.5+10005004, and G2S-STAGING-AUTHORIZATION is the CTO's written decision of 2026-11-29 (Issue #54, by CadenaWizard,
-# unedited, naming that tag). The history of the earlier delivery (1.0.5+10005002) is in docs/release-records/ios-staging-authorization.md.
-# After the delivery, whatever its outcome, a reviewed pull request sets STATUS back to WITHDRAWN: the version is consumed (the gate and the inherit job refuse it again).
-G2S-STAGING-STATUS: AUTHORIZED
+# WITHDRAWN after the unintended promotion of 1.0.5+10005004 (PR #162, merge commit c4861464519301d42bde9f55499bff8c1ad64d93, run 46255626195): the authorization gate passed,
+# the inherit job refused (AUT-01: the decision comment's author association is read as COLLABORATOR with the workflow token), and the build and sign jobs were skipped.
+# Nothing was built, signed or uploaded. The version is CONSUMED (it reached `staging` under an AUTHORIZED record) and is never reused: the version, Magic and
+# AUTHORIZATION/DECISION lines below are the HISTORY of that attempt (docs/release-records/ios-staging-authorization.md, section 5), not a selection. A new delivery needs a NEW
+# Magic build, a new written decision that names its tag and a reviewed pull request that replaces these lines.
+G2S-STAGING-STATUS: WITHDRAWN
 G2S-STAGING-OPERATION: sign-verify-and-upload
 G2S-STAGING-VERSION: 1.0.5+10005004
 G2S-STAGING-MAGIC-TAG: magic/1.0.5+10005004
