@@ -47,6 +47,9 @@ NAMES = ("APPLE_API_KEY_P8", "APPLE_API_KEY_ID", "APPLE_API_ISSUER_ID")
 ENVS = {"staging": "ios-hosted-signing-stg", "production": "ios-hosted-signing"}
 # The authenticated GitHub account that may provision and remove (CTO decision, WP-A1). The decision record names this login.
 OPERATOR_LOGINS = ("CadenaWizard",)
+# The author association of the decision comment depends on the token that reads it (MEMBER for a user's token, COLLABORATOR for the workflow's GITHUB_TOKEN): the
+# same coarse filter as tool/staging_inheritance.py; the exact account name above is the identity that decides.
+DECISION_ASSOCIATIONS = ("OWNER", "MEMBER", "COLLABORATOR")
 EXPOSURE_LIMIT = datetime.timedelta(hours=4)  # operator deadline, not an automatic expiry (nothing here runs in the background)
 GH_WRITE_TIMEOUT = 60
 GH_READ_TIMEOUT = 60
@@ -598,7 +601,7 @@ def magic_facts(rep, source, repo, values, version, version_ok):
         if c.ok and isinstance(c.data, dict) and isinstance(c.data.get("user"), dict):
             login, assoc = c.data["user"].get("login"), c.data.get("author_association")
             body = c.data.get("body") or ""
-            ok_ = login in OPERATOR_LOGINS and assoc in ("OWNER", "MEMBER") and c.data.get("created_at") == c.data.get("updated_at") \
+            ok_ = login in OPERATOR_LOGINS and assoc in DECISION_ASSOCIATIONS and c.data.get("created_at") == c.data.get("updated_at") \
                 and re.search(r"(?<![0-9A-Za-z/])" + re.escape(tag or "-") + r"(?![0-9A-Za-z])", body) is not None
             (rep.ok if ok_ else rep.fail)("written decision %s: author %s (%s; designated: %s), %s, %s" % (
                 m.group(2), login, assoc, ", ".join(OPERATOR_LOGINS), "unedited" if c.data.get("created_at") == c.data.get("updated_at") else "EDITED after it was written",

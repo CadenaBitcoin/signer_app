@@ -75,6 +75,7 @@ for line in open(path).read().splitlines():
     key = line.split(": ", 1)[0]
     if key == "G2S-STAGING-STATUS": line = "G2S-STAGING-STATUS: " + ("WITHDRAWN" if mode == "withdrawn" else "AUTHORIZED")
     elif key == "G2S-STAGING-VERSION": line = "G2S-STAGING-VERSION: " + ver
+    elif key == "G2S-STAGING-AUTHORIZATION": line = "G2S-STAGING-AUTHORIZATION: https://github.com/CadenaBitcoin/signer_app/issues/71#issuecomment-7218186057"   # the fixture's own comment, whatever the real record names
     elif key == "G2S-STAGING-MAGIC-COMMIT": line = "G2S-STAGING-MAGIC-COMMIT: " + magic
     elif key == "G2S-STAGING-MAGIC-TAG" and mode == "badtag": line = "G2S-STAGING-MAGIC-TAG: magic/1.0.5+10005003"
     elif key in blobs: line = "%s: %s" % (key, blobs[key])
@@ -227,6 +228,16 @@ for cs in "tag moved|s['tags']['magic/1.0.5+10005004']='$TIP1'|points at $TIP1" 
   reset; st "$code"; run check-promotion --env staging --pr 160
   has "$expect" && ! rc_is 0 && ! has "RESULT: READY"; chk "M5 readiness: $what is not ready" $?
 done
+for a in COLLABORATOR OWNER MEMBER; do
+  CUR=ok; SRC="$SRC_OK"; reset; st "s['comments']['7218186057']['author_association']='$a'"; run check-promotion --env staging --pr 160
+  rc_is 0 && has "($a; designated: CadenaWizard), unedited, names the whole tag" && has "RESULT: READY"; chk "M5 readiness: the designated account reported as $a is accepted (the workflow token reports COLLABORATOR)" $?
+done
+for a in COLLABORATOR OWNER MEMBER; do
+  reset; st "s['comments']['7218186057']['author_association']='$a'; s['comments']['7218186057']['user']['login']='mallory'"; run check-promotion --env staging --pr 160
+  has "($a; designated: CadenaWizard)" && ! has "RESULT: READY" && ! rc_is 0; chk "M5 readiness: an arbitrary $a is refused, the exact account is still required" $?
+done
+reset; st "s['comments']['7218186057']['author_association']='COLLABORATOR'; s['comments']['7218186057']['updated_at']='2030-01-01T00:00:00Z'"; run check-promotion --env staging --pr 160
+has "EDITED after it was written" && ! has "RESULT: READY"; chk "M5 readiness: COLLABORATOR does not relax the unedited requirement" $?
 # consumption: a version that already reached staging under an AUTHORIZED record is spent, whatever the outcome (the tip of staging is the first-parent line of promotions)
 consumed_tip() { # STATUS VERSION -> a fixture where the staging tip already carries that record
   local d="$tmp/repos/ok" b; b="$(git -C "$d" rev-parse --abbrev-ref HEAD)"
