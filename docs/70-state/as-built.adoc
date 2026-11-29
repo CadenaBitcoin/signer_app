@@ -122,7 +122,7 @@ Today the version is the one declaration in `pubspec.yaml`, advanced by a review
 | Authorization | State at this commit | Source
 
 | iOS staging delivery
-| `WITHDRAWN`
+| `AUTHORIZED` for the single delivery of `1.0.5+10005005` (Magic build `magic/1.0.5+10005005`; the CTO's decision of 2026-11-29, Issue #54); not yet promoted, not yet delivered. `1.0.5+10005004` is consumed.
 | `G2S-STAGING-STATUS` in `config/release/authorization/staging.record`. The live state is that file on the current tip of `development`.
 
 | iOS production signing

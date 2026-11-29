@@ -252,9 +252,13 @@ if [ "$ver" = "1.0.5+10005002" ]; then
 fi
 # While nothing is authorized, the record may name the Magic build selected for the NEXT delivery, so that the authorizing pull request is reviewed against a build that was verified eligible.
 if [ "$ver" = "1.0.5+10005004" ]; then
-  grep -Fx 'G2S-STAGING-MAGIC-TAG: magic/1.0.5+10005004' "$rec" >/dev/null && grep -Fx 'G2S-STAGING-MAGIC-COMMIT: 28bb6657dc5760298529ade8910b3f3ecd3192aa' "$rec" >/dev/null && grep -Fx 'G2S-STAGING-MAGIC-APK-SHA256: de73b5a354851e8f4ae44274b73484d4d34bf1716baeaaca947f984f3b2ba336' "$rec" >/dev/null; chk "the record names the selected Magic build 1.0.5+10005004 (tag, source commit, APK digest)" $?
+  # consumed (PR #162, run 46255626195): it can only ever appear as the history of a WITHDRAWN record
+  [ "$st" = "WITHDRAWN" ] && grep -Fx 'G2S-STAGING-MAGIC-TAG: magic/1.0.5+10005004' "$rec" >/dev/null; chk "1.0.5+10005004 is consumed: the data file may name it only while WITHDRAWN" $?
+fi
+if [ "$ver" = "1.0.5+10005005" ]; then
+  grep -Fx 'G2S-STAGING-MAGIC-TAG: magic/1.0.5+10005005' "$rec" >/dev/null && grep -Fx 'G2S-STAGING-MAGIC-COMMIT: 080ccf84c36c9ce5dbc8bca2f96d6bb4c4c4182a' "$rec" >/dev/null && grep -Fx 'G2S-STAGING-MAGIC-APK-SHA256: 2f331070390e271416d9471a64fb537a32efd46d37df07d47454bcbe60bfd01a' "$rec" >/dev/null; chk "the record names the selected Magic build 1.0.5+10005005 (tag, source commit, APK digest)" $?
   if [ "$st" = "AUTHORIZED" ]; then
-    [ "$(grep -cE '^G2S-STAGING-DECISION-S[1-4]: Decided by CadenaWizard on 2026-11-29$' "$rec")" -eq 4 ] && grep -Fx 'G2S-STAGING-AUTHORIZATION: https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-7253702015' "$rec" >/dev/null; chk "AUTHORIZED for 1.0.5+10005004 by the CTO's decision of 2026-11-29 (Issue #54, comment 7253702015) and no other" $?
+    [ "$(grep -cE '^G2S-STAGING-DECISION-S[1-4]: Decided by CadenaWizard on 2026-11-29$' "$rec")" -eq 4 ] && grep -Fx 'G2S-STAGING-AUTHORIZATION: https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-7257195107' "$rec" >/dev/null; chk "AUTHORIZED for 1.0.5+10005005 by the CTO's decision of 2026-11-29 (Issue #54, comment 7257195107) and no other" $?
   else
     ok "the record is WITHDRAWN: the build is only named, nothing is authorized"
   fi
