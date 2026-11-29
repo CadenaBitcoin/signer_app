@@ -1,0 +1,66 @@
+[[infra-firebase]]
+= Application identifiers and Firebase registrations
+:description: The established application identifiers of the Cadena Signer, the Firebase registrations reported for them, which statements the repository can verify and which need Firebase Console access, and the open questions. Recovered from the unmerged versioning proposal of 2026-11-25.
+ifndef::specdir[:specdir: ../release-process/]
+ifndef::docsdir[:docsdir: ../]
+
+*Scope:* Which identifier each environment and platform uses, what the Firebase registrations are reported to say about them, and what is unresolved. It records an inventory. It authorizes no change of an identifier, a Firebase project, a registration, an Apple setting or a workflow, and it is not an implementation plan.
+
+*Status:* Current as of `development` `7927129` (2026-11-29), recovered from section 5.5 of the working-tree proposal of `docs/RELEASE_VERSIONING.md` (2026-11-25, preserved in xref:{docsdir}90-archive/index.adoc#arch-index[the archive]). Every statement carries one of two labels: *REPOSITORY-VERIFIED* (checked against the files of the repository at the commit above) or *CONSOLE-REPORTED* (an observation of the Firebase Console or of a downloaded configuration file that the repository does not contain and a reader of the repository cannot check).
+
+== Established application identifiers (REPOSITORY-VERIFIED)
+
+[cols="1,1,3,3",options="header"]
+|===
+| Platform | Environment | Identifier | Where it comes from
+
+| Android | production | `com.cadenabitcoin.mobile.signer` | `applicationId` in `defaultConfig` of `android/app/build.gradle.kts`. It is the package of the published Google Play application, aligned deliberately in Issue #72.
+| Android | staging | `com.cadenabitcoin.mobile.signer.staging` | the `staging` flavor adds the suffix `.staging`.
+| iOS | production | `com.app.cadenabitcoin` | `ios/Flutter/Flavor-production.xcconfig`.
+| iOS | staging | `com.app.cadenabitcoin.staging` | `ios/Flutter/Flavor-staging.xcconfig`.
+|===
+
+The Android Kotlin `namespace` is `com.app.cadenabitcoin` for both flavors. It names the source package; it is not the installed application ID. The test-target bundle `com.app.cadenabitcoin.RunnerTests` is not an application identity. Platform identity is independent of the display name, the namespace, the product version and the Firebase project, and none of the four should be changed merely to make identifier strings equal across platforms.
+
+== What the repository contains about Firebase (REPOSITORY-VERIFIED)
+
+* No Firebase dependency: `pubspec.yaml`, the Gradle files and the `Podfile` name none, and no source file under `lib/`, `android/` or `ios/` refers to Firebase.
+* No Firebase client configuration is tracked. `.gitignore` excludes `google-services.json` and `GoogleService-Info.plist` by name.
+* `ios/Runner/Info.plist` declares the background mode `remote-notification`, and there is **no** `*.entitlements` file in the Runner project: the signed iOS build carries no `aps-environment` entitlement (V5 of the delivery evidence lists the entitlements; the verifier warns about the combination on every delivery).
+
+== Registrations reported for the applications (CONSOLE-REPORTED)
+
+The proposal records, from the Firebase Console and from downloaded local configuration for iOS, these registrations. The repository cannot confirm any row, and **this page does not state them as fact**.
+
+[cols="2,1,2,1",options="header"]
+|===
+| Firebase project | Platform | Registered package or bundle identifier | Matches the current application?
+
+| `signer-app-ca780` (production) | Android | `com.app.cadenabitcoin` | No (the production application ID is `com.cadenabitcoin.mobile.signer`)
+| `signer-app-ca780` (production) | iOS | `com.app.cadenabitcoin` | Yes
+| `signer-app-staging` (staging) | Android | `com.app.cadenabitcoin` | No (the staging application ID has the suffix)
+| `signer-app-staging` (staging) | iOS | `com.app.cadenabitcoin` | No (the staging bundle ID has the suffix)
+|===
+
+Reported reasons, as the proposal records them (history from the issues, not verified here): Issue #110 (2026-11-19) asked that the staging Firebase iOS registration reuse the then-existing Apple production bundle ID; the earlier Android registrations reused `com.app.cadenabitcoin` because they predate the Android flavor and package separation (Issues #27, #28); Issue #65 introduced separate staging identities and Issue #72 aligned the Android production ID with the published Play package; the Firebase workstreams were not reconciled afterwards. The reasoning for the iOS reuse, beyond using an existing Apple identity, was not fully documented.
+
+These registrations are legacy records, not evidence that a repository identifier is wrong. They should not be deleted or altered on the assumption that they are erroneous: their historical use and any external or backend consumer have to be audited first.
+
+== Categories that must not be confused
+
+Firebase projects (`signer-app-staging`, `signer-app-ca780`), the platform package or bundle identifiers registered in them, and Firebase's own per-app identifiers are three different categories. The same string may appear on Android and on Apple without a collision, but the configuration a build consumes must refer to the right platform-specific installed application.
+
+== Open questions (OUTSTANDING)
+
+. Which Firebase registrations exist today, and which are legacy? (needs Console access)
+. Does any backend or external consumer rely on the legacy identifiers? (needs the backend side)
+. Is the missing `aps-environment` entitlement intended until push work starts? Today the build carries none, the `remote-notification` mode is declared, and APNs and FCM integration is not implemented.
+. What is the target: one auditable matrix of Android and iOS in staging and production, each build mapped to its Firebase project and app, the selected client configuration verified against the real `applicationId` or bundle ID, legacy registrations reconciled additively before any retirement, and optional Firebase-free open-source builds (Issue #30)?
+
+The work that answers them is tracked in Issues #138 (umbrella), #110, #27, #28 and #30; a separate implementation plan and reviewed issue ownership are required, and this page does not authorize changing Firebase, Apple or CI. Provider-side keys keep their access controls and credential custody.
+
+== References
+
+* xref:{docsdir}70-state/outstanding-requirements.adoc#out-firebase[Outstanding requirements: Firebase].
+* xref:{docsdir}90-archive/index.adoc#arch-index[Archive of the versioning proposals] (the source of this inventory).
+* xref:{specdir}ch11-build-and-release-architecture.adoc#ch11[Chapter 11].

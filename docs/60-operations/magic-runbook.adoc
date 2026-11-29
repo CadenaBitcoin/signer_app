@@ -69,16 +69,28 @@ Magic is the *only* mechanism that makes, numbers and publishes a staging APK. T
 * The source of the APK and the promoted source may differ; the delivery reports it and warns, and does not refuse. A Magic APK of an earlier source does not show that the promoted source was tested on Android.
 * The number in `pubspec.yaml` stays the floor of the sequence and is not edited to communicate a build number.
 
+== Selecting a release for a staging delivery
+
+The CTO selects ONE release; the staging promotion never takes "the latest". A release is eligible when all of these hold, and the `inherit` job of the delivery checks them again (`tool/staging_inheritance.py`):
+
+* the release is published (not a draft), is a pre-release, and has exactly the four Magic assets (APK, manifest, evidence, `SHA256SUMS.txt`);
+* the tag `magic/X.Y.Z+N` points at the source commit that the release names (read it in the release and in the manifest);
+* the APK digest is equal in the authorization record, `SHA256SUMS.txt` and the manifest, and the manifest names the staging application with debug signing;
+* the version has not already reached `staging` under an `AUTHORIZED` record (a version that did is consumed, whatever the outcome, and is never selected again);
+* the CTO has installed and tried the APK, and has written a decision, unedited, that names the exact tag.
+
+Whether the source of the APK equals the source being promoted is reported before the promotion (`check-promotion`) and again by the run; a difference does not refuse the delivery, and it is part of the decision. A newer successful build does not make the selected one ineligible; it is reported.
+
 == Safe operation
 
 * One Magic run at a time; a second run waits. A run cancelled after the allocation leaves its number consumed.
 * If a run fails, read the _Outcome_ summary, then run Magic again; it allocates the next number.
 * If only the publication fails after a successful build, _Re-run failed jobs_ should repeat just the publication with the same allocation and the same verified APK (the handover is kept for three days). This path is designed and tested against the stand-in, not yet exercised on GitHub; if in doubt, run Magic again.
-* Hardening, optional: a ruleset on `refs/tags/magic/*` that forbids deleting and updating its tags keeps the allocation history from being erased, which is what prevents a number from being reused. Magic works without it.
+* The ruleset "Protect Magic allocations" on `refs/tags/magic/*` forbids deleting, updating and force-pushing its tags and permits creating them, with no bypass actor (set by the CTO, verified 2026-11-29). It keeps the allocation history from being erased, which is what prevents a number from being reused. Never create, move or delete a `magic/*` tag by hand.
 
 == Acceptance
 
-The operational acceptance consists of three steps, none of which is done yet:
+The operational acceptance consists of three steps. Steps A and C were carried out: the builds `1.0.5+10005003`, `10005004` and `10005005` were published one after the other, each allocation advanced the number, and the earlier releases stayed. The CTO accepted Magic operationally for the staging APK (the as-built overview). The steps were:
 
 . *A.* Run Magic on `development`. A correctly versioned, working APK is generated, verified and published as a pre-release; the allocation tag exists.
 . *B.* Meanwhile, an unrelated feature goes through the normal issue, review and merge procedure into `development`.

@@ -1,5 +1,14 @@
 # iOS hosted signing: sign and verify only (Issue #71)
 
+> **Status reconciliation (WP-C3, 2026-11-29).** The status statements in this document were written before the iOS deliveries
+> and describe the state of that time; the text below is kept unchanged as history and as the reasoning behind the mechanisms.
+> What exists and has been exercised is stated in the [as-built overview (STA-01)](70-state/as-built.adoc): the production-identity
+> build `1.0.4 (1000035)` was signed and uploaded to internal TestFlight through the hosted workflow (authorization E, consumed and
+> withdrawn; [record](release-records/ios-1.0.4-1000035.md)); the staging build `1.0.5+10005002` and, with an inherited version,
+> `1.0.5+10005005` were signed, verified and uploaded ([delivery records](release-records/)). The authoritative current procedure for
+> staging is [IOS_STAGING_DELIVERY.md](IOS_STAGING_DELIVERY.md); the production pipeline is described in the
+> [production baseline (STA-02)](70-state/production-baseline.adoc). Where this document and those disagree, they govern.
+
 > **Status: implemented; G2S authorization recorded (conditional); credential-free preflight done; NOT yet run with credentials.**
 > `.github/workflows/ios-hosted-signing.yml` can sign and verify the approved iOS 1.0.4 (1000035) build on a GitHub-hosted runner with Apple's
 > cloud-managed Distribution certificate. The CTO authorized **one** such run (**G2S**, release record sections 4.2 and 6.1, comment

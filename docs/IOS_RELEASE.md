@@ -1,5 +1,14 @@
 # iOS release: build, signing, verification, upload and testing (Issue #71)
 
+> **Status reconciliation (WP-C3, 2026-11-29).** The status statements in this document were written before the iOS deliveries
+> and describe the state of that time; the text below is kept unchanged as history and as the reasoning behind the mechanisms.
+> What exists and has been exercised is stated in the [as-built overview (STA-01)](70-state/as-built.adoc): the production-identity
+> build `1.0.4 (1000035)` was signed and uploaded to internal TestFlight through the hosted workflow (authorization E, consumed and
+> withdrawn; [record](release-records/ios-1.0.4-1000035.md)); the staging build `1.0.5+10005002` and, with an inherited version,
+> `1.0.5+10005005` were signed, verified and uploaded ([delivery records](release-records/)). The authoritative current procedure for
+> staging is [IOS_STAGING_DELIVERY.md](IOS_STAGING_DELIVERY.md); the production pipeline is described in the
+> [production baseline (STA-02)](70-state/production-baseline.adoc). Where this document and those disagree, they govern.
+
 > **Status: procedure documented; NOT yet executed; authorizes nothing.** This is the
 > technical handoff for the Apple-side operator. It describes *how* to build, sign, verify and
 > upload an iOS release and *what must be true first*. It does not say that any build is

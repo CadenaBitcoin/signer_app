@@ -427,7 +427,7 @@ generated files together with the master: the build only selects them, it never 
 
 ## What this does not do
 
-Not part of this mechanism, by design: release identifiers (`vX.Y.Z-rc.N`) and any change
+Not part of this mechanism, by design: release identifiers (`vX.Y.Z-rc.N`, a counter that `DEC-29` has ended) and any change
 to the version, official signing, Apple provisioning and registration of the staging
 identifiers, and TestFlight or store delivery (see
 [RELEASE_IMPLEMENTATION_PLAN.md](RELEASE_IMPLEMENTATION_PLAN.md)). It selects the

@@ -1,0 +1,61 @@
+[[arch-index]]
+= Archive of historical documents
+:description: Exact copies of historical documents that are kept for their reasoning and are not specifications: the earlier text of the release-versioning document and its two unmerged proposals of November 2026.
+ifndef::specdir[:specdir: ../release-process/]
+ifndef::docsdir[:docsdir: ../]
+
+*Scope:* Material kept unchanged because its history or reasoning may still be useful. Nothing here is normative and nothing here describes the present system.
+
+*Status:* Historical. Added by the documentation reconciliation of 2026-11-29 (WP-C3). The files are byte-identical to the originals; the Git blob identity of each is recorded so that this can be checked with `git hash-object`.
+
+== Release versioning
+
+`docs/RELEASE_VERSIONING.md` is now a short entry point that refers to the adopted specification (link:{docsdir}RELEASE_VERSIONING.md[the entry point]). Three earlier texts are kept:
+
+[cols="3,2,4",options="header"]
+|===
+| File (directory `release-versioning/`) | Git blob | What it is
+
+| link:release-versioning/RELEASE_VERSIONING.committed-015bf54-2026-11-17.md[RELEASE_VERSIONING.committed-015bf54-2026-11-17.md]
+| `8b3d56d808842f9e0c658c35b022bd03f8603baa`
+| The text of `docs/RELEASE_VERSIONING.md` at `development` `015bf54` (2026-11-17), the last committed version before this reconciliation. It describes the **pre-Magic** implementation: one `pubspec.yaml` declaration advanced by a reviewed commit on every merge into `staging`, `vX.Y.Z-rc.N` identifiers and a promotion that allocates. Parts still describe checks that exist (the build manifest, the published-versions ledger, retention); the allocation and identifier rules are superseded by `DEC-29` to `DEC-39`.
+
+| link:release-versioning/RELEASE_VERSIONING.proposal-staged-2026-11-24.md[RELEASE_VERSIONING.proposal-staged-2026-11-24.md]
+| `1b4739a36d1cf5cb8fea7dabb16fa52b535593df`
+| An unmerged rewrite of 2026-11-24 (the staged version in the owner's checkout), titled "proposed replacement". It was an input to the adopted specification. **Not adopted.** Superseded in particular where it keeps the shared `pubspec.yaml` number as the allocator, a nine-digit encoding with a two-digit major, per-application sequences and a tentative migration to `1.1.0+10100001`.
+
+| link:release-versioning/RELEASE_VERSIONING.proposal-working-tree-2026-11-25.md[RELEASE_VERSIONING.proposal-working-tree-2026-11-25.md]
+| `40ce059aa9b75b626d8f333d3c4c13650d0a3efb`
+| The staged proposal plus the additions of 2026-11-25: an expanded definition of the product version, section 5.5 (application identifiers and Firebase registrations) and section 9.2 (staging iterations and production promotion). **Not adopted.** Section 5.5 was recovered, with its claims checked against the repository, into xref:{docsdir}50-infrastructure/firebase-registrations.adoc#infra-firebase[Application identifiers and Firebase registrations]. Section 9.2 proposes that every merge into `staging` allocates a new build number, which `DEC-33` and `DEC-34` reject; its idea that the accepted staging build is promoted to production unchanged is what `DEC-34` adopts, by inheritance.
+|===
+
+== How the proposals were reconciled
+
+[cols="2,3",options="header"]
+|===
+| Proposal content | Disposition
+
+| One product version `X.Y.Z` shared by all platforms and environments
+| Adopted (`DEC-31`, `DEC-38`); stated in `docs/RELEASE_VERSIONING.md`.
+
+| A fixed-width decimal build-number encoding
+| Replaced by the adopted encoding `XX.YY.ZZ.RRR` (`DEC-30`), which `tool/magic.py` implements: for example `1.0.5` and revision 5 give `10005005`.
+
+| Allocation by a reviewed commit on each merge into `staging`; independent sequences per application identity
+| Rejected: Magic is the sole allocator, there is one shared sequence, a promotion allocates nothing (`DEC-31` to `DEC-33`).
+
+| A tentative clean migration to `1.1.0+10100001`
+| Not adopted. History is not rewritten and no store floor is reset; Magic continues the sequence of `1.0.5` (`DEC-37`).
+
+| `stg` in the display name and artifact names; branding; no vendor-invisible `-rc.N`; static, auditable build configuration
+| Branding and display names are decided in `docs/BUILD_CONFIGURATION.md` and the specification; the end of `-rc.N` is `DEC-29`.
+
+| Firebase and application identifier inventory (section 5.5)
+| Recovered into a reviewed page, with the repository-verifiable facts separated from the Console-reported ones.
+|===
+
+== References
+
+* link:{docsdir}RELEASE_VERSIONING.md[Release versioning: the entry point].
+* xref:{specdir}ch02-established-decisions.adoc#ch02[Chapter 2]: the decisions `DEC-29` to `DEC-39`.
+* xref:{specdir}ch04-exceptions-and-reconciliation.adoc#ch04[Chapter 4]: the reconciliation of the working copy.

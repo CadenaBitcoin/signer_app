@@ -206,7 +206,7 @@ have done):
 | Verified, retained build artifacts, encrypted to public keys, never public | [RETAINED_ARTIFACTS.md](RETAINED_ARTIFACTS.md), section 3.2 |
 | **No recompilation during signing**: signing acts on the verified retained artifact (Android) or the exported archive (iOS) | [RETAINED_ARTIFACTS.md](RETAINED_ARTIFACTS.md), [IOS_RELEASE.md](IOS_RELEASE.md) sections 8, 9 (V8) |
 | Isolated signing credentials: protected environments deployable from their one branch, secrets at environment level only, no access from forks or pull requests, build and sign in separate jobs | [RELEASE_SIGNING_ARCHITECTURE.md](RELEASE_SIGNING_ARCHITECTURE.md) |
-| Strict artifact provenance: source commit, build manifest, artifact SHA-256, configuration hash, toolchain | [RELEASE_VERSIONING.md](RELEASE_VERSIONING.md), section 9 |
+| Strict artifact provenance: source commit, build manifest, artifact SHA-256, configuration hash, toolchain | [RELEASE_VERSIONING.md](RELEASE_VERSIONING.md) (entry point; the former section 9 is in the [archive](90-archive/index.adoc)) |
 | Automated post-signing verification that stops delivery on failure | `tool/verify_ipa.py`, `tool/verify_android_release.py`, `tool/verify_artifact.sh`, `tool/build_manifest.py` |
 | Auditable delivery records, including every retry attempt | Sections 2.4 and 9 |
 | Failure-safe deployment: fail closed, no partial delivery presented as success | This section and 2.4 |
