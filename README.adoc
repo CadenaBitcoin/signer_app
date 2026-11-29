@@ -35,8 +35,11 @@ Every build needs an explicit environment and the matching flavor, `staging` or 
 
 The documentation entry point is link:docs/index.adoc[docs/index.adoc]. It leads to:
 
-* link:docs/70-state/as-built.adoc[The as-built overview]: what the release infrastructure implements today, set against the approved target.
-* link:docs/release-process/index.adoc[The release-framework specification]: the adopted decisions and requirements.
+* link:docs/release-process/index.adoc[The release-framework specification]: the adopted decisions and requirements (the only normative source of the release framework).
+* link:docs/70-state/as-built.adoc[The as-built overview (STA-01)]: what the release infrastructure implements today, and what has been demonstrated, set against the approved target.
+* link:docs/70-state/production-baseline.adoc[The production implementation baseline (STA-02)]: what exists for the staging-to-production promotion, requirement by requirement.
+* link:docs/70-state/outstanding-requirements.adoc[The outstanding requirements (STA-03)]: open decisions, evidence items and blockers, with the issues that cover them.
+* link:docs/release-records/staging-delivery-1.0.5-10005005.adoc[The delivery record of staging build 1.0.5+10005005]: the last demonstrated staging delivery, with its evidence.
 * link:docs/00-front/conventions.adoc[Documentation conventions], including how to render and check the AsciiDoc pages.
 
 == Contributing and governance

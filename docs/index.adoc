@@ -133,7 +133,7 @@ The roles are:
 
 | link:release-records/[release-records/]
 | Evidence, and the authorization data
-| The staging authorization record is a machine-read data file in `config/release/authorization/`; the narrative decisions and delivery history, the delivery records and their sealed evidence are here. Historical outcomes are never rewritten.
+| The staging authorization record is a machine-read data file in `config/release/authorization/`; the narrative decisions and delivery history, the delivery records and their sealed evidence are here. Historical outcomes are never rewritten. The record of the last demonstrated staging delivery is xref:release-records/staging-delivery-1.0.5-10005005.adoc#status[staging delivery `1.0.5+10005005`] (the first delivery, `1.0.5+10005002`, is xref:release-records/staging-delivery-1.0.5-10005002.adoc#runs[its own record]).
 
 | xref:50-infrastructure/firebase-registrations.adoc#infra-firebase[Application identifiers and Firebase registrations]
 | Implementation and outstanding
@@ -158,10 +158,16 @@ The roles are:
 | The data file `config/release/authorization/staging.record`; the decisions in link:release-records/ios-staging-authorization.md[ios-staging-authorization.md].
 
 | What the current state is
-| STA-01; what is outstanding: STA-03.
+| STA-01; what is outstanding: STA-03. The last demonstrated staging delivery: xref:release-records/staging-delivery-1.0.5-10005005.adoc#status[its delivery record].
+
+| Publication terms: what "release", "upload" and "publication" each authorize
+| `GOVERNANCE.md` section 4 (the rule); STA-02 (the adopted target, the implementation and the open decisions of each operation).
+
+| Which commit a state page describes
+| The conventions page, section "Baselines and commit references".
 
 | The production promotion
-| The specification (`DEC-34`, `PRD-00` to `PRD-15`); the starting point: STA-02.
+| The specification (`DEC-34`, `PRD-00` to `PRD-20`); the starting point and the requirement-by-requirement gap overview: STA-02.
 
 | Branch rules, merges and promotions, who may do what
 | `GOVERNANCE.md`; the operational distinction between a feature merge and a promotion merge: link:IOS_STAGING_DELIVERY.md[IOS_STAGING_DELIVERY.md] section 1.6.

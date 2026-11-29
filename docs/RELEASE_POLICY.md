@@ -16,6 +16,8 @@
 > The authorization wording of section 2.3 and open decision 9, the status tables of sections 2.3 and 10, and the
 > version and identifier rules of sections 3.1 and 7.3 carry marked notes that separate the current mechanism
 > from the approved target. The consolidation of this document into the new hierarchy is step P8.
+>
+> **Amended by WP-C5 (2026-11-29).** Marked notes now also stand at 7.1, 7.4 and 8, and the notes of 3.1 and 7.3 were brought up to date. **Wherever this document still says that build numbers may differ between platforms, that a build number is advanced by a reviewed edit on every merge into `staging`, that a release is identified by a `vX.Y.Z-rc.N` or `vX.Y.Z` identifier (sections 3, 7 and 9, the lists of 2.3 and the examples), or that the production APK goes to "Cadena's website", the adopted specification governs instead (`DEC-29` to `DEC-35`).** The sentences stay as the history of the policy of 2026-10-12.
 
 > **Revised for CTO review (Issue #54, CTO decisions of 2026-11-17, V1 to V6).** Principles 3 and 9, section 2.3 (authorization
 > architecture), section 2.4 (failure, retry and recovery) and 7.3 (version advancement) replace the earlier rules that production
@@ -306,7 +308,7 @@ Target state (**Decided**). What exists today is stated in the [as-built overvie
 | Artifact | Signed APK | Signed iOS distribution build |
 | Distribution | Internal testing only; **never publicly distributed** (section 8.2) | **Restricted TestFlight only; mandatory** (section 8.1) |
 
-> **Current mechanism versus approved target (REC-06).** The identifier `vX.Y.Z-rc.N` and the signed Android staging APK above are the earlier design. The independent release-candidate counter is ended (`DEC-29`); a build is identified by application version, numerical build number, source commit and durable build evidence. The approved target is that Magic, a manually started Android build, is the sole routine mechanism that allocates build numbers and produces the staging APK, and that a staging promotion delivers iOS only (`DEC-32`, `DEC-33`, `DEC-36`, `DEC-39`). *None of this is implemented.* Today a staging push builds both a debug-signed Android validation APK and, when authorized, delivers iOS, and the validation tools still check `-rc.N`. The signing identity of the Android staging APK is open (`UNR-01`).
+> **Current mechanism versus approved target (REC-06).** The identifier `vX.Y.Z-rc.N` and the signed Android staging APK above are the earlier design. The independent release-candidate counter is ended (`DEC-29`); a build is identified by application version, numerical build number, source commit and durable build evidence. The approved target is that Magic, a manually started Android build, is the sole routine mechanism that allocates build numbers and produces the staging APK, and that a staging promotion delivers iOS only (`DEC-32`, `DEC-33`, `DEC-36`, `DEC-39`). *Updated by WP-C5:* Magic and the iOS-only staging promotion are implemented and demonstrated for staging (Magic builds `10005003` to `10005005`; the delivery of `1.0.5+10005005`; see the as-built overview). A staging push no longer produces an installable Android APK: its Android validation build compiles and keeps nothing. The validation tools still accept `-rc.N`, which the specification has ended. The signing identity and access policy of the Android staging APK are open (`UNR-01` (a), (b)).
 
 ### 3.2 `production` merge: three artifacts
 
@@ -484,6 +486,8 @@ investigation report and approval before any code changes.
 | In the apps | Always, numeric | Always | Staging: yes, see 7.2. Production: **never** |
 | Same on Android and iOS | **Yes, always** | **May differ where necessary** | Yes |
 
+> **Superseded by `DEC-31` (WP-C5).** The cell "May differ where necessary" above, the platform-specific numbers of 7.3 and the release identifier column (`vX.Y.Z-rc.N`, ended by `DEC-29`) are not part of the adopted architecture: one product version and one shared build-number sequence apply to all platforms and environments, and no platform-specific allocation exists or is permitted. The text is kept for its history.
+
 `pubspec.yaml` always holds the numeric `X.Y.Z+BUILD`: today
 `1.0.3+1000034`. It never contains `-rc.N`.
 
@@ -554,9 +558,11 @@ investigation report and approval before any code changes.
 - Android and iOS numbers are the same today; a platform-specific number remains permitted by
   this policy but is not built (above).
 
-> **Current mechanism versus approved target (REC-07).** The advancement procedure above is the current mechanism: a reviewed edit of `pubspec.yaml`, with consumption controlled by people, and the required check of this section is not implemented. The approved target replaces it with one shared allocation sequence and the encoding `XX.YY.ZZ.RRR`, allocated and recorded persistently by Magic before compilation, with inherited version information for later deliveries (`DEC-30` to `DEC-32`, `DEC-37`, `DEC-38`). Preserved requirements: the numerical encoding is validated, a consumed number is never reused, historical consumption is accounted for before the first allocation, and an unauthorized version override is rejected (`VER-08` to `VER-15`, `BRN-03`). The storage mechanism is under investigation (`FQ-01`, `FQ-02`). The alternative per-platform numbers of the first bullet are not part of the approved target (`DEC-31`).
+> **Current mechanism versus approved target (REC-07), updated by WP-C5.** The advancement procedure above (a reviewed edit of `pubspec.yaml` on every merge into `staging`, with consumption controlled by people) is **superseded**: Magic allocates and records the build number persistently before compilation, a staging promotion inherits the version of the selected Magic build and edits no `pubspec.yaml`, and `pubspec.yaml` carries the floor of the sequence (implemented and demonstrated for staging; the required status check of this section is not implemented). The adopted architecture is one shared allocation sequence and the encoding `XX.YY.ZZ.RRR`, allocated and recorded persistently by Magic before compilation, with inherited version information for later deliveries (`DEC-30` to `DEC-32`, `DEC-37`, `DEC-38`). Preserved requirements: the numerical encoding is validated, a consumed number is never reused, historical consumption is accounted for before the first allocation, and an unauthorized version override is rejected (`VER-08` to `VER-15`, `BRN-03`). The storage mechanism is under investigation (`FQ-01`, `FQ-02`). The alternative per-platform numbers of the first bullet are not part of the approved target (`DEC-31`).
 
 ### 7.4 Identifiers and tags
+
+> **Superseded by `DEC-29` (WP-C5).** The `vX.Y.Z-rc.N` identifier and its counter do not exist in the adopted architecture. A build is identified by version, build number, source commit and build evidence. Automatically generated tags are allowed only where a storage or publication mechanism needs them (`magic/X.Y.Z+N` today; a production release tag is open, `PRD-10`) and are never a counter, an authorization or a version authority. The text below is kept for its history.
 
 - Staging merge → `vX.Y.Z-rc.N`, `N` ≥ 1, counting candidates of that version.
   Production merge → `vX.Y.Z`. The numeric part must equal the product version.
@@ -626,6 +632,8 @@ Recorded so that later work starts from the existing rules, not decided or built
 | Android | Signed APK, internal testing only; **never public**; mechanism undecided (8.2, decision 7) | APK on Cadena's website; AAB on Google Play |
 | Support | **None**: no stability, compatibility, upgrade or data guarantee; may be reset or withdrawn | Updates within the official update family; support as defined in `SECURITY.md` once it exists |
 | Publication | The merge into `staging` is the authorization to build, sign and deliver to the configured internal destinations; tester access is controlled | The merge into `production` is the authorization of the configured delivery operations, per channel (2.3): non-public upload only; automatic App Review submission and public publication are outside the configured scope until an architectural extension; Apple's and Google's review and acceptance still apply |
+
+> **Publication terms (WP-C5).** The production column above predates `DEC-35`, `PRD-10` and `PRD-19`. Four operations are distinct and none authorizes another: (1) persistent public publication of the production APK, for which GitHub Releases is the adopted preferred mechanism (the "website" above is not the adopted target); (2) Google Play upload, submission and publication of the AAB, whose track, rollout and publication policy is still to be established (`UNR-01` (c)); (3) App Store Connect upload and TestFlight distribution, the only automated iOS destination established (`PRD-07`); (4) public App Store submission and publication, which is outside the established automated scope. Authorization to build, sign or upload is never authorization to publish. The adopted target, the implementation and the open decisions of each are in the production baseline (STA-02) and in `GOVERNANCE.md` section 4. On 8.2: Magic currently publishes a debug-signed, non-distributable staging APK as a public pre-release; whether that is compatible with this section is the open decision `UNR-01` (b).
 
 - Staging builds are never presented as production and never enter a production
   channel; the separate application identity makes that structural rather than
@@ -702,8 +710,8 @@ Every pipeline build has a record attached to its artifacts:
 | Build run and authorization | Workflow run URL; the merge commit, its pull request and the merging account (the authorization of section 2.3) |
 | Verification and delivery outcome | The result of each automated check; each delivery operation executed and its result; on failure, the step at which delivery stopped |
 
-The Git SHA and this record, not the displayed version, prove two artifacts
-contain the same application logic (`GOVERNANCE.md` section 3). A signed artifact
+The Git SHA and this record, not the displayed version, identify the source of two artifacts
+and allow their application content to be compared (`GOVERNANCE.md` section 3; *amended by WP-C5*: they do not by themselves prove binary equivalence or authenticate the build). A signed artifact
 without a record, or from a commit that was not approved, is not official.
 
 ## 10. What exists today
@@ -719,8 +727,8 @@ Implementation status is maintained in the [as-built overview (STA-01)](70-state
    certificates, Play and App Store Connect accounts) is undocumented and must be
    inventoried before anything is generated.
 3. **Android app-signing model** (signing architecture section 3).
-4. **Resolved (7.3, option A):** the build number is advanced in the reviewed pull request and
-   validated before the merge; the pipeline never assigns it.
+4. **Resolved (7.3, option A), then superseded by `DEC-32` and `DEC-33` (WP-C5):** Magic allocates the
+   build number; a promotion inherits it and never assigns one.
 5. **Tags:** who creates them and with what identity (7.4).
 6. **Staging identifier source** (`RELEASE_IDENTIFIER` in the staging
    configuration, 7.4) and its in-app presentation.
