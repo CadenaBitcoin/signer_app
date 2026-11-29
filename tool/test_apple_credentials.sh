@@ -50,37 +50,53 @@ want_p8="$(sha_of "$(printf -- '-----BEGIN PRIVATE KEY-----\n%s\n%s\n-----END PR
 want_kid="$(sha_of "$S_KID")"; want_iss="$(sha_of "$S_ISS")"
 
 # ------------------------------------------------------------------ the repositories that stand for the promoted commit
+# SYNTHETIC AUTHORIZATION DATA. Everything a fixture says about the delivery (version, Magic tag and source, APK digest, decision comment, status, pubspec floor, certificate and
+# identities) is fixed here and written by mkrepo. NOTHING is read from the real config/release/authorization/staging.record or the real pubspec.yaml, so a later authorization,
+# withdrawal or new Magic selection can never change what these cases mean (the first such coupling broke the suite after PR #165, run 46277878159). What IS taken from this
+# checkout, on purpose, is the IMPLEMENTATION under test: the gate, its parser, the bound tools and the staging workflow (their blobs are computed from the copy in the fixture).
+FX_FLOOR="1.0.5+10005002"       # pubspec.yaml of the promoted commit: the floor of the sequence
+FX_VERSION="1.0.5+10005004"     # the inherited version (the Magic build the fixture record names)
+FX_TAG="magic/$FX_VERSION"
+FX_APK_SHA="$(printf 'a%.0s' $(seq 1 64))"
+FX_COMMENT="https://github.com/CadenaBitcoin/signer_app/issues/71#issuecomment-7218186057"   # the fixture's own decision comment (state of the fake gh below)
 # Three commits, as on the real branches: the staging tip (one shared root: identical in every fixture), the Magic APK source (the application content that was built),
 # and the promoted commit (everything else, the record, and in mode `differs` a change of the application content after the APK was built).
 export GIT_AUTHOR_DATE="2026-11-29T00:00:00Z" GIT_COMMITTER_DATE="2026-11-29T00:00:00Z"
 mkrepo() { # NAME MODE(authorized|withdrawn|badblob|badversion|differs|inherited10005002|badtag) -> prints the promoted commit
   local d="$tmp/repos/$1" mode="$2" magic; mkdir -p "$d/lib"
   git -C "$d" init -q -b development; echo base > "$d/README"; git -C "$d" add -A; git -C "$d" commit -q -m "staging tip"
-  git -C "$root" show HEAD:pubspec.yaml > "$d/pubspec.yaml"; echo "app" > "$d/lib/app.dart"; git -C "$d" add -A; git -C "$d" commit -q -m "magic source"
+  printf 'name: fixture\nversion: %s\n' "$FX_FLOOR" > "$d/pubspec.yaml"; echo "app" > "$d/lib/app.dart"; git -C "$d" add -A; git -C "$d" commit -q -m "magic source"
   magic="$(git -C "$d" rev-parse HEAD)"
-  git -C "$root" archive HEAD tool .github/workflows config/release/authorization | tar -x -C "$d"
+  git -C "$root" archive HEAD tool .github/workflows | tar -x -C "$d"; mkdir -p "$d/config/release/authorization"   # the implementation only; the record is written below
   [ "$mode" != differs ] || echo "app changed after the APK was built" > "$d/lib/app.dart"
   cp "$tool" "$d/tool/apple_credentials.py"   # the checkout the tool runs from is the fixture: its gate is the one that is executed
   rm -rf "$d/tool/test_apple_credentials.sh" "$d/tool/fixtures/apple_credentials"   # the fixtures need the tool and the gates, not the tests (whose source holds the sentinel literals)
   local exp ver; exp="$(bash "$d/tool/check_staging_authorization.sh" --print-expected --tools-root "$d")"
-  # The Magic build 1.0.5+10005004 is INHERITED; pubspec.yaml of the promoted commit stays at its floor (1.0.5+10005002): the two differ on purpose.
-  ver="1.0.5+10005004"
+  # The Magic build FX_VERSION is INHERITED; pubspec.yaml of the promoted commit stays at its floor FX_FLOOR: the two differ on purpose.
+  ver="$FX_VERSION"
   [ "$mode" != badversion ] || ver="9.9.9+1"
-  python3 -I - "$d/config/release/authorization/staging.record" "$mode" "$ver" "$exp" "$magic" <<'PY'
+  python3 -I - "$d/config/release/authorization/staging.record" "$mode" "$ver" "$exp" "$magic" "$FX_TAG" "$FX_APK_SHA" "$FX_COMMENT" <<'PY'
 import sys
-path, mode, ver, exp, magic = sys.argv[1:6]
+path, mode, ver, exp, magic, tag, apk, comment = sys.argv[1:9]
 blobs = dict(l.split(": ", 1) for l in exp.splitlines())
-out = []
-for line in open(path).read().splitlines():
-    key = line.split(": ", 1)[0]
-    if key == "G2S-STAGING-STATUS": line = "G2S-STAGING-STATUS: " + ("WITHDRAWN" if mode == "withdrawn" else "AUTHORIZED")
-    elif key == "G2S-STAGING-VERSION": line = "G2S-STAGING-VERSION: " + ver
-    elif key == "G2S-STAGING-AUTHORIZATION": line = "G2S-STAGING-AUTHORIZATION: https://github.com/CadenaBitcoin/signer_app/issues/71#issuecomment-7218186057"   # the fixture's own comment, whatever the real record names
-    elif key == "G2S-STAGING-MAGIC-COMMIT": line = "G2S-STAGING-MAGIC-COMMIT: " + magic
-    elif key == "G2S-STAGING-MAGIC-TAG" and mode == "badtag": line = "G2S-STAGING-MAGIC-TAG: magic/1.0.5+10005003"
-    elif key in blobs: line = "%s: %s" % (key, blobs[key])
-    out.append(line)
-open(path, "w").write("\n".join(out) + "\n")
+lines = [
+    ("STATUS", "WITHDRAWN" if mode == "withdrawn" else "AUTHORIZED"),
+    ("OPERATION", "sign-verify-and-upload"),
+    ("VERSION", ver),
+    ("MAGIC-TAG", "magic/1.0.5+10005003" if mode == "badtag" else tag),
+    ("MAGIC-COMMIT", magic),
+    ("MAGIC-APK-SHA256", apk),
+    ("BUNDLE-ID", "com.app.cadenabitcoin.staging"),
+    ("TEAM-ID", "FIXTURE001"),
+    ("APP-APPLE-ID", "1000000001"),
+    ("CERT-SHA256", "b" * 64),
+    ("DLC-WALLET-SHA256", "c" * 64),
+    ("WORKFLOW-BLOB", blobs["G2S-STAGING-WORKFLOW-BLOB"]),
+    ("GATE-BLOB", blobs["G2S-STAGING-GATE-BLOB"]),
+    ("TOOL-BLOBS", blobs["G2S-STAGING-TOOL-BLOBS"]),
+    ("AUTHORIZATION", comment),
+] + [("DECISION-S%d" % i, "Decided by CadenaWizard on 2026-01-01") for i in (1, 2, 3, 4)]
+open(path, "w").write("".join("G2S-STAGING-%s: %s\n" % kv for kv in lines))
 PY
   [ "$mode" != badblob ] || echo "# a later change to a bound tool" >> "$d/tool/verify_ipa.py"
   git -C "$d" add -A && git -C "$d" commit -q -m "promoted commit ($mode)" && git -C "$d" rev-parse HEAD
