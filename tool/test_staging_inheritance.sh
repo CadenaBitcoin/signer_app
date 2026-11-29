@@ -160,8 +160,9 @@ refused("it was written by someone who is not the decider the record names", "no
 refused("it was written by another maintainer account (a member, but not the designated decider), even when the record's lines name that account",
         "not the designated decision account", login="sziller", decided_by=["sziller"] * 4)
 refused("the lines name another maintainer account while the comment is by the designated one", "not the designated decision account", decided_by=["sziller"] * 4)
-refused("it was written by an outsider (no membership)", "neither the owner nor a member", assoc="NONE")
-refused("it was written by a contributor", "neither the owner nor a member", assoc="CONTRIBUTOR")
+refused("it was written by an outsider (no membership)", "neither an owner, a member nor a collaborator", assoc="NONE")
+refused("it was written by a contributor", "neither an owner, a member nor a collaborator", assoc="CONTRIBUTOR")
+refused("it was written by a first-time contributor", "neither an owner, a member nor a collaborator", assoc="FIRST_TIME_CONTRIBUTOR")
 refused("it was edited after it was written", "edited after it was written", updated="2026-11-29T11:00:00Z")
 refused("it names another build", "does not name the selected build", body="I authorize 1.0.5+10005003 (magic/1.0.5+10005003).")
 refused("it names a longer number that merely starts like the tag", "does not name the selected build", body="deliver magic/1.0.5+100050045 only")
@@ -177,7 +178,17 @@ t("a decision on issue #71 is as valid as one on #54 when the comment is on #71"
 r, out, d = run(scenario(comment_issue="71"), authorization="https://github.com/CadenaBitcoin/signer_app/issues/71#issuecomment-1")
 t("... and eligible when it really is on #71", r.returncode == 0, r.stdout[-400:])
 r, out, d = run(scenario(assoc="OWNER"))
-t("the owner may decide, too", r.returncode == 0, r.stdout[-400:])
+t("the designated account as OWNER is accepted", r.returncode == 0, r.stdout[-400:])
+r, out, d = run(scenario(assoc="MEMBER"))
+t("the designated account as MEMBER (a user's token) is accepted", r.returncode == 0, r.stdout[-400:])
+r, out, d = run(scenario(assoc="COLLABORATOR"))
+t("the designated account as COLLABORATOR (the workflow's GITHUB_TOKEN, run 46255626195) is accepted", r.returncode == 0 and "written by CadenaWizard (COLLABORATOR)" in r.stdout, r.stdout[-400:])
+for who_ in ("OWNER", "MEMBER", "COLLABORATOR"):
+    refused("an arbitrary %s is refused: the exact designated account is still required" % who_, "not by the designated decision account", login="mallory", assoc=who_)
+    refused("another maintainer account as %s is refused even when the record's lines name it" % who_, "not the designated decision account", login="sziller", assoc=who_, decided_by=["sziller"] * 4)
+refused("the designated account as COLLABORATOR but an EDITED comment is refused", "edited after it was written", assoc="COLLABORATOR", updated="2026-11-29T11:00:00Z")
+refused("the designated account as COLLABORATOR but a comment that names another build is refused", "does not name the selected build", assoc="COLLABORATOR", body="deliver magic/1.0.5+10005003")
+refused("the designated account as COLLABORATOR but on another issue is refused", "is not on issue #54", assoc="COLLABORATOR", comment_issue="99")
 
 print("== consumption: a version that already reached staging under an AUTHORIZED record is spent, whatever the outcome")
 REC = "config/release/authorization/staging.record"
