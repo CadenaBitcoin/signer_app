@@ -45,7 +45,9 @@ RE_HEX64 = re.compile(r"^[0-9a-f]{64}$")
 RE_VERSION = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+\+[0-9]+$")
 RE_AUTH_URL = re.compile(r"^https://github\.com/CadenaBitcoin/signer_app/issues/(54|71)#issuecomment-([0-9]+)$")
 RE_NAME = re.compile(r"^[A-Za-z0-9._-]+$")
-DECIDER_ASSOCIATIONS = ("OWNER", "MEMBER")
+# What GitHub reports as the author's association depends on the TOKEN that reads the comment: the designated account is MEMBER for a user's token and COLLABORATOR for
+# the workflow's GITHUB_TOKEN (first live run 46255626195). The association is therefore only a coarse filter; the identity that decides is the exact account name below.
+DECIDER_ASSOCIATIONS = ("OWNER", "MEMBER", "COLLABORATOR")
 # The ONE account that may take the decision: the CTO-controlled release-authority account of GOVERNANCE.md. A record pull request is prepared by another maintainer
 # account, so what that pull request writes into its decision lines cannot designate the decider; this constant, bound with the tool, does. Changing it is a
 # reviewed change of a bound file.
@@ -132,7 +134,7 @@ def verify(a):
                 no("the decision comment %s is not on issue #%s" % (cid, issue))
             login = (c.get("user") or {}).get("login", "")
             if c.get("author_association") not in DECIDER_ASSOCIATIONS:
-                no("the decision comment %s was written by '%s' (%s), who is neither the owner nor a member" % (cid, login, c.get("author_association")))
+                no("the decision comment %s was written by '%s' (%s), who is neither an owner, a member nor a collaborator" % (cid, login, c.get("author_association")))
             elif login not in DECIDER_ACCOUNTS:
                 no("the decision comment %s was written by '%s', not by the designated decision account (%s)" % (cid, login, ", ".join(DECIDER_ACCOUNTS)))
             elif names and login != names[0]:
