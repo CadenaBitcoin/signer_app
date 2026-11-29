@@ -710,8 +710,8 @@ Every pipeline build has a record attached to its artifacts:
 | Build run and authorization | Workflow run URL; the merge commit, its pull request and the merging account (the authorization of section 2.3) |
 | Verification and delivery outcome | The result of each automated check; each delivery operation executed and its result; on failure, the step at which delivery stopped |
 
-The Git SHA and this record, not the displayed version, prove two artifacts
-contain the same application logic (`GOVERNANCE.md` section 3). A signed artifact
+The Git SHA and this record, not the displayed version, identify the source of two artifacts
+and allow their application content to be compared (`GOVERNANCE.md` section 3; *amended by WP-C5*: they do not by themselves prove binary equivalence or authenticate the build). A signed artifact
 without a record, or from a commit that was not approved, is not official.
 
 ## 10. What exists today

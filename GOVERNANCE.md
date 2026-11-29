@@ -75,7 +75,7 @@ production
 | Branch | Role |
 |---|---|
 | `development` | GitHub default branch and normal pull-request target. The active integration branch and normal issue completion point. Ordinary issues are **Done** when accepted into it, unless the issue explicitly carries staging or production scope. It does **not** automatically produce or deploy distributable application builds. Automatic CI verification (analyze, tests) may be added later and is distinct from application builds. |
-| `staging` | Signet promotion branch. Promotion target from `development`; not a place for ordinary feature development. It is protected now. A merge triggers the compile and validation workflows (the CI validation workflows and the two-build `build-variants` workflow, [docs/RELEASE_TRIGGERS.md](docs/RELEASE_TRIGGERS.md)), which sign nothing, and the iOS staging delivery workflow. That delivery signs and uploads the separate staging application (Signet) to restricted TestFlight testing only when the reviewed staging authorization record is `AUTHORIZED` for that exact version; its signing job runs in a protected environment whose approval confirms the deployment. The record is `WITHDRAWN` otherwise, and then the delivery workflow refuses and signs nothing. Since the staging cutover (step P6) the Android staging APK is not made by the promotion: it is made by Magic, a manual build on `development`, and the promotion delivers iOS only, inheriting the version of the one Magic build the authorization names (`DEC-33`, `DEC-36`, `DEC-39`; demonstrated by `1.0.5+10005005`). What exists today is stated in the [as-built overview](docs/70-state/as-built.adoc); the policy is [docs/RELEASE_POLICY.md](docs/RELEASE_POLICY.md) section 2.3, as amended. |
+| `staging` | Signet promotion branch. Promotion target from `development`; not a place for ordinary feature development. It is protected now. A merge triggers the compile and validation workflows (the CI validation workflows and the two-build `build-variants` workflow, [docs/RELEASE_TRIGGERS.md](docs/RELEASE_TRIGGERS.md)), which sign nothing, and the iOS staging delivery workflow. That delivery signs and uploads the separate staging application (Signet) to restricted TestFlight testing only when the reviewed staging authorization record is `AUTHORIZED` for that exact version; its signing job runs in a protected environment whose approval confirms the deployment. The record is `WITHDRAWN` otherwise, and then the delivery workflow refuses and signs nothing; the independent validation workflows started by the same push run regardless. Since the staging cutover (step P6) the Android staging APK is not made by the promotion: it is made by Magic, a manual build on `development`, and the promotion delivers iOS only, inheriting the version of the one Magic build the authorization names (`DEC-33`, `DEC-36`, `DEC-39`; demonstrated by `1.0.5+10005005`). What exists today is stated in the [as-built overview](docs/70-state/as-built.adoc); the policy is [docs/RELEASE_POLICY.md](docs/RELEASE_POLICY.md) section 2.3, as amended. |
 | `production` | Mainnet release branch and promotion target from `staging`. It exists and is protected. It was created at the adopted initial baseline `7b63c97` (Issue #68), the best-supported historical commit and not an exact reconstruction of the published application. A merge into it triggers the production build pipeline (Android APK, Android AAB, iOS). Today only unsigned, compile-only workflows run on a merge into `production` ([docs/RELEASE_TRIGGERS.md](docs/RELEASE_TRIGGERS.md)); iOS production signing exists only as a manually started, gated workflow whose authorization is withdrawn ([as-built overview](docs/70-state/as-built.adoc)). The adopted target (`DEC-34`, `PRD-01`) is that a reviewed promotion from `staging`, carrying the CTO's written, version-bound decision that names the specifically accepted staging delivery, starts the production delivery of the Android APK, the Android AAB and the iOS application, all from one source and all carrying the inherited version ([docs/RELEASE_POLICY.md](docs/RELEASE_POLICY.md) section 2.3, as amended). That pipeline is not implemented, and an actual production release needs its own explicit authorization. Building, signing, uploading to a store and publishing are different operations, and authorization of one is not authorization of another: see *Publication terms* in section 4. Creation requirements and the promotion procedure: [docs/RELEASE_POLICY.md](docs/RELEASE_POLICY.md) section 2. |
 
 Rules for all work:
@@ -104,9 +104,14 @@ Promotion is a pull request between adjacent branches, merged by an authorized
 maintainer. Environment differences must be explicit and controlled, and must
 not become arbitrary source divergence.
 
-It must be possible to prove whether a staging build and a production build
-contain identical application logic. The authority is the **exact source Git
-commit SHA and build provenance**, not the displayed version number.
+It must be possible to establish whether a staging build and a production build
+were made from identical application source. The authority for that is the **exact
+source Git commit and the comparison of the application content** (different commits can
+hold identical content), recorded with the build evidence, not the displayed version
+number. A commit identity and a record identify the source a build was made from. They do
+not by themselves prove that two binaries are equivalent (byte-identical artifacts are not
+claimed), and they do not authenticate who built an artifact: a checksum or record that the
+same actor can replace proves neither (specification, Chapter 11, `FQ-05`).
 
 The environment is selected explicitly for every build by a configuration file and a
 matching flavor (`config/build/staging.json` or `production.json`, `BuildConfig`), so
@@ -147,9 +152,11 @@ is stated in the [as-built overview](docs/70-state/as-built.adoc). They are:
   staging delivery (`DEC-34`). Neither consults the development counter, selects "the
   latest" build, or increments anything.
 - **Identity and provenance.** Every staging and production artifact records its
-  environment, version, build number and exact Git commit SHA. The Git SHA and the build
-  evidence, not the displayed version, are what prove that two artifacts contain the same
-  application logic. Production artifacts originate from one approved source.
+  environment, version, build number and exact Git commit SHA. The commit and the build
+  evidence, not the displayed version, identify the source of an artifact and allow the
+  application content of two builds to be compared; they do not independently prove binary
+  equivalence or authenticate the build. Production artifacts originate from one approved
+  source.
 - The version rules, the release record and the distinction between CI validation builds,
   pipeline builds and independent builds are in
   [docs/RELEASE_POLICY.md](docs/RELEASE_POLICY.md), which the specification governs where
@@ -182,7 +189,7 @@ the possession of a signing credential authorizes nothing (`PRD-11`, `PRD-19`).
 
 | Operation | Adopted target | Automatic? | Authorization |
 |---|---|---|---|
-| Persistent public production APK publication (GitHub Releases) | `DEC-35`, `PRD-10`: persistent and public after the first successful publication | Not decided | The production authorization; its scope is open (`UNR-01` (c), `UNR-09`) |
+| Persistent public production APK publication (GitHub Releases) | `DEC-35`, `PRD-10`, `PRD-19`: persistent and public after the first successful publication, and only after build, verification and the production authorization; GitHub Releases is preferred, not mandated | Not decided | The production authorization; its scope is open (`UNR-01` (c), `UNR-09`) |
 | Google Play upload, submission and publication | `PRD-19`: the AAB through the approved signing and Play upload procedure | Not decided; the track, rollout and publication policy must still be established | Separate from the APK; open (`UNR-01` (c)) |
 | App Store Connect upload and TestFlight distribution | `PRD-07`, `PRD-19`: internal TestFlight is the established automated destination | Upload after the authorized promotion; tester assignment is a separate human step | The version-bound production authorization and the protected environment approval |
 | Public Apple App Store submission and publication | Outside the established automated scope (`PRD-07`) | No | A distribution policy that is not established; none may be inferred |

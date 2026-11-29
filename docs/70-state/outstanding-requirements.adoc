@@ -188,9 +188,9 @@ These are the points at which the implementation of the production infrastructur
 | The activation promotion (S4 of the cutover in STA-02).
 
 | `DP-02`
-| Which "explicitly permitted environment-specific differences" may the promoted production content show against the source of the accepted staging iOS delivery?
-| `PRD-01`: the content must correspond, subject to such differences. No list exists. Both environment files are already in one tree and the flavor and the configuration file select the environment, so no source difference is needed.
-| A (proposed): none; the application content is identical. B: an enumerated list written into the production gate.
+| `PRD-01` requires the promoted production application content to correspond to the source of the accepted staging iOS delivery, "subject to explicitly permitted environment-specific differences". Which differences of the compared application source content are permitted?
+| `PRD-01` and `PRD-03`: staging and production keep distinct application identities and configuration; that is intentional and is not what this question is about. Environment-specific identities and configuration (flavor, application ID and bundle ID, display name, `config/build/staging.json` and `production.json`, backend, network, signing) stay legitimately different, and nothing here restricts them. The compared paths are `lib`, `ios`, `android`, `flutter_plugin`, `pubspec.yaml`, `pubspec.lock` and `config/build`. No list of permitted source differences exists. Both environment files are in one tree and the flavor and the configuration file select the environment at build time, so the present mechanism needs no source difference.
+| A: the compared application source content is identical (the present mechanism; it permits every legitimate environment-specific configuration). B: an enumerated list of permitted source differences, written into the production gate.
 | The production gate.
 
 | `DP-03`
@@ -200,9 +200,9 @@ These are the points at which the implementation of the production infrastructur
 | The production gate is merged.
 
 | `DP-04`
-| May P9 be called complete while mechanisms that depend on `UNR-01` (c), `UNR-02` or `UNR-09` are blocked on those decisions?
-| Chapter 10, `PRD-00`: requirements that depend on unresolved decisions are identified as incomplete; the report must not present them as operationally ready; a complete delivery capability needs the decisions. Chapter 9: the P9 completion condition is the CTO's acceptance of an accurate assessment, and the same decisions are prerequisites of P10.
-| A (proposed): yes, in the sense of the completion condition: the readiness report lists those mechanisms as blocked, the CTO accepts the report, and no row is counted as implemented. B: P9 is complete only when those mechanisms exist, so that P9 waits for the decisions.
+| May any mandatory P9 requirement remain unimplemented when P9 is reported complete, and under what authorization? (Mechanisms that depend on `UNR-01` (c), `UNR-02` or `UNR-09` are the cases at hand.) **Unresolved.**
+| Chapter 10, `PRD-00`: requirements that depend on unresolved decisions are identified as incomplete; the report must not present them as operationally ready; a complete delivery capability needs the decisions. Chapter 9: the P9 completion condition is the CTO's acceptance of an accurate assessment with the remaining blockers identified, and the same decisions are prerequisites of P10. Silent on whether accepting the report implies that an unimplemented mandatory requirement is acceptable, or authorizes any deferral. It does not: no provision authorizes a deferral.
+| A: no deferral; P9 is complete only when every `PRD-00` to `PRD-20` mechanism is implemented, so P9 waits for the decisions. B: an explicit, written, requirement-specific authorization by the CTO of each deferral, naming the requirement and its consequence for P10, with the readiness report recording the requirement as incomplete. Acceptance of the readiness report is in neither alternative an authorization to defer. No alternative is recommended here.
 | The readiness report.
 
 | `DP-05`
@@ -231,28 +231,28 @@ Read from the issues on 2026-11-29. #54 is the umbrella; its children relevant h
 | Where production signing occurs (a controlled local procedure, a credentialed CI environment with temporary provisioning, or an offline step after a retained build); the signing identity of the public APK and its update compatibility with Google Play; whether Play delivery is automated; who authorizes publication.
 | Building and verifying the APK and AAB without signing (they are verified, debug-signed and never distributable today); the version cross-check; the evidence; the release-object mechanism in a scratch repository.
 | Production signing, Google Play delivery, the publication of a signed APK. If the chosen mechanism needs application files (for example Gradle), it changes application content (xref:{docsdir}70-state/production-baseline.adoc#prod-cutover[STA-02], activation).
-| P9: the mechanism is reported as blocked (`DP-04`). P10: **yes**.
+| P9: the mechanism stays unimplemented and is reported as incomplete; whether P9 may complete without it is `DP-04` and needs the CTO's explicit authorization. P10: **yes**.
 
 | `UNR-02`: Apple credential custody, continuity, privilege and revocation (`PRD-06`, `PRD-05`, `PRD-12`)
 | None specific. #71 partly. A decision record first, then an issue (recommended below).
 | Ownership and custody of the Admin key; whether that privilege is needed; backup and recovery; rotation and emergency revocation; whether staging and production share a credential.
 | The production logic of the credential tool with synthetic credentials; the environment checker; the runbook skeleton; the dry run in a scratch repository.
 | The operational adoption of any production credential arrangement and the first provisioning.
-| P9: the arrangement is reported as blocked. P10: **yes**.
+| P9: the arrangement stays unimplemented and is reported as incomplete (`DP-04`). P10: **yes**.
 
 | `UNR-06`: staging acceptance evidence and final enforcement (`PRD-01`, `PRD-02`, `PRD-18`)
 | #54 (and #71 for the iOS acceptance of `10005005`); the P9 child issue for the gate.
 | What validation evidence makes a staging delivery acceptable for production, including the Android source discrepancy; the acceptance of a specific delivery.
 | The acceptance-record mechanism and the identity validation (xref:{docsdir}70-state/production-baseline.adoc#prod-acceptance[STA-02]).
 | The final enforcement of the criteria; the acceptance record of any delivery.
-| P9: the final gate is reported as incomplete (`DP-03`, `DP-04`). P10: **yes**.
+| P9: the final gate stays incomplete (`DP-03`, `DP-04`). P10: **yes**.
 
 | `UNR-09`: partial production delivery and recovery (`PRD-09`, `PRD-12`, `PRD-18`, `PRD-19`, `PRD-20`)
 | #54; the P9 child issue.
 | The meaning of success and of partial delivery; when a number is consumed per channel; whether an incomplete delivery may be completed without a rebuild; how an indeterminate upload is resolved; how the stable public download behaves meanwhile.
 | The outcome model that records every state apart per artifact; the evidence; documentation of the conservative default (a new allocation, staging cycle, authorization and promotion).
 | Any targeted recovery or completion procedure and any retry.
-| P9: the recovery mechanism is reported as blocked. P10: **yes**.
+| P9: the recovery mechanism stays unimplemented and is reported as incomplete (`DP-04`). P10: **yes**.
 |===
 
 The authorization blockers that do not prevent independent infrastructure work stay as they are:
