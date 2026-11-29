@@ -22,11 +22,17 @@
 # This gate is separate on purpose: the production gate, its record and its blobs are unchanged, and this gate can never authorize the
 # production bundle: the bundle ID, the environment and the Apple App ID are constants of THIS file, not values of the record.
 #
-# The record names, each on a line of its own at column 0, exactly once, outside code blocks and HTML comments (the strict parser of the
-# production gate reads them: `check_signing_authorization.sh --print-field`):
+# The record is the data file config/release/authorization/staging.record: the ONLY machine-read source of this authorization (the former Markdown
+# record, docs/release-records/ios-staging-authorization.md, is documentation and is never read here). It names, each on a line of its own at column 0,
+# exactly once, outside code blocks and HTML comments (the strict parser of the production gate reads them: `check_signing_authorization.sh --print-field`):
 #   G2S-STAGING-STATUS: AUTHORIZED              WITHDRAWN (or anything else) refuses
 #   G2S-STAGING-OPERATION: sign-verify-and-upload
-#   G2S-STAGING-VERSION: X.Y.Z+N                equals pubspec.yaml of the commit that is being delivered
+#   G2S-STAGING-VERSION: X.Y.Z+N                the version INHERITED from the selected Magic build (the version of G2S-STAGING-MAGIC-TAG). pubspec.yaml of the commit
+#                                               being delivered carries the same X.Y.Z and a build number that is not above it (the floor of the sequence): it is
+#                                               never edited to communicate the inherited build number, and nothing is allocated here
+#   G2S-STAGING-MAGIC-TAG: magic/X.Y.Z+N       the ONE successful Magic build this delivery inherits from (selected by the CTO, never "the latest")
+#   G2S-STAGING-MAGIC-COMMIT: <40 hex>          the source commit of that build's APK (the commit its allocation tag points at)
+#   G2S-STAGING-MAGIC-APK-SHA256: <64 hex>      the SHA-256 of that build's published APK
 #   G2S-STAGING-BUNDLE-ID: com.app.cadenabitcoin.staging
 #   G2S-STAGING-TEAM-ID: <10 characters>
 #   G2S-STAGING-APP-APPLE-ID: <digits>          the STAGING App Store Connect application (never the production one)
@@ -36,6 +42,9 @@
 #   G2S-STAGING-AUTHORIZATION: https://github.com/CadenaBitcoin/signer_app/issues/<54|71>#issuecomment-<digits>
 #   G2S-STAGING-DECISION-S1..S4: Decided by <name> on YYYY-MM-DD
 # A change to the workflow, this gate or a bound tool invalidates the authorization: the reviewed pull request names the new blobs.
+# This gate judges the record, the commit and the live state of the repository. That the named Magic build exists, is published and matches, and that the cited
+# written decision is genuine, is judged by tool/staging_inheritance.py (a bound tool) in the `inherit` job, which needs GitHub's API; a refusal there stops the
+# delivery before the archive is built and before the approval.
 #
 # The gate itself reads, from --remote and at the moment it runs, the CURRENT tip of `staging` and the same record on the CURRENT tip of
 # `development`. The commit being delivered must be that tip of `staging`, and the record on `development` must also say AUTHORIZED:
@@ -48,8 +57,9 @@ PRODUCTION_BUNDLE_ID="com.app.cadenabitcoin"
 PRODUCTION_APP_APPLE_ID="6753348211"
 OPERATION="sign-verify-and-upload"
 WORKFLOW_FILE=".github/workflows/ios-staging-delivery.yml"
-# Every tool the signing job runs, directly or by import, and the record parser this gate delegates to.
-TOOL_FILES="tool/build_manifest.py tool/check_signing_authorization.sh tool/ipa_inspect.py tool/validate_handover_archive.py tool/verify_artifact.sh tool/verify_build_config.sh tool/verify_ipa.py"
+# Every tool the delivery runs, directly or by import (magic.py: the build number of the runner's pubspec.yaml and the manifest check; staging_inheritance.py: the
+# eligibility of the selected Magic build), and the record parser this gate delegates to.
+TOOL_FILES="tool/build_manifest.py tool/check_signing_authorization.sh tool/ipa_inspect.py tool/magic.py tool/staging_inheritance.py tool/validate_handover_archive.py tool/verify_artifact.sh tool/verify_build_config.sh tool/verify_ipa.py"
 # What `staging` must have of `development` (the application: no documentation, no workflow). Same list as the production workflow's CONTENT_PATHS.
 CONTENT_PATHS="lib ios flutter_plugin pubspec.yaml pubspec.lock config/build android"
 REQUIRED_DECISIONS="S1 S2 S3 S4"
@@ -58,10 +68,11 @@ RE_SHA='^[0-9a-f]{40}$'
 RE_VERSION='^[0-9]+\.[0-9]+\.[0-9]+\+[0-9]+$'
 RE_TEAM='^[A-Z0-9]{10}$'
 RE_HEX64='^[0-9a-f]{64}$'
+RE_MAGIC_TAG='^magic/[0-9]+\.[0-9]+\.[0-9]+\+[0-9]+$'
 RE_DIGITS='^[0-9]{6,15}$'
 RE_DATE='^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
 RE_URL='^https://github\.com/CadenaBitcoin/signer_app/issues/(54|71)#issuecomment-[0-9]+$'
-RECORD_PATH="docs/release-records/ios-staging-authorization.md"
+RECORD_PATH="config/release/authorization/staging.record"
 DEV_REF="refs/staging-gate/development"
 RE_DECISION='^Decided by [A-Za-z0-9._-]+ on [0-9]{4}-[0-9]{2}-[0-9]{2}$'
 
@@ -168,13 +179,38 @@ expect G2S-STAGING-WORKFLOW-BLOB "$(blob "$tools/$WORKFLOW_FILE")"
 expect G2S-STAGING-GATE-BLOB "$(blob "$self")"
 expect G2S-STAGING-TOOL-BLOBS "$(want_tool_blobs)"
 
-# ---------------------------------------------------------------- the version: the record names exactly what the commit carries
-pub="$(git -C "$repo" show "$head:pubspec.yaml" 2>/dev/null | sed -n 's/^version:[[:space:]]*//p' | head -n1 | tr -d '[:space:]')"
-if isexact "$pub" "$RE_VERSION"; then
-  yes "pubspec.yaml of $head says $pub"
-  expect G2S-STAGING-VERSION "$pub"
+# ---------------------------------------------------------------- the version: inherited from ONE named Magic build, never read from pubspec.yaml alone
+# The record selects the build (AUT-10). pubspec.yaml of the commit keeps only the floor of the sequence: the same X.Y.Z, and a build number that is not above
+# the inherited one. A promotion whose pubspec.yaml is at another X.Y.Z, or above the inherited number, inherits nothing.
+if getfield G2S-STAGING-VERSION; then
+  inherited="$FIELD"
+  if ! isexact "$inherited" "$RE_VERSION"; then no "G2S-STAGING-VERSION must be X.Y.Z+N (the version of the selected Magic build)"; inherited=""; fi
 else
+  inherited=""
+fi
+if getfield G2S-STAGING-MAGIC-TAG; then
+  if ! isexact "$FIELD" "$RE_MAGIC_TAG"; then no "G2S-STAGING-MAGIC-TAG must be a Magic allocation tag, magic/X.Y.Z+N"
+  elif [ -n "$inherited" ] && [ "$FIELD" != "magic/$inherited" ]; then no "G2S-STAGING-MAGIC-TAG is '$FIELD', but the inherited version $inherited belongs to magic/$inherited: the record must name ONE build"
+  else yes "G2S-STAGING-MAGIC-TAG = $FIELD names the build the inherited version belongs to"; fi
+fi
+shape G2S-STAGING-MAGIC-COMMIT "$RE_SHA" "the source commit of the selected Magic APK (40 lower-case hex characters)"
+shape G2S-STAGING-MAGIC-APK-SHA256 "$RE_HEX64" "the SHA-256 of the selected Magic APK (64 lower-case hex characters)"
+
+pub="$(git -C "$repo" show "$head:pubspec.yaml" 2>/dev/null | sed -n 's/^version:[[:space:]]*//p' | head -n1 | tr -d '[:space:]')"
+if ! isexact "$pub" "$RE_VERSION"; then
   no "pubspec.yaml of $head has no valid version ('$pub')"
+elif [ -n "$inherited" ]; then
+  yes "pubspec.yaml of $head says $pub"
+  pub_name="${pub%%+*}"; pub_build="${pub##*+}"; inh_name="${inherited%%+*}"; inh_build="${inherited##*+}"
+  if [ "$pub_name" != "$inh_name" ]; then
+    no "pubspec.yaml of $head is at version $pub_name, the inherited build is of $inh_name: a Magic build of another version is not inherited"
+  elif [ "${#pub_build}" -gt 12 ] || [ "${#inh_build}" -gt 12 ]; then
+    no "a build number has more than 12 digits"
+  elif [ "$((10#$pub_build))" -gt "$((10#$inh_build))" ]; then
+    no "pubspec.yaml of $head declares build $pub_build, above the inherited build $inh_build: the numbers of a version are never lowered"
+  else
+    yes "the inherited version $inherited has the version name of pubspec.yaml and a build number that is not below its floor ($pub_build)"
+  fi
 fi
 
 # ---------------------------------------------------------------- the live state, read now from the remote
@@ -218,8 +254,8 @@ else
 fi
 
 if [ "$fail" -eq 0 ]; then
-  echo "AUTHORIZED: automatic iOS staging delivery of $pub: ONE signing, verification and upload of the SAME verified IPA to the staging application (no tester assignment, no App Review, no release)"
+  echo "AUTHORIZED: automatic iOS staging delivery of $inherited (inherited from the Magic build named in the record): ONE signing, verification and upload of the SAME verified IPA to the staging application (no tester assignment, no App Review, no release)"
   exit 0
 fi
-echo "Signing stays refused. The CTO's written decision and a merged, reviewed record pull request set the lines above (docs/IOS_STAGING_DELIVERY.md section 4)."
+echo "Signing stays refused. The CTO's written decision and a merged, reviewed record pull request set the lines of config/release/authorization/staging.record (docs/IOS_STAGING_DELIVERY.md section 4)."
 exit 1

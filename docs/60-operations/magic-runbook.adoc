@@ -1,0 +1,92 @@
+[[magic-runbook]]
+= Magic runbook: the manual staging Android build
+:description: How to build, version and publish a staging APK with the Magic workflow, how the build number is allocated and kept, and what to do when something goes wrong.
+ifndef::specdir[:specdir: ../release-process/]
+ifndef::docsdir[:docsdir: ../]
+
+*Scope:* The operator's procedure for the `Magic` workflow (`.github/workflows/magic.yml`, `tool/magic.py`), the allocation of the build number, the GitHub Release it publishes, and the limits of what it proves.
+
+*Status:* Implemented and tested credential-free (stand-in for the GitHub CLI, workflow rules, and a local run of the real build and verification tools). *Operationally accepted for the staging APK* by the CTO (builds `1.0.5+10005003` and `1.0.5+10005004` were published and installed). The update-over-install behavior is not demonstrated: a persistent signing identity is deferred (`UNR-01 (a)`). The three steps at the end of this page are kept as the acceptance that was planned.
+
+== The procedure
+
+. Open _Actions_, select the workflow *Magic*, choose _Run workflow_ on the branch `development`.
+. Wait for the run to finish. It has four jobs: _Allocate the build number_, _Build and verify the staging APK_, _Publish the GitHub pre-release_, and a short _Outcome_ summary.
+. Open the repository's _Releases_ page. The newest *pre-release* named `STAGING APK X.Y.Z (build N) - Magic - NOT PRODUCTION` holds the APK, its build manifest, its build evidence and `SHA256SUMS.txt`.
+. Download the APK and install it. It is the staging application (`com.cadenabitcoin.mobile.signer.staging`), a separate application from the production one.
+
+Nothing else is needed: no version file to edit, no number to choose, no tag or release to create, no artifact to upload. A feature developer does nothing for Magic either: the normal issue, branch, pull request and merge procedure is unchanged, and the next Magic run builds whatever `development` contains at that moment.
+
+Magic refuses to run from any other branch, and from a commit of `development` that is no longer its tip. It starts only when you start it: no commit, merge, tag or release starts it, and no other workflow listens to the tags and releases it creates.
+
+== How the version and the build number are kept
+
+The version name `X.Y.Z` is the one in `pubspec.yaml` on `development`. It changes only by a reviewed pull request, as before. The *build number* is allocated by Magic, in the form of Chapter 2 (`DEC-30`): `X*10^7 + Y*10^5 + Z*10^3 + revision`, with the revision from 1 to 999. Version `1.0.5` and revision 3 is build `10005003`.
+
+*Where it is persisted.* `development` accepts changes only through reviewed pull requests, with no bypass actor, so a workflow can never advance a number in `pubspec.yaml`, and this change does not weaken that. Magic therefore records every allocation as a *git tag* `magic/X.Y.Z+N` at the exact source commit. Creating a tag that exists is refused by GitHub, so two runs can never hold the same number: the second takes the next one. The tag is created *before* anything is compiled, so a number is consumed from the moment it is allocated, whatever happens next.
+
+*What the next number is.* One above the highest number that is either allocated (a `magic/*` tag of this version) or declared by `pubspec.yaml` of the commit being built, within the revisions of this version. When a reviewed change raises the version (for example to `1.0.6`), the revision restarts at 1, and every number is above all earlier ones.
+
+*What the build uses.* The workflow rewrites only the build number of `version:` in `pubspec.yaml` *on the runner*, so that the existing build and verification tools build and check exactly the allocated version. Nothing is committed, so the source commit is still the reviewed commit of `development`. The number in `pubspec.yaml` on `development` is a floor, not the current build number: it does not advance when Magic runs.
+
+[cols="2,4",options="header"]
+|===
+| State | Meaning
+
+| A tag `magic/X.Y.Z+N`, with a release
+| Build `N` was built from the tagged commit, verified and delivered.
+
+| A tag, without a release
+| Build `N` was allocated and did not deliver (the build, a verification or the publication failed). The number stays consumed. The run's summary says so.
+
+| An unpublished (draft) release
+| A publication that was interrupted. Never public. The next publication of that tag replaces it.
+|===
+
+A failed run never replaces or edits an earlier release, and a published release is never replaced.
+
+== Reading and checking a release
+
+* The release notes show the version, the build number, the source commit, the APK's SHA-256, the signing status and the signer certificate, and the build run.
+* `SHA256SUMS.txt` and the manifest carry the same digest of the APK.
+* The tag shows the exact source commit; the commit is what the build compiled.
+
+== Installing over an earlier build, and the signing limitation
+
+The APK is signed with the *temporary debug key* of the build runner, as every staging build of this repository is today. A fresh runner creates a different key, so consecutive Magic builds normally carry *different signer certificates*, and Android installs a build over an earlier one only if the certificate is the same. Compare the certificate SHA-256 in the two release notes: if they differ, uninstall the earlier build first. *That erases its local data, including any wallet it holds:* use only disposable test wallets.
+
+This is the existing signing approach, unchanged. Making successive staging builds updatable in place needs a persistent staging signing identity, a separate decision (`UNR-01 (a)`).
+
+== Public visibility
+
+The repository is public, so a release asset is downloadable by anyone, including pre-releases. The release is marked as a pre-release, titled as staging software, and the APK is debug-signed and points at the staging backend. No secret is involved in the build. Whether staging APKs should instead be restricted is a separate decision (`UNR-01 (b)`).
+
+== What the staging promotion does with a Magic build
+
+Magic is the *only* mechanism that makes, numbers and publishes a staging APK. The promotion into `staging` no longer does: `android-ci-validation.yml` is a compile check that keeps no APK and has no manual run, and `build-variants.yml` refuses to retain a staging APK. A push to `staging` still starts `build-variants.yml`, `android-ci-validation.yml`, `ios-ci-validation.yml` and `ios-staging-delivery.yml` (compile validation, and the iOS delivery described in `docs/IOS_STAGING_DELIVERY.md`).
+
+* The promotion **allocates no number**. The staging iOS delivery *inherits* the version and build number of **one** Magic build, named in the staging authorization record (tag, source commit, APK digest) and selected by the CTO in writing. Only a build with a published release qualifies. See `docs/IOS_STAGING_DELIVERY.md` sections 1.4 and 7.
+* The source of the APK and the promoted source may differ; the delivery reports it and warns, and does not refuse. A Magic APK of an earlier source does not show that the promoted source was tested on Android.
+* The number in `pubspec.yaml` stays the floor of the sequence and is not edited to communicate a build number.
+
+== Safe operation
+
+* One Magic run at a time; a second run waits. A run cancelled after the allocation leaves its number consumed.
+* If a run fails, read the _Outcome_ summary, then run Magic again; it allocates the next number.
+* If only the publication fails after a successful build, _Re-run failed jobs_ should repeat just the publication with the same allocation and the same verified APK (the handover is kept for three days). This path is designed and tested against the stand-in, not yet exercised on GitHub; if in doubt, run Magic again.
+* Hardening, optional: a ruleset on `refs/tags/magic/*` that forbids deleting and updating its tags keeps the allocation history from being erased, which is what prevents a number from being reused. Magic works without it.
+
+== Acceptance
+
+The operational acceptance consists of three steps, none of which is done yet:
+
+. *A.* Run Magic on `development`. A correctly versioned, working APK is generated, verified and published as a pre-release; the allocation tag exists.
+. *B.* Meanwhile, an unrelated feature goes through the normal issue, review and merge procedure into `development`.
+. *C.* Run Magic again without changing it. The new build number is the next one, the APK includes the new feature, the checks pass, it is published, and the release of step A is still there.
+
+== References
+
+* xref:{specdir}ch11-build-and-release-architecture.adoc#ch11[Chapter 11]: the build architecture and the version information.
+* xref:{specdir}ch09-migration-sequence.adoc#ch09[Chapter 9]: the work packages and the staging promotion step.
+* `DEC-30`, `DEC-31`, `DEC-32`, `DEC-35`, `DEC-38`, `DEC-39`, `UNR-01`, `FQ-01`, `FQ-02`.
+* xref:{docsdir}70-state/as-built.adoc#sta-as-built[The as-built overview].

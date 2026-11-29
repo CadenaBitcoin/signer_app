@@ -154,3 +154,13 @@ jobs:
       # rejects anything inconsistent. It reads files on the runner only: no network, no execution of what it extracts, no upload.
       - name: Test the offline DER fixture extractor (standard library only; writes only into a new directory)
         run: tool/test_extract_probe_fixtures.sh
+
+      # Magic, the manual staging APK build (.github/workflows/magic.yml, tool/magic.py): the allocation of the build number, the publication and the rules of the workflow
+      # (it reads the workflow YAML, hence PyYAML above). A stand-in for the GitHub CLI, no Flutter build, no token, no network.
+      - name: Test Magic, the manual staging APK build (number allocation, publication, workflow rules)
+        run: tool/test_magic.sh
+
+      # The version inheritance of the iOS staging delivery (tool/staging_inheritance.py): which Magic build is eligible, what is refused, and that a source difference
+      # or a newer build is only reported. A stand-in for the GitHub CLI and a throwaway git repository: no network, no token, no build.
+      - name: Test the staging version inheritance (eligibility of the selected Magic build, written decision, source comparison)
+        run: tool/test_staging_inheritance.sh

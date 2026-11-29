@@ -5,26 +5,37 @@
 #
 # WHAT STARTS IT. A push to `staging`, which is what a merged pull request produces (the branch rules allow a pull request with a Maintainers review and a
 # merge commit only). Nobody dispatches anything: the merge starts the run, and the credential-free jobs (authorize, build) run by themselves. There is NO
-# manual trigger: a manual path would be a way to deliver something that was not promoted. A failed delivery is repaired by a reviewed pull request (a new
-# build number), never by GitHub's Re-run (which the gate refuses as soon as staging has moved, and which could upload twice).
+# manual trigger: a manual path would be a way to deliver something that was not promoted. A failed delivery is repaired by a new written decision and a reviewed
+# record pull request (a new Magic build when the number is consumed), never by GitHub's Re-run (which the gate refuses as soon as staging has moved, and which could upload twice).
 #
 # THE APPROVAL AND THE CREDENTIAL (decision S2/S3, CTO, Issue #71). The `sign` job waits for the approval of the protected environment `ios-hosted-signing-stg`
-# (required reviewers). The Apple Admin API key is NOT stored: the CTO provisions the three environment secrets by hand while the job waits, approves, and
-# removes the secrets after the run, as for every production authorization. The approval confirms the deployment only; it does not replace the authorization
+# (required reviewers). The Apple Admin API key is NOT stored: the CTO provisions the three environment secrets by hand and verifies them BEFORE the promotion merge (the only
+# supported order, DEC-28), approves, and removes the secrets after the run, as for every production authorization. The approval confirms the deployment only; it does not replace the authorization
 # record below and adds no independence (the reviewers are one person). The unsigned archive of the `build` job is kept ONE day: the approval must come
 # within that day, or `sign` cannot download it and fails before any secret is used (docs/IOS_STAGING_DELIVERY.md section 1.2).
 #
-# THE AUTHORIZATION is given BEFORE the promotion, by the reviewed pull request that carries the version advance and the staging record
-# (docs/release-records/ios-staging-authorization.md), and is bound to what can be known then: the version, the staging bundle ID and Apple application,
+# THE VERSION IS INHERITED, NOT ALLOCATED (DEC-33, DEC-36). The Android staging APK is made by Magic (magic.yml), by hand, on `development`; a promotion
+# makes no APK and allocates no number. The staging record selects ONE successful Magic build (its tag, its source commit, the SHA-256 of its APK), and the
+# record's version is that build's version and build number. The `inherit` job proves the named build eligible (tool/staging_inheritance.py: the CTO's written decision,
+# the tag, the published release, the APK's digest, manifest and evidence; tool/verify_artifact.sh reads the version from the APK itself) and REPORTS, without refusing,
+# whether the source of that APK differs from the promoted source and whether newer Magic builds exist. The build job then writes the inherited build number into
+# the pubspec.yaml of ITS OWN RUNNER only (tool/magic.py apply, as Magic does): the commit, and the pubspec.yaml on `staging`, keep the floor of the sequence and are
+# never edited to communicate a number. The same number is checked in the archive, in the IPA and in the upload.
+#
+# THE AUTHORIZATION is given BEFORE the promotion, by the reviewed pull request that carries the staging record
+# (config/release/authorization/staging.record), and is bound to what can be known then: the selected Magic build and the version inherited from it, the staging
+# bundle ID and Apple application,
 # the Apple team, the recorded signing certificate, the native library, and the blobs of this workflow, of the gate and of the tools. What cannot be known
 # (the merge commit) is checked structurally by tool/check_staging_authorization.sh: the commit is the CURRENT tip of `staging`, a two-parent merge, its merged
 # side is part of the CURRENT `development`, and its application content equals that side. The same record on the CURRENT `development` must still say
 # AUTHORIZED, so a withdrawal there stops every later delivery. Anything else, or a gate that cannot run, refuses: the run goes red and nothing is signed.
 # The production gate, record and workflow are untouched; this gate reads its records with the production gate's strict parser.
 #
-# WHAT IT DOES (three jobs; the same structure and, for the steps that hold secrets or judge the IPA, the same text as ios-hosted-signing.yml, which signed and
+# WHAT IT DOES (four jobs; the same structure and, for the steps that hold secrets or judge the IPA, the same text as ios-hosted-signing.yml, which signed and
 # uploaded the production build 1.0.4 (1000035) in run 45221165334; tool/test_ios_staging_delivery.sh compares them):
 #   authorize  no secret, no environment. The gate above.
+#   inherit    no secret, no environment. The selected Magic build is eligible (tool/staging_inheritance.py, tool/verify_artifact.sh on its APK); the source comparison and
+#              the newer builds are reported; the evidence is kept. A refusal stops the run before anything is built.
 #   build      no secret, no environment. Everything that downloads or runs third-party code: checks out the promotion commit, builds ONE unsigned archive
 #              (`flutter build ipa --release --no-codesign --flavor staging`), verifies the unsigned app, hands the archive over as a one-day tar with its SHA-256.
 #   sign       protected environment `ios-hosted-signing-stg` (restricted to the `staging` branch; WAITS for the CTO's approval), only when `authorize` said yes. Runs only scripts of THIS commit
@@ -102,13 +113,12 @@ jobs:
             echo "## iOS staging delivery: authorization gate"
             echo
           } >> "$GITHUB_STEP_SUMMARY"
-          record="docs/release-records/ios-staging-authorization.md"
+          record="config/release/authorization/staging.record"
           if [ "$GITHUB_REF" != "refs/heads/staging" ] || [ "$GITHUB_EVENT_NAME" != "push" ]; then
             echo "NOT AUTHORIZED: this run is on '$GITHUB_REF' (event $GITHUB_EVENT_NAME). Staging delivery runs only for a push to refs/heads/staging." > "$RUNNER_TEMP/gate.txt"; rc=1
           elif [ ! -f "$record" ]; then
             echo "NOT AUTHORIZED: $record does not exist on this commit." > "$RUNNER_TEMP/gate.txt"; rc=1
           else
-            version="$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml | head -n1 | tr -d '[:space:]')"
             bash tool/check_staging_authorization.sh --record "$record" --head "$GITHUB_SHA" --remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" \
               --bundle-id "$BUNDLE_ID" --team-id "$TEAM_ID" --tools-root . --repo . > "$RUNNER_TEMP/gate.txt" 2>&1
             rc=$?
@@ -118,12 +128,14 @@ jobs:
             # The upload is part of the one authorized operation; the gate has checked that the record names it.
             op="$(bash tool/check_staging_authorization.sh --print-field G2S-STAGING-OPERATION --record "$record" --tools-root . 2>/dev/null || true)"
             [ "$op" = "sign-verify-and-upload" ] && upload_authorized=true
+            # The inherited version: the record's (the gate has checked it belongs to the selected Magic build and to this commit's pubspec.yaml floor).
+            version="$(bash tool/check_staging_authorization.sh --print-field G2S-STAGING-VERSION --record "$record" --tools-root . 2>/dev/null || true)"
           elif [ "$rc" -ne 1 ]; then
             cat "$RUNNER_TEMP/gate.txt"; echo "::error::The authorization check could not run (exit $rc)."; exit 1
           fi
           # The version reaches later jobs only as a validated value (X.Y.Z+N), never as free text.
           case "$version" in *[!0-9.+]*|'') version="" ;; esac
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+\+[0-9]+$ ]] || { version=""; authorized=false; upload_authorized=false; echo "NOT AUTHORIZED: pubspec.yaml has no valid version." >> "$RUNNER_TEMP/gate.txt"; }
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+\+[0-9]+$ ]] || { version=""; authorized=false; upload_authorized=false; echo "NOT AUTHORIZED: the record has no valid inherited version." >> "$RUNNER_TEMP/gate.txt"; }
           cat "$RUNNER_TEMP/gate.txt"
           {
             echo "authorized=$authorized"
@@ -142,9 +154,86 @@ jobs:
           fi
 
   # ------------------------------------------------------------------------------------------------------------------
+  inherit:
+    name: Eligibility of the selected Magic build, source comparison (no secret, no environment)
+    needs: [authorize]
+    if: needs.authorize.outputs.authorized == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      magic_tag: ${{ steps.select.outputs.magic_tag }}
+      magic_commit: ${{ steps.select.outputs.magic_commit }}
+      source_relation: ${{ steps.select.outputs.source_relation }}
+      newer_builds: ${{ steps.select.outputs.newer_builds }}
+    steps:
+      # The promotion commit, with its history: the source of the Magic APK is compared with it. Its tools were bound by the gate that just passed.
+      - name: Checkout the promotion commit (full history)
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Judge the selected Magic build (written decision, allocation, published release, digest, manifest) and compare the sources
+        id: select
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          INHERITED_VERSION: ${{ needs.authorize.outputs.version }}
+        run: |
+          set -uo pipefail
+          record="config/release/authorization/staging.record"
+          field() { bash tool/check_staging_authorization.sh --print-field "$1" --record "$record" --tools-root . || { echo "::error::The record has no single $1 line."; exit 1; }; }
+          tag="$(field G2S-STAGING-MAGIC-TAG)"; commit="$(field G2S-STAGING-MAGIC-COMMIT)"; apk_sha="$(field G2S-STAGING-MAGIC-APK-SHA256)"
+          auth="$(field G2S-STAGING-AUTHORIZATION)"
+          args=()
+          for d in S1 S2 S3 S4; do
+            who="$(field "G2S-STAGING-DECISION-$d")"; who="${who#Decided by }"; who="${who%% on *}"; args+=(--decided-by "$who")
+          done
+          [ "$tag" = "magic/$INHERITED_VERSION" ] || { echo "::error::The record's Magic tag '$tag' is not the inherited version '$INHERITED_VERSION'."; exit 1; }
+          mkdir -p "$RUNNER_TEMP/magic" inheritance
+          {
+            echo "magic_tag=$tag"
+            echo "magic_commit=$commit"
+          } >> "$GITHUB_OUTPUT"
+          python3 -I tool/staging_inheritance.py verify --repo "$REPO" --tag "$tag" --commit "$commit" --version "$INHERITED_VERSION" --apk-sha256 "$apk_sha" \
+            --head "$GITHUB_SHA" --content-paths "$CONTENT_PATHS" --authorization "$auth" "${args[@]}" \
+            --out inheritance --apk-out "$RUNNER_TEMP/magic/apk/selected.apk" --git-dir . 2>&1 | tee "$RUNNER_TEMP/inherit.txt"
+          rc=${PIPESTATUS[0]}
+          [ "$rc" -eq 0 ] || { echo "::error::The selected Magic build $tag is not eligible: nothing is inherited, nothing is built."; exit 1; }
+
+      # The version and build number are read from the APK itself (aapt2) and checked against the inherited version, with the same identity, signing, icon and environment
+      # checks as Magic's own build. The verifier reads pubspec.yaml, the launcher-icon reference and tool/verify_build_config.sh from the working directory: a view that
+      # holds the bound scripts of this commit, a pubspec.yaml with the inherited number (data) and the staging icons of the APK's OWN source commit (data, extracted
+      # by git archive; nothing of it runs). So a later change of the promoted source cannot make the Magic APK fail its own icon check.
+      - name: Read the version from the APK itself (application ID, version name, build number, signing, icon, environment)
+        env:
+          INHERITED_VERSION: ${{ needs.authorize.outputs.version }}
+          MAGIC_COMMIT: ${{ steps.select.outputs.magic_commit }}
+        run: |
+          set -uo pipefail
+          view="$RUNNER_TEMP/apk-view"; mkdir -p "$view/tool"
+          cp tool/verify_artifact.sh tool/verify_build_config.sh "$view/tool/"
+          cp pubspec.yaml "$view/pubspec.yaml"
+          python3 -I tool/magic.py apply --build "${INHERITED_VERSION##*+}" --pubspec "$view/pubspec.yaml"
+          [ "$(sed -n 's/^version:[[:space:]]*//p' "$view/pubspec.yaml" | head -n1 | tr -d '[:space:]')" = "$INHERITED_VERSION" ] || { echo "::error::The view of the inherited version is wrong."; exit 1; }
+          git archive "$MAGIC_COMMIT" android/app/src/staging/res | tar -x -C "$view"
+          (cd "$view" && tool/verify_artifact.sh apk staging "$RUNNER_TEMP/magic/apk/selected.apk" --signing debug --evidence "$GITHUB_WORKSPACE/inheritance/apk-verification.txt") \
+            || { echo "::error::The APK of the selected Magic build does not carry the inherited version, the staging identity or the expected signing, icon and environment."; exit 1; }
+          echo "The APK carries version $INHERITED_VERSION." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the inheritance evidence (text; the APK itself stays with its release)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ios-staging-inheritance_${{ github.run_id }}-${{ github.run_attempt }}
+          path: inheritance/
+          if-no-files-found: warn
+          retention-days: 30
+
+  # ------------------------------------------------------------------------------------------------------------------
   build:
     name: Unsigned archive of the promotion commit (no secret, no environment)
-    needs: [authorize]
+    needs: [authorize, inherit]
     runs-on: macos-15
     timeout-minutes: 90
     outputs:
@@ -157,7 +246,7 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
-      - name: Verify the source (the promotion commit, clean tree, the authorized version)
+      - name: Verify the source (the promotion commit, clean tree, the floor of the inherited version)
         env:
           EXPECTED_VERSION: ${{ needs.authorize.outputs.version }}
         run: |
@@ -170,16 +259,34 @@ jobs:
           [ -z "$(git status --porcelain)" ] || { echo "::error::The working tree is not clean."; git status --short | head -n 20; fail=1; }
           version="$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml | head -n1 | tr -d '[:space:]')"
           echo "pubspec_version=$version"
-          [ "$version" = "$EXPECTED_VERSION" ] || { echo "::error::pubspec.yaml has version '$version', the authorization gate read '$EXPECTED_VERSION'."; fail=1; }
+          # pubspec.yaml keeps the floor of the sequence: the inherited version name, a build number that is not above the inherited one (the gate has checked it too).
+          vb="${version##*+}"; eb="${EXPECTED_VERSION##*+}"
+          [ "${version%%+*}" = "${EXPECTED_VERSION%%+*}" ] && [ "$((10#$vb))" -le "$((10#$eb))" ] \
+            || { echo "::error::pubspec.yaml has version '$version'; the inherited version '$EXPECTED_VERSION' has another name or a lower build number."; fail=1; }
           [ "$fail" -eq 0 ] || exit 1
           mkdir -p evidence
           {
             echo "promotion_commit=$head"
             echo "tree=$(git rev-parse HEAD^{tree})"
             echo "pubspec_version=$version"
+            echo "inherited_version=$EXPECTED_VERSION"
             echo "workflow_ref=$GITHUB_REF"
             echo "run=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID (attempt $GITHUB_RUN_ATTEMPT)"
           } > evidence/source.txt
+
+      # Only the build number of THIS runner's pubspec.yaml changes (the commit is unchanged, and so is staging's pubspec.yaml): every existing build and verification
+      # tool then builds and checks exactly the inherited version. This is Magic's own mechanism (tool/magic.py apply); nothing is allocated here.
+      - name: Apply the inherited build number (this runner only)
+        env:
+          EXPECTED_VERSION: ${{ needs.authorize.outputs.version }}
+        run: |
+          set -uo pipefail
+          python3 -I tool/magic.py apply --build "${EXPECTED_VERSION##*+}"
+          version="$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml | head -n1 | tr -d '[:space:]')"
+          [ "$version" = "$EXPECTED_VERSION" ] || { echo "::error::pubspec.yaml of this runner says '$version', expected the inherited '$EXPECTED_VERSION'."; exit 1; }
+          # The one change the drift check below expects of this build.
+          echo "CADENA_ALLOW_PUBSPEC_BUILD=${EXPECTED_VERSION##*+}" >> "$GITHUB_ENV"
+          echo "runner_pubspec_version=$version" >> evidence/source.txt
 
       - name: Select Xcode 26.3
         run: |
@@ -265,7 +372,7 @@ jobs:
           fi
           echo "rust_lib_sha256=$sha" >> "$GITHUB_OUTPUT"
 
-      # The ONE compile of this run. Unsigned: CODE_SIGNING_ALLOWED=NO. No version override of any kind.
+      # The ONE compile of this run. Unsigned: CODE_SIGNING_ALLOWED=NO. No version override on the command line (the inherited number is in this runner's pubspec.yaml).
       - name: Build the unsigned archive (flutter build ipa --no-codesign)
         run: |
           set -o pipefail
@@ -337,7 +444,7 @@ jobs:
   # ------------------------------------------------------------------------------------------------------------------
   sign:
     name: Sign (cloud-managed Distribution certificate), verify and upload to the staging application
-    needs: [authorize, build]
+    needs: [authorize, inherit, build]
     if: needs.authorize.outputs.authorized == 'true'
     runs-on: macos-15
     timeout-minutes: 45
@@ -353,7 +460,7 @@ jobs:
           fail=0
           isexact() { case "$1" in *$'\n'*|*$'\r'*) return 1 ;; esac; [[ "$1" =~ $2 ]]; }
           re_version='^[0-9]+\.[0-9]+\.[0-9]+\+[0-9]+$'
-          isexact "$EXPECTED_VERSION" "$re_version" || { echo "::error::The authorized version must look like 1.0.5+1000036."; fail=1; }
+          isexact "$EXPECTED_VERSION" "$re_version" || { echo "::error::The authorized (inherited) version must look like 1.0.5+10005004."; fail=1; }
           [ "$GITHUB_REF" = "refs/heads/staging" ] || { echo "::error::Staging delivery runs only from refs/heads/staging."; fail=1; }
           [ "$GITHUB_EVENT_NAME" = "push" ] || { echo "::error::Staging delivery runs only for a push."; fail=1; }
           [ "$fail" -eq 0 ] || exit 1
@@ -371,7 +478,7 @@ jobs:
       - name: Re-check the authorization (staging record) before any secret is touched
         run: |
           set -uo pipefail
-          record="tools/docs/release-records/ios-staging-authorization.md"
+          record="tools/config/release/authorization/staging.record"
           bash tools/tool/check_staging_authorization.sh --record "$record" --head "$GITHUB_SHA" --remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" \
             --bundle-id "$BUNDLE_ID" --team-id "$TEAM_ID" --tools-root tools --repo tools \
             || { echo "::error::Staging delivery is not authorized by the staging record. Stopping before any secret is used."; exit 1; }
@@ -397,10 +504,14 @@ jobs:
           head="$(git -C approved rev-parse HEAD)"
           [ "$head" = "$GITHUB_SHA" ] || { echo "::error::approved checkout is $head, expected $GITHUB_SHA."; exit 1; }
           version="$(sed -n 's/^version:[[:space:]]*//p' approved/pubspec.yaml | head -n1 | tr -d '[:space:]')"
-          [ "$version" = "$EXPECTED_VERSION" ] || { echo "::error::approved pubspec.yaml has '$version', expected '$EXPECTED_VERSION'."; exit 1; }
+          # The promoted pubspec.yaml keeps the floor of the sequence (the same name, a build number not above the inherited one); the inherited number is applied to the verifier's view below.
+          vb="${version##*+}"; eb="${EXPECTED_VERSION##*+}"
+          [ "${version%%+*}" = "${EXPECTED_VERSION%%+*}" ] && [ "$((10#$vb))" -le "$((10#$eb))" ] \
+            || { echo "::error::approved pubspec.yaml has '$version'; the inherited version '$EXPECTED_VERSION' has another name or a lower build number."; exit 1; }
           mkdir -p evidence
           {
             echo "promotion_commit=$head"; echo "tools_commit=$GITHUB_SHA"
+            echo "pubspec_floor=$version"; echo "inherited_version=$EXPECTED_VERSION"
             echo "promotion_subject=$(git -C approved log -1 --format=%s | tr -d '\r' | cut -c1-200)"
             echo "workflow_blob=$(git hash-object tools/.github/workflows/ios-staging-delivery.yml)"
             bash tools/tool/check_staging_authorization.sh --print-expected --tools-root tools
@@ -410,14 +521,26 @@ jobs:
       # The verifier asks a "repository" for two things: the identity matrix (tool/verify_artifact.sh matrix, which RUNS that
       # script) and pubspec.yaml (read). Build that view here: the script from this workflow's commit (bound by the staging
       # authorization), the pubspec as plain data from the promotion commit. Nothing of the promotion commit is executed.
-      - name: Assemble the verifier's view (script of this commit, pubspec of the promotion commit as data)
+      - name: Assemble the verifier's view (script of this commit, pubspec of the promotion commit as data, with the inherited build number)
+        env:
+          EXPECTED_VERSION: ${{ needs.authorize.outputs.version }}
         run: |
           set -uo pipefail
           [ -f approved/pubspec.yaml ] && [ ! -L approved/pubspec.yaml ] || { echo "::error::approved/pubspec.yaml is missing or a link."; exit 1; }
           mkdir -p "$RUNNER_TEMP/verifier-repo/tool"
           cp tools/tool/verify_artifact.sh "$RUNNER_TEMP/verifier-repo/tool/verify_artifact.sh"
           cp approved/pubspec.yaml "$RUNNER_TEMP/verifier-repo/pubspec.yaml"
+          # The verifier judges the IPA against the INHERITED version: its own copy of the data carries the inherited build number (tool/magic.py apply, as in the build job).
+          python3 -I tools/tool/magic.py apply --build "${EXPECTED_VERSION##*+}" --pubspec "$RUNNER_TEMP/verifier-repo/pubspec.yaml"
+          [ "$(sed -n 's/^version:[[:space:]]*//p' "$RUNNER_TEMP/verifier-repo/pubspec.yaml" | head -n1 | tr -d '[:space:]')" = "$EXPECTED_VERSION" ] || { echo "::error::The verifier's view of the version is not the inherited one."; exit 1; }
           echo "VERIFIER_REPO=$RUNNER_TEMP/verifier-repo" >> "$GITHUB_ENV"
+
+      # The selected Magic build, its eligibility and the source comparison (text), kept with the delivery evidence (EVD-06).
+      - name: Download the inheritance evidence
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: ios-staging-inheritance_${{ github.run_id }}-${{ github.run_attempt }}
+          path: evidence/inheritance
 
       - name: Download the unsigned archive of the build job
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
@@ -496,7 +619,7 @@ jobs:
           isexact() { case "$1" in *$'\n'*|*$'\r'*) return 1 ;; esac; [[ "$1" =~ $2 ]]; }
           re_hex64='^[0-9a-f]{64}$'
           mkdir -p evidence
-          record="tools/docs/release-records/ios-staging-authorization.md"
+          record="tools/config/release/authorization/staging.record"
           fw="$ARCHIVE/Products/Applications/Runner.app/Frameworks/dlc_wallet.framework/dlc_wallet"
           authorized="$(bash tools/tool/check_staging_authorization.sh --print-field G2S-STAGING-DLC-WALLET-SHA256 --record "$record" --tools-root tools)"; rc=$?
           if [ "$rc" -ne 0 ] || ! isexact "$authorized" "$re_hex64"; then echo "::error::The staging record carries no single, valid G2S-STAGING-DLC-WALLET-SHA256 line. Stopping before any secret exists."; exit 1; fi
@@ -890,7 +1013,7 @@ jobs:
           [ -n "${IPA:-}" ] && [ -f "$IPA" ] && [ ! -L "$IPA" ] || fail "The verified IPA is missing."
           # The authorization, read again NOW (the live tip of staging and the live record on development are read inside the gate): a newer promotion
           # to staging or a withdrawal on development since the signing started stops the upload here.
-          record="tools/docs/release-records/ios-staging-authorization.md"
+          record="tools/config/release/authorization/staging.record"
           bash tools/tool/check_staging_authorization.sh --record "$record" --head "$GITHUB_SHA" --remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" \
             --bundle-id "$BUNDLE_ID" --team-id "$TEAM_ID" --tools-root tools --repo tools > "$RUNNER_TEMP/upload-gate.txt" 2>&1 \
             || { cat "$RUNNER_TEMP/upload-gate.txt"; fail "The staging record no longer authorizes this run."; }
@@ -1082,10 +1205,14 @@ jobs:
           exit $?
 
       # Traceability: ONE text file that ties the staging promotion to what was delivered. It reads files this job already wrote; no secret, no network.
-      - name: Record the delivery (promotion commit, version, build, delivery identifier)
+      - name: Record the delivery (promotion commit, inherited version, Magic build, source comparison, delivery identifier)
         if: always()
         env:
           EXPECTED_VERSION: ${{ needs.authorize.outputs.version }}
+          MAGIC_TAG: ${{ needs.inherit.outputs.magic_tag }}
+          MAGIC_COMMIT: ${{ needs.inherit.outputs.magic_commit }}
+          SOURCE_RELATION: ${{ needs.inherit.outputs.source_relation }}
+          NEWER_BUILDS: ${{ needs.inherit.outputs.newer_builds }}
         run: |
           set +e
           mkdir -p evidence
@@ -1095,6 +1222,10 @@ jobs:
             echo "promotion_commit=$GITHUB_SHA"
             echo "promotion_subject=$(val source.txt promotion_subject)"
             echo "authorized_version=$EXPECTED_VERSION"
+            echo "inherited_from_magic_tag=$MAGIC_TAG"
+            echo "magic_apk_source_commit=$MAGIC_COMMIT"
+            echo "promoted_source_relation=$SOURCE_RELATION"
+            echo "newer_successful_magic_builds_count=$NEWER_BUILDS"
             echo "bundle_id=$(val v1-identity.txt CFBundleIdentifier)"
             echo "version=$(val v1-identity.txt CFBundleShortVersionString)"
             echo "build=$(val v1-identity.txt CFBundleVersion)"
@@ -1136,7 +1267,7 @@ jobs:
             echo "The IPA stayed on the runner and is gone with it: it is not an artifact. It was sent only to the staging App Store Connect application named in the staging record, and only after every verification passed."
             echo "A successful upload is not an App Review submission, not tester assignment and not a release; Apple's processing follows."
             echo
-            for f in evidence/delivery-record.txt evidence/certificate-sha256.txt evidence/pin.txt evidence/export-result.txt evidence/ipa-digest.txt evidence/v1-identity.txt evidence/v4-profile-summary.txt evidence/v6-environment.txt evidence/v9-native.txt evidence/export-diagnosis.txt evidence/packaging-log-source.txt evidence/v8-capture/status.txt evidence/upload-tool-probe.txt evidence/upload-precheck.txt evidence/upload-result.txt; do
+            for f in evidence/delivery-record.txt evidence/inheritance/inheritance.txt evidence/certificate-sha256.txt evidence/pin.txt evidence/export-result.txt evidence/ipa-digest.txt evidence/v1-identity.txt evidence/v4-profile-summary.txt evidence/v6-environment.txt evidence/v9-native.txt evidence/export-diagnosis.txt evidence/packaging-log-source.txt evidence/v8-capture/status.txt evidence/upload-tool-probe.txt evidence/upload-precheck.txt evidence/upload-result.txt; do
               [ -f "$f" ] || continue   # an optional file that does not exist is not an error (a successful run has no export-diagnosis.txt)
               echo "### ${f#evidence/}"; echo '```'; cat "$f"; echo '```'
             done

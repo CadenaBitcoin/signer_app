@@ -27,10 +27,10 @@ code="$(grep -vE '^[[:space:]]*#' "$wf")"
 jobs="$(printf '%s\n' "$code" | sed -n '/^jobs:/,$p')"
 job_text() { printf '%s\n' "$jobs" | awk -v j="$1" '$0 ~ "^  "j":$" {f=1; next} /^  [a-z][a-z-]*:$/ {f=0} f'; }
 step_of() { printf '%s\n' "$1" | awk -v n="$2" '/^      - name:/ {f = (index($0, n) > 0)} f'; }
-authorize="$(job_text authorize)"; build="$(job_text build)"; sign="$(job_text sign)"
+authorize="$(job_text authorize)"; inherit="$(job_text inherit)"; build="$(job_text build)"; sign="$(job_text sign)"
 
 echo "== shape, triggers, permissions"
-[ -n "$authorize" ] && [ -n "$build" ] && [ -n "$sign" ] && [ "$(printf '%s\n' "$jobs" | grep -cE '^  [a-z][a-z-]*:$')" -eq 3 ]; chk "exactly the jobs authorize, build and sign" $?
+[ -n "$authorize" ] && [ -n "$inherit" ] && [ -n "$build" ] && [ -n "$sign" ] && [ "$(printf '%s\n' "$jobs" | grep -cE '^  [a-z][a-z-]*:$')" -eq 4 ]; chk "exactly the jobs authorize, inherit, build and sign" $?
 triggers="$(printf '%s\n' "$code" | sed -n '/^on:/,/^permissions:/p' | grep -E '^  [a-z_]+:' | tr -d ' :' | tr '\n' ' ')"
 [ "$triggers" = "push " ]; chk "starts only on push (found: $triggers)" $?
 branches="$(printf '%s\n' "$code" | sed -n '/^on:/,/^permissions:/p' | grep -E '^    branches:' | tr -d ' ')"
@@ -75,8 +75,8 @@ printf '%s\n' "$authorize" | grep -F '"$GITHUB_REF" != "refs/heads/staging"' >/d
 printf '%s\n' "$authorize" | grep -E '^          fetch-depth: 0$' >/dev/null; chk "the authorize job has the full history (the gate shows where the merged side came from)" $?
 printf '%s\n' "$authorize" | grep -F 'if [ "$authorized" != true ]; then' >/dev/null && printf '%s\n' "$authorize" | grep -E '^            exit 1$' >/dev/null; chk "an unauthorized promotion makes the run FAIL (visibly red), never a silent green" $?
 printf '%s\n' "$authorize" | grep -F 'upload_authorized: ${{ steps.gate.outputs.upload_authorized }}' >/dev/null && printf '%s\n' "$authorize" | grep -F -- '--print-field G2S-STAGING-OPERATION' >/dev/null && printf '%s\n' "$authorize" | grep -F '[ "$op" = "sign-verify-and-upload" ] && upload_authorized=true' >/dev/null; chk "the upload is authorized only when the record names the operation sign-verify-and-upload" $?
-printf '%s\n' "$build" | grep -E '^    needs: \[authorize\]$' >/dev/null; chk "the build job runs only after the authorize job passed" $?
-printf '%s\n' "$sign" | grep -E "^    if: needs\.authorize\.outputs\.authorized == 'true'$" >/dev/null && printf '%s\n' "$sign" | grep -E '^    needs: \[authorize, build\]$' >/dev/null; chk "the signing job runs only when the authorize job said yes, after the build" $?
+printf '%s\n' "$build" | grep -E '^    needs: \[authorize, inherit\]$' >/dev/null && printf '%s\n' "$inherit" | grep -E '^    needs: \[authorize\]$' >/dev/null && printf '%s\n' "$inherit" | grep -E "^    if: needs\.authorize\.outputs\.authorized == 'true'$" >/dev/null; chk "the inherit job runs only after the authorize job said yes, and the build job only after both passed" $?
+printf '%s\n' "$sign" | grep -E "^    if: needs\.authorize\.outputs\.authorized == 'true'$" >/dev/null && printf '%s\n' "$sign" | grep -E '^    needs: \[authorize, inherit, build\]$' >/dev/null; chk "the signing job runs only when the authorize job said yes, after the inheritance check and the build" $?
 ! printf '%s\n' "$authorize" "$build" | grep 'secrets\.' >/dev/null; chk "the authorize and build jobs have no secret" $?
 printf '%s\n' "$build" | grep -E '^    environment:' >/dev/null && bad_env=1 || bad_env=0; [ "$bad_env" -eq 0 ]; chk "the build job (third-party code) has no environment" $?
 l_gate="$(printf '%s\n' "$sign" | grep -n 'check_staging_authorization.sh' | head -1 | cut -d: -f1)"
@@ -134,7 +134,7 @@ printf '%s\n' "$sign" | grep -E 'name: Upload the text evidence' >/dev/null && s
 step_of "$build" 'Upload the unsigned archive' | grep -E '^          retention-days: 1$' >/dev/null; chk "the unsigned hand-over archive is kept for one day only" $?
 printf '%s\n' "$sign" | grep -F 'grep -rlE '"'"'PRIVATE KEY|BEGIN PKCS7' >/dev/null; chk "the evidence is scanned for key, profile and token material before it is uploaded" $?
 up_paths="$(printf '%s\n' "$code" | awk '/^      - name:/ {u = 0} /actions\/upload-artifact@/ {u = 1} u && /^          path:/ {print $2}' | sort | tr '\n' ' ')"
-[ "$up_paths" = "evidence/ evidence/ handover/Runner.xcarchive.tar " ]; chk "the only artifact paths are the text evidence (twice) and the one-day unsigned archive: no IPA, key or profile (found: $up_paths)" $?
+[ "$up_paths" = "evidence/ evidence/ handover/Runner.xcarchive.tar inheritance/ " ]; chk "the only artifact paths are the text evidence (three times: build, delivery, inheritance) and the one-day unsigned archive: no IPA, key, profile or APK (found: $up_paths)" $?
 
 echo "== parity with the production workflow (steps that hold a secret or judge the IPA are the same text)"
 norm_step() { # FILE JOB FRAGMENT -> comment-free step text with the listed re-pointings undone
@@ -163,7 +163,11 @@ same sign 'Record the signing material' "the signing-material record"
 same sign 'Select Xcode 26.3' "the Xcode selection (sign)"
 same sign 'Check the archive digest' "the hand-over validation, before and after extraction"
 same sign 'Download the unsigned archive' "the hand-over download"
-same sign "Assemble the verifier" "the verifier's repository view"
+# The verifier's view is production's, plus ONE thing: the inherited build number written into its own copy of pubspec.yaml (data; tool/magic.py apply).
+view_prod="$(norm_step "$prod" sign "Assemble the verifier")"
+view_stg="$(norm_step "$wf" sign "Assemble the verifier" | sed -e 's/, with the inherited build number//' -e '/^        env:$/d' -e '/^          EXPECTED_VERSION: /d' -e '/magic\.py apply/d' -e '/verifier-repo\/pubspec\.yaml" | head/d')"
+if [ -n "$view_prod" ] && [ "$view_prod" = "$view_stg" ]; then ok "identical to production: the verifier's repository view (apart from the inherited build number, checked below)"; else bad "identical to production: the verifier's repository view" "$(diff <(printf '%s\n' "$view_prod") <(printf '%s\n' "$view_stg") | head -n 6)"; fi
+step_of "$sign" "Assemble the verifier" | grep -F 'python3 -I tools/tool/magic.py apply --build "${EXPECTED_VERSION##*+}" --pubspec "$RUNNER_TEMP/verifier-repo/pubspec.yaml"' >/dev/null; chk "the inherited build number is written into the verifier's own copy of pubspec.yaml, by the bound tool of this commit" $?
 same sign 'Unpack the exported IPA' "V1 (identity and version of the signed IPA)"
 same sign 'Embedded profile and entitlements' "V4 and V5 (profile and entitlements)"
 same sign 'Native library identity' "V9 (native library symbols)"
@@ -182,42 +186,85 @@ have_blob="$(git hash-object "$prod")"
 trg="$(grep -vE '^[[:space:]]*#' "$prod" | sed -n '/^on:/,/^permissions:/p' | grep -E '^  [a-z_]+:' | tr -d ' :' | tr '\n' ' ')"
 [ "$trg" = "workflow_dispatch " ]; chk "and it is still manual-only (found: $trg)" $?
 
-echo "== Android staging APK delivery stays operational (android-ci-validation.yml, not modified by this change)"
+echo "== a promotion makes NO Android APK: android-ci-validation.yml is a compile check only (Magic is the sole staging APK mechanism)"
 acode="$(grep -vE '^[[:space:]]*#' "$acv")"
-atr="$(printf '%s\n' "$acode" | sed -n '/^on:/,/^permissions:/p' | tr -d ' ' | tr '\n' ' ')"
-printf '%s\n' "$atr" | grep -F 'push: branches:[staging]' >/dev/null; chk "it still runs on every push to staging" $?
-printf '%s\n' "$acode" | grep -E '^  BUILD_CONFIG_FILE: config/build/staging\.json$' >/dev/null && printf '%s\n' "$acode" | grep -E '^  BUILD_FLAVOR: staging$' >/dev/null; chk "it still builds the staging flavor with the staging configuration" $?
-printf '%s\n' "$acode" | grep -F 'flutter build apk --debug --flavor "$BUILD_FLAVOR" --dart-define-from-file="$BUILD_CONFIG_FILE"' >/dev/null; chk "it still builds the APK with the explicit flavor and configuration file" $?
-printf '%s\n' "$acode" | grep -F 'tool/verify_artifact.sh apk "$BUILD_FLAVOR"' >/dev/null && printf '%s\n' "$acode" | grep -F -- '--signing debug' >/dev/null; chk "it still verifies the APK (application ID, name, icon, version) and classifies its signing" $?
-printf '%s\n' "$acode" | grep -E 'actions/upload-artifact@' >/dev/null && printf '%s\n' "$acode" | grep -E '^          retention-days: 14$' >/dev/null; chk "it still uploads the APK as a GitHub Actions artifact, kept 14 days" $?
-printf '%s\n' "$acode" | grep -F 'short_sha' >/dev/null && printf '%s\n' "$acode" | grep -F '_staging_' >/dev/null || printf '%s\n' "$acode" | grep -F 'app_env' >/dev/null; chk "its artifact name still carries the version, the environment and the source commit" $?
-! printf '%s\n' "$acode" | grep -E 'secrets\.|CADENA_SIGNING' >/dev/null; chk "it holds no credential (debug-signed with an ephemeral key; no Android signing infrastructure is needed for staging)" $?
+atr="$(printf '%s\n' "$acode" | sed -n '/^on:/,/^permissions:/p' | grep -E '^  [a-z_]+:' | tr -d ' :' | tr '\n' ' ')"
+[ "$atr" = "push " ] && printf '%s\n' "$acode" | sed -n '/^on:/,/^permissions:/p' | tr -d ' ' | grep -F 'branches:[staging]' >/dev/null; chk "it runs only on a push to staging: no manual run is left (the way to obtain a staging APK is Magic)" $?
+printf '%s\n' "$acode" | grep -E '^  BUILD_CONFIG_FILE: config/build/staging\.json$' >/dev/null && printf '%s\n' "$acode" | grep -E '^  BUILD_FLAVOR: staging$' >/dev/null; chk "it still compiles the staging flavor with the staging configuration" $?
+printf '%s\n' "$acode" | grep -F 'flutter build apk --debug --flavor "$BUILD_FLAVOR" --dart-define-from-file="$BUILD_CONFIG_FILE"' >/dev/null; chk "it still compiles with the explicit flavor and configuration file" $?
+printf '%s\n' "$acode" | grep -F 'tool/verify_artifact.sh apk "$BUILD_FLAVOR"' >/dev/null && printf '%s\n' "$acode" | grep -F -- '--signing debug' >/dev/null; chk "it still verifies what it compiled (application ID, name, icon, version) and classifies its signing" $?
+! printf '%s\n' "$acode" | grep -E 'cp .*\.apk|ci-artifact/.*\.apk' >/dev/null; chk "it copies no APK anywhere" $?
+[ "$(printf '%s\n' "$acode" | awk '/^      - name:/ {u = 0} /actions\/upload-artifact@/ {u = 1} u && /^          path:/ {print $2}')" = "ci-artifact/" ]; chk "the only thing it uploads is the text notice directory (no APK)" $?
+! printf '%s\n' "$acode" | grep -E 'secrets\.|CADENA_SIGNING|gh release|git/refs|contents: write' >/dev/null; chk "it holds no credential, publishes no release and creates no tag" $?
+bv="$(grep -vE '^[[:space:]]*#' "$root/.github/workflows/build-variants.yml")"
+printf '%s\n' "$bv" | grep -F "steps.retention.outputs.retain == 'true' && contains(steps.plan.outputs.variants, 'android-staging-apk')" >/dev/null; chk "build-variants.yml refuses to retain a staging APK (a run that builds android-staging-apk and retains)" $?
+mg="$(grep -vE '^[[:space:]]*#' "$root/.github/workflows/magic.yml")"
+[ "$(printf '%s\n' "$mg" | sed -n '/^on:/,/^permissions:/p' | grep -E '^  [a-z_]+:' | tr -d ' :' | tr '\n' ' ')" = "workflow_dispatch " ]; chk "Magic remains manual-only (workflow_dispatch), the one staging APK mechanism" $?
+
+echo "== version inheritance (DEC-33): the version is the record's, selected by the CTO, proved eligible, applied to the runner only"
+! printf '%s\n' "$authorize" | grep -E "pubspec\.yaml \| head" >/dev/null && printf '%s\n' "$authorize" | grep -F -- '--print-field G2S-STAGING-VERSION' >/dev/null; chk "authorize takes the version from the record's inherited version, never from pubspec.yaml" $?
+! printf '%s\n' "$inherit" | grep -E 'secrets\.|environment:|contents: write' >/dev/null; chk "inherit holds no secret, no environment and no write access" $?
+printf '%s\n' "$inherit" | grep -F 'python3 -I tool/staging_inheritance.py verify' >/dev/null && printf '%s\n' "$inherit" | grep -F -- '--tag "$tag" --commit "$commit" --version "$INHERITED_VERSION" --apk-sha256 "$apk_sha"' >/dev/null; chk "it judges exactly the build the record names (tag, source commit, version, APK digest), with the bound tool of the promoted commit" $?
+printf '%s\n' "$inherit" | grep -F 'tool/verify_artifact.sh apk staging "$RUNNER_TEMP/magic/apk/selected.apk" --signing debug' >/dev/null; chk "it reads the version from the Magic APK itself (aapt2) with the existing verifier" $?
+printf '%s\n' "$inherit" | grep -E 'fetch-depth: 0' >/dev/null; chk "it checks out the full history (the two sources are compared)" $?
+! printf '%s\n' "$code" | grep -E 'magic\.py (allocate|publish)|git/refs|gh release (create|edit|delete)|releases/latest|--latest|gh release list' >/dev/null; chk "nothing allocates a number, creates a tag or a release, or selects 'the latest' build" $?
+bapply="$(step_of "$build" 'Apply the inherited build number')"
+printf '%s\n' "$bapply" | grep -F 'python3 -I tool/magic.py apply --build "${EXPECTED_VERSION##*+}"' >/dev/null && printf '%s\n' "$bapply" | grep -F 'echo "CADENA_ALLOW_PUBSPEC_BUILD=${EXPECTED_VERSION##*+}" >> "$GITHUB_ENV"' >/dev/null; chk "the build job writes the inherited number into ITS OWN pubspec.yaml (Magic's tool) and allows exactly that one change in the drift check" $?
+l_chk="$(printf '%s\n' "$build" | grep -n 'Verify the source' | head -1 | cut -d: -f1)"; l_app="$(printf '%s\n' "$build" | grep -n 'Apply the inherited build number' | head -1 | cut -d: -f1)"; l_ver="$(printf '%s\n' "$build" | grep -n 'Repository checks (configuration, version wiring)' | head -1 | cut -d: -f1)"; l_bld="$(printf '%s\n' "$build" | grep -n 'Build the unsigned archive' | head -1 | cut -d: -f1)"; l_dr="$(printf '%s\n' "$build" | grep -n 'Verify the unsigned app' | head -1 | cut -d: -f1)"
+[ -n "$l_chk" ] && [ "$l_chk" -lt "$l_app" ] && [ "$l_app" -lt "$l_ver" ] && [ "$l_ver" -lt "$l_bld" ] && [ "$l_bld" -lt "$l_dr" ]; chk "the order is: clean tree and floor, apply, repository checks, the one compile, verification and drift" $?
+printf '%s\n' "$build" | grep -F 'tool/check_build_drift.sh' >/dev/null && ! printf '%s\n' "$build" | grep -E 'git (checkout|restore|stash|update-index)' >/dev/null; chk "the drift check still runs, and the build never hides the change with git" $?
+step_of "$sign" 'Download the inheritance evidence' | grep -F 'name: ios-staging-inheritance_${{ github.run_id }}-${{ github.run_attempt }}' >/dev/null && step_of "$sign" 'Record the delivery' | grep -F 'inherited_from_magic_tag=$MAGIC_TAG' >/dev/null && step_of "$sign" 'Record the delivery' | grep -F 'promoted_source_relation=$SOURCE_RELATION' >/dev/null; chk "the delivery evidence names the Magic build, its source commit and the source relation, and carries the inheritance record" $?
+expected_tools="$(bash "$root/tool/check_staging_authorization.sh" --print-expected --tools-root "$root" | sed -n 's/^G2S-STAGING-TOOL-BLOBS: //p' | tr ',' '\n' | cut -d= -f1 | tr '\n' ' ')"
+for t in tool/magic.py tool/staging_inheritance.py; do printf '%s' "$expected_tools" | grep -F "$t " >/dev/null || bad_t="$bad_t $t"; done; [ -z "${bad_t:-}" ]; chk "the authorization binds the two tools the inheritance runs (found: $expected_tools)" $?
 
 echo "== the credential model: temporary Admin key, approval before signing (CTO decision on Issue #71, 2026-11-26)"
-doc="$root/docs/IOS_STAGING_DELIVERY.md"; rec="$root/docs/release-records/ios-staging-authorization.md"
-[ -f "$doc" ] && [ -f "$rec" ]; chk "the design document and the record exist" $?
-printf '%s\n' "$sign" | grep -E '^    environment: ios-hosted-signing-stg$' >/dev/null && printf '%s\n' "$sign" | grep -E '^    needs: \[authorize, build\]$' >/dev/null; chk "the signing job is the one that declares the approval environment, after authorize and build" $?
-! printf '%s\n' "$authorize" | grep -E '^    environment:' >/dev/null && ! printf '%s\n' "$build" | grep -E '^    environment:' >/dev/null; chk "so the credential-free jobs authorize and build have no environment and never wait" $?
+doc="$root/docs/IOS_STAGING_DELIVERY.md"; rec="$root/config/release/authorization/staging.record"; narr="$root/docs/release-records/ios-staging-authorization.md"
+[ -f "$doc" ] && [ -f "$rec" ] && [ -f "$narr" ]; chk "the design document, the authorization data file and its documentation exist" $?
+printf '%s\n' "$sign" | grep -E '^    environment: ios-hosted-signing-stg$' >/dev/null && printf '%s\n' "$sign" | grep -E '^    needs: \[authorize, inherit, build\]$' >/dev/null; chk "the signing job is the one that declares the approval environment, after authorize, inherit and build" $?
+! printf '%s\n' "$authorize" | grep -E '^    environment:' >/dev/null && ! printf '%s\n' "$inherit" | grep -E '^    environment:' >/dev/null && ! printf '%s\n' "$build" | grep -E '^    environment:' >/dev/null; chk "so the credential-free jobs authorize, inherit and build have no environment and never wait" $?
 grep -E '^# WHAT STARTS IT\.' "$wf" >/dev/null && grep -F 'waits for the approval of the protected environment `ios-hosted-signing-stg`' "$wf" >/dev/null && grep -F 'removes the secrets after the run' "$wf" >/dev/null; chk "the workflow header states the approval and the temporary credential" $?
 ! grep -F 'No person starts anything afterwards' "$wf" >/dev/null && ! grep -F 'No required reviewers' "$wf" >/dev/null; chk "and no longer claims that nobody acts after the merge or that no reviewers exist" $?
 arch_step="$(step_of "$build" 'Upload the unsigned archive')"
 printf '%s\n' "$arch_step" | grep -E '^          retention-days: 1$' >/dev/null && printf '%s\n' "$arch_step" | grep -E 'handover/Runner\.xcarchive\.tar' >/dev/null; chk "the unsigned archive handed to the signing job is kept exactly ONE day" $?
 grep -F '### 1.2 The one-day retention constraint' "$doc" >/dev/null && grep -F 'retention-days: 1' "$doc" >/dev/null && grep -F 'before any secret is read' "$doc" >/dev/null; chk "the document states the one-day retention constraint and its consequence" $?
 order_ok=0; prev=0
-for k in '| 1 | Maintainers |' '| 2 | GitHub |' '| 3 | GitHub |' '| 4 | CTO |' '| 5 | CTO |' '| 6 | GitHub |' '| 7 | CTO |'; do
+# DEC-28, the sole credential-management sequence: checks, provision, verify present, merge, approve, verify the outcome, remove, verify absent.
+for k in '| 1 | Maintainers |' '| 2 | CTO |' '| 3 | CTO |' '| 4 | Maintainers |' '| 5 | CTO |' '| 6 | CTO |' '| 7 | CTO |' '| 8 | CTO |'; do
   n="$(grep -nF -- "$k" "$doc" | head -n1 | cut -d: -f1)"
   if [ -n "$n" ] && [ "$n" -gt "$prev" ]; then prev="$n"; else order_ok=1; fi
 done
-[ "$order_ok" -eq 0 ]; chk "the document lists the seven steps of one delivery in order (merge, checks, wait, provision, approve, sign and upload, remove)" $?
-step3="$(grep -F '| 3 | GitHub |' "$doc")"; step4="$(grep -F '| 4 | CTO |' "$doc")"; step7="$(grep -F '| 7 | CTO |' "$doc")"
-printf '%s\n' "$step3" | grep -F 'Waiting' >/dev/null && printf '%s\n' "$step4" | grep -F 'APPLE_API_KEY_P8' >/dev/null && printf '%s\n' "$step7" | grep -F 'Removes the three secrets' >/dev/null; chk "waiting precedes provisioning, and removal is the last step" $?
-bad_perm="$(grep -i 'permanent' "$doc" "$rec" "$wf" | grep -viE 'not authorized|never|NOT|no indefinite' || true)"
+[ "$order_ok" -eq 0 ]; chk "the document lists the eight steps of one delivery in the DEC-28 order (checks, provision, verify present, merge, approve, verify outcome, remove, verify absent)" $?
+step2="$(grep -F '| 2 | CTO |' "$doc")"; step3="$(grep -F '| 3 | CTO |' "$doc")"; step4="$(grep -F '| 4 | Maintainers |' "$doc")"; step5="$(grep -F '| 5 | CTO |' "$doc")"; step7="$(grep -F '| 7 | CTO |' "$doc")"; step8="$(grep -F '| 8 | CTO |' "$doc")"
+printf '%s\n' "$step2" | grep -F 'APPLE_API_KEY_P8' >/dev/null && printf '%s\n' "$step2" | grep -F 'Provisioning after the merge is not a supported alternative' >/dev/null && printf '%s\n' "$step3" | grep -F 'must print `3`' >/dev/null; chk "the credentials are provisioned and verified present BEFORE the merge, and provisioning after the merge is not offered" $?
+printf '%s\n' "$step4" | grep -F 'Waiting' >/dev/null && printf '%s\n' "$step4" | grep -F 'no secret is released to it' >/dev/null && printf '%s\n' "$step5" | grep -F 'Approves' >/dev/null && printf '%s\n' "$step5" | grep -F 'before any secret is read' >/dev/null; chk "the signing job waits at the environment approval with no secret released to it, and only the approval (step 5) releases them" $?
+printf '%s\n' "$step7" | grep -F 'Removes the three secrets' >/dev/null && printf '%s\n' "$step7" | grep -F 'whatever the result' >/dev/null && printf '%s\n' "$step8" | grep -F 'must print `0`' >/dev/null && [ "$(grep -cE '^\| [0-9] \| ' <<<"$(sed -n '/^### 1.1 /,/^### 1.2 /p' "$doc")")" -eq 8 ]; chk "removal after every outcome and the check that all three are absent are the last two of exactly eight steps" $?
+grep -F 'At rest' "$doc" >/dev/null && grep -F 'Before the approval of step 5' "$doc" >/dev/null; chk "the document keeps apart: absence at rest, presence during one authorized delivery, inaccessibility before the approval, verified removal" $?
+bad_perm="$(grep -i 'permanent' "$doc" "$rec" "$narr" "$wf" | grep -viE 'not authorized|never|NOT|no indefinite' || true)"
 [ -z "$bad_perm" ]; chk "no sentence asks for or allows permanent storage of the key (every mention is a prohibition)" $? "$bad_perm"
-! grep -E 'No required reviewers|unattended signing|signs without a person' "$doc" "$rec" >/dev/null; chk "neither the document nor the record still says no reviewers or unattended signing" $?
-srow="$(grep -E '^\| S2 \|' "$rec")"
+! grep -E 'No required reviewers|unattended signing|signs without a person' "$doc" "$rec" "$narr" >/dev/null; chk "neither the document nor the record still says no reviewers or unattended signing" $?
+srow="$(grep -E '^\| S2 \|' "$narr")"
 printf '%s\n' "$srow" | grep -F 'temporary provisioning' >/dev/null && printf '%s\n' "$srow" | grep -F 'Permanent storage of the key in GitHub is not authorized' >/dev/null && printf '%s\n' "$srow" | grep -F 'removes the three secrets' >/dev/null; chk "decision S2 in the record is temporary provisioning, with removal after the run" $?
-grep -E '^\| S3 \|' "$rec" | grep -F 'confirms the deployment only' >/dev/null; chk "decision S3 keeps the record as the authorization and the approval as a confirmation only" $?
-grep -E '^G2S-STAGING-STATUS: AUTHORIZED$' "$rec" >/dev/null && [ "$(grep -cE '^G2S-STAGING-[A-Z0-9-]+: PENDING$' "$rec")" -eq 0 ] && [ "$(grep -cE '^G2S-STAGING-DECISION-S[1-4]: Decided by CadenaWizard on 2026-11-27$' "$rec")" -eq 4 ] && grep -E '^G2S-STAGING-AUTHORIZATION: https://github.com/CadenaBitcoin/signer_app/issues/71#issuecomment-[0-9]+$' "$rec" >/dev/null; chk "the record is AUTHORIZED on the CTO's decision of 2026-11-27: no PENDING value is left, S1 to S4 are decided, the authorization is a comment on Issue #71" $?
+grep -E '^\| S3 \|' "$narr" | grep -F 'confirms the deployment only' >/dev/null; chk "decision S3 keeps the record as the authorization and the approval as a confirmation only" $?
+st="$(grep -E '^G2S-STAGING-STATUS: ' "$rec" | sed 's/^[^:]*: //')"; ver="$(grep -E '^G2S-STAGING-VERSION: ' "$rec" | sed 's/^[^:]*: //')"
+{ [ "$st" = "WITHDRAWN" ] || [ "$st" = "AUTHORIZED" ]; } && [ "$(grep -cE '^G2S-STAGING-STATUS: ' "$rec")" -eq 1 ] && [ "$(grep -cE '^G2S-STAGING-[A-Z0-9-]+: PENDING$' "$rec")" -eq 0 ] && [ "$(grep -cE '^G2S-STAGING-DECISION-S[1-4]: Decided by [A-Za-z0-9._-]+ on [0-9]{4}-[0-9]{2}-[0-9]{2}$' "$rec")" -eq 4 ] && grep -E '^G2S-STAGING-AUTHORIZATION: https://github.com/CadenaBitcoin/signer_app/issues/(54|71)#issuecomment-[0-9]+$' "$rec" >/dev/null; chk "the data file has one status line (AUTHORIZED or WITHDRAWN), no PENDING value, S1 to S4 decided, the authorization comment (schema; the gate's own refusals are tested in test_check_staging_authorization.sh)" $?
+if [ "$ver" = "1.0.5+10005002" ]; then
+  [ "$st" = "WITHDRAWN" ] && [ "$(grep -cE '^G2S-STAGING-DECISION-S[1-4]: Decided by CadenaWizard on 2026-11-27$' "$rec")" -eq 4 ] && grep -E '^G2S-STAGING-AUTHORIZATION: https://github.com/CadenaBitcoin/signer_app/issues/71#issuecomment-7218186057$' "$rec" >/dev/null; chk "history: the authorization of 1.0.5+10005002 was withdrawn after its delivery and keeps its decisions of 2026-11-27 and the recovery decision" $?
+fi
+# While nothing is authorized, the record may name the Magic build selected for the NEXT delivery, so that the authorizing pull request is reviewed against a build that was verified eligible.
+if [ "$ver" = "1.0.5+10005004" ]; then
+  grep -Fx 'G2S-STAGING-MAGIC-TAG: magic/1.0.5+10005004' "$rec" >/dev/null && grep -Fx 'G2S-STAGING-MAGIC-COMMIT: 28bb6657dc5760298529ade8910b3f3ecd3192aa' "$rec" >/dev/null && grep -Fx 'G2S-STAGING-MAGIC-APK-SHA256: de73b5a354851e8f4ae44274b73484d4d34bf1716baeaaca947f984f3b2ba336' "$rec" >/dev/null; chk "the record names the selected Magic build 1.0.5+10005004 (tag, source commit, APK digest)" $?
+  if [ "$st" = "AUTHORIZED" ]; then
+    [ "$(grep -cE '^G2S-STAGING-DECISION-S[1-4]: Decided by CadenaWizard on 2026-11-29$' "$rec")" -eq 4 ] && grep -Fx 'G2S-STAGING-AUTHORIZATION: https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-7253702015' "$rec" >/dev/null; chk "AUTHORIZED for 1.0.5+10005004 by the CTO's decision of 2026-11-29 (Issue #54, comment 7253702015) and no other" $?
+  else
+    ok "the record is WITHDRAWN: the build is only named, nothing is authorized"
+  fi
+fi
+adoc="$root/docs/release-records/staging-delivery-1.0.5-10005002.adoc"
+[ -f "$adoc" ]; chk "the durable delivery record exists as AsciiDoc (docs/release-records/staging-delivery-1.0.5-10005002.adoc)" $?
+grep -F 'f31e5980446e284158906afe8a719a95056b61c7' "$adoc" >/dev/null && grep -F '46005605593' "$adoc" >/dev/null && grep -F '4baabc47-2809-445c-a7ec-4cd24998923b' "$adoc" >/dev/null && grep -F 'b08cc7c2e759f2cae9f7d0ebd2d676f82476802609880e5b109a2d5240ab4f07' "$adoc" >/dev/null && grep -F '0935b88c948634c583e504b25d4d6ba288013271ade4815905a7e2e73d4cfd50' "$adoc" >/dev/null; chk "the delivery record holds the promotion commit, the run, the Apple delivery UUID and the IPA and APK checksums" $?
+grep -F '7ee3f6ce78eea83748e198102f6ab66527c626296baaea437c3a90db81ef418e' "$adoc" >/dev/null && grep -F '92231f38c71864833cd6bcdf03c4849c72e6e0a7d66bd59b826dd2798680646d' "$adoc" >/dev/null && grep -F '90068' "$adoc" >/dev/null && grep -F '90725' "$adoc" >/dev/null; chk "the delivery record holds the certificate and framework hashes and both Apple warnings" $?
+[ "$(grep -c 'CTO-REPORTED' "$adoc")" -ge 4 ] && grep -F 'NOT TESTED' "$adoc" >/dev/null && grep -F 'This is a basic smoke test, not a test of wallet or DLC functionality' "$adoc" >/dev/null && grep -F 'The Apple Admin API key itself was **not revoked**' "$adoc" >/dev/null; chk "the delivery record separates repository-verified facts, the CTO-reported TestFlight status and smoke test, and the untested wallet and DLC functionality, and says the key is not revoked" $?
+! grep -n -E 'BEGIN [A-Z ]*PRIVATE KEY|APPLE_API_KEY_P8[=:] *[A-Za-z0-9+/=]{20}' "$adoc" >/dev/null; chk "the delivery record contains no key material" $?
 grep -E '^G2S-STAGING-APP-APPLE-ID: 6839776198$' "$rec" >/dev/null && grep -F '`6839776198`' "$doc" >/dev/null; chk "the verified staging application (Apple ID 6839776198, never the production one) is recorded and documented" $?
 grep -F 'Cadena Internal Testing - staging only' "$doc" >/dev/null; chk "the staging TestFlight group is documented" $?
 printf '%s\n' "$sign" | grep -E 'APPLE_API_KEY_P8' >/dev/null && ! printf '%s\n%s\n' "$authorize" "$build" | grep -E 'secrets\.' >/dev/null; chk "the secrets are still read only by the signing job" $?
@@ -252,14 +299,21 @@ STAGING_DLC="92231f38c71864833cd6bcdf03c4849c72e6e0a7d66bd59b826dd2798680646d"; 
 [ "$(grep -cE '^G2S-STAGING-DLC-WALLET-SHA256: ' "$rec")" -eq 1 ] && grep -E "^G2S-STAGING-DLC-WALLET-SHA256: $STAGING_DLC\$" "$rec" >/dev/null; chk "the staging record carries the staging archive's framework hash on its one line" $?
 ! grep -E "^G2S-STAGING-DLC-WALLET-SHA256: $PROD_DLC" "$rec" >/dev/null; chk "and not the production value" $?
 grep -E "^G2S-DLC-WALLET-SHA256: $PROD_DLC\$" "$root/docs/release-records/ios-1.0.4-1000035.md" >/dev/null; chk "the production record's pin is unchanged" $?
-grep -F '45967581978' "$rec" >/dev/null && grep -F '45969558826' "$rec" >/dev/null && grep -F '2aac65d2b3ee33918f4a636c7442d52e139abdec' "$rec" >/dev/null && grep -F 'macos15 20261118.0550.1' "$rec" >/dev/null && grep -F 'Xcode 26.3 (17C529)' "$rec" >/dev/null; chk "the record documents both preflight runs, the source commit and the toolchain" $?
-grep -F 'Release-production-iphoneos' "$rec" >/dev/null && grep -F 'Release-staging-iphoneos' "$rec" >/dev/null && grep -F 'can never equal the production hash' "$rec" >/dev/null; chk "the record explains why the production hash cannot be reused" $?
-grep -F 'can change this hash' "$rec" >/dev/null && grep -F 'equality across images is **not** shown' "$rec" >/dev/null; chk "the record states the limitation (Xcode, runner image, paths; one image only)" $?
-grep -F 'measured three times, and matched the corrected pin once' "$rec" >/dev/null && grep -F '45976062284' "$rec" >/dev/null && grep -F 'accepted this value as decision C2 on 2026-11-27' "$rec" >/dev/null; chk "the record distinguishes three measurements from the single MATCH against the pin, and states the CTO's acceptance of C2" $?
+grep -F '45967581978' "$narr" >/dev/null && grep -F '45969558826' "$narr" >/dev/null && grep -F '2aac65d2b3ee33918f4a636c7442d52e139abdec' "$narr" >/dev/null && grep -F 'macos15 20261118.0550.1' "$narr" >/dev/null && grep -F 'Xcode 26.3 (17C529)' "$narr" >/dev/null; chk "the record documents both preflight runs, the source commit and the toolchain" $?
+grep -F 'Release-production-iphoneos' "$narr" >/dev/null && grep -F 'Release-staging-iphoneos' "$narr" >/dev/null && grep -F 'can never equal the production hash' "$narr" >/dev/null; chk "the record explains why the production hash cannot be reused" $?
+grep -F 'can change this hash' "$narr" >/dev/null && grep -F 'equality across images is **not** shown' "$narr" >/dev/null; chk "the record states the limitation (Xcode, runner image, paths; one image only)" $?
+grep -F 'measured three times, and matched the corrected pin once' "$narr" >/dev/null && grep -F '45976062284' "$narr" >/dev/null && grep -F 'accepted this value as decision C2 on 2026-11-27' "$narr" >/dev/null; chk "the record distinguishes three measurements from the single MATCH against the pin, and states the CTO's acceptance of C2" $?
 grep -F '### 10.1' "$doc" >/dev/null && grep -F '45967581978' "$doc" >/dev/null && grep -F '45969558826' "$doc" >/dev/null && grep -F "$STAGING_DLC" "$doc" >/dev/null; chk "the document records both runs and the staging hash (section 10.1)" $?
 ! grep -E "proposal is the production value|The proposed pin \(.9a2d1d98" "$doc" >/dev/null; chk "no sentence in the document calls the production value the expected staging hash" $?
-grep -E '^G2S-STAGING-VERSION: 1.0.5\+10005002$' "$rec" >/dev/null && grep -E '^version: 1.0.5\+10005002$' "$root/pubspec.yaml" >/dev/null; chk "the record authorizes exactly the version of pubspec.yaml (1.0.5+10005002), no other" $?
-grep -F '45995314041' "$rec" >/dev/null && grep -F 'A secret of the environment ios-hosted-signing-stg is missing' "$rec" >/dev/null && grep -F '`10005001` is **consumed**' "$rec" >/dev/null && grep -F 'issuecomment-7217999694' "$rec" >/dev/null; chk "the record documents the failed first attempt (run, reason, consumed number, the Issue #71 comment)" $?
+isexact_v() { [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+\+[0-9]+$ ]]; }
+isexact_v "$ver"; chk "the data file's version line is a valid X.Y.Z+N ($ver)" $?
+if [ "$st" = "AUTHORIZED" ]; then
+  pv="$(sed -n 's/^version:[[:space:]]*//p' "$root/pubspec.yaml" | head -n1 | tr -d '[:space:]')"
+  [ "${pv%%+*}" = "${ver%%+*}" ] && [ "$((10#${pv##*+}))" -le "$((10#${ver##*+}))" ]; chk "an AUTHORIZED data file inherits a version of the name of pubspec.yaml whose build number is not below its floor" $?
+else
+  ok "the data file is WITHDRAWN: it authorizes no version, and pubspec.yaml need not equal its history line"
+fi
+grep -F '45995314041' "$narr" >/dev/null && grep -F 'A secret of the environment ios-hosted-signing-stg is missing' "$narr" >/dev/null && grep -F '`10005001` is **consumed**' "$narr" >/dev/null && grep -F 'issuecomment-7217999694' "$narr" >/dev/null; chk "the record documents the failed first attempt (run, reason, consumed number, the Issue #71 comment)" $?
 grep -F '### 8.1' "$doc" >/dev/null && grep -F '45995314041' "$doc" >/dev/null && grep -F '**verified before the merge into `staging`**' "$doc" >/dev/null && grep -F 'the values are never read' "$doc" >/dev/null; chk "the document records the failed attempt and the second attempt's order (secrets verified before the merge, names and count only)" $?
 
 echo "ios-staging-delivery: $pass passed, $failed failed"

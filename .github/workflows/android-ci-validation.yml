@@ -1,8 +1,9 @@
 # Android CI validation build.
 #
-# Builds a DEBUG APK from the exact commit pushed to `staging` and uploads it as
-# a GitHub Actions artifact. This is an infrastructure/CI validation artifact:
-#   - it is NOT approved for public distribution;
+# Compiles a DEBUG APK from the exact commit pushed to `staging` and verifies it. It is a compile validation of the promoted source and NOTHING ELSE:
+#   - it keeps and publishes NO APK. The staging APK is made, kept and published by Magic alone (.github/workflows/magic.yml, run by hand on `development`),
+#     and a promotion into `staging` delivers the iOS application only (DEC-33, DEC-36, DEC-39). Only a small text notice is uploaded;
+#   - it can only be started by a promotion: there is no manual run (the manual way to obtain a staging APK was this workflow's `workflow_dispatch`, which Magic replaces);
 #   - it is debug-signed with an ephemeral runner key (no signing secrets);
 #   - its environment is selected EXPLICITLY by BUILD_CONFIG_FILE below
 #     (config/build/staging.json), never by the branch name; a missing, incomplete
@@ -10,11 +11,9 @@
 #   - it is the `staging` flavor (--flavor staging): the separate staging application
 #     com.cadenabitcoin.mobile.signer.staging. The flavor selects only the application identity and
 #     must agree with the configuration, otherwise the build fails;
-#   - it uses the committed prebuilt Rust binaries (no native rebuild).
-# A manual run (workflow_dispatch) is the same build, verification and upload; the only differences
-# are the marking (MANUALLY GENERATED in the artifact name, the notice and the run summary) and the
-# rule that it runs only from the workflow on `development` while that commit is still the tip of
-# `development` (decided by tool/plan_build_variants.sh, the same rule as build-variants.yml).
+#   - it uses the committed prebuilt Rust binaries (no native rebuild);
+#   - it reads no version of its own and allocates no build number: it builds the number pubspec.yaml carries (the floor of the sequence), which is not the
+#     number the staging iOS delivery inherits from Magic.
 # See docs/ANDROID_CI.md.
 
 name: Android CI validation build
@@ -22,11 +21,6 @@ name: Android CI validation build
 on:
   push:
     branches: [staging]
-  # Manual run of the same build, without promoting to staging: the way to obtain an installable
-  # staging APK of the current `development` whenever it is wanted. It is always MANUALLY GENERATED
-  # and only builds the CURRENT TIP of `development` (see the step below and docs/ANDROID_CI.md).
-  # GitHub only offers this once the workflow file exists on the default branch.
-  workflow_dispatch:
 
 # Least privilege: the job only reads the repository. No release, no write access.
 permissions:
@@ -41,7 +35,7 @@ env:
 
 jobs:
   android-ci-validation:
-    name: Build debug APK (CI validation)
+    name: Compile and verify the debug APK (CI validation; no APK is kept)
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
@@ -49,24 +43,6 @@ jobs:
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-
-      # A manual run is refused before anything is built unless it is the workflow on `development`
-      # at the current tip of `development` (the compare API needs nothing but read access).
-      # tool/plan_build_variants.sh is the one place that decides this, for both workflows.
-      - name: Manual run - MANUALLY GENERATED, current tip of development only
-        id: origin
-        if: ${{ github.event_name == 'workflow_dispatch' }}
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-        run: |
-          if relation="$(gh api "repos/$REPO/compare/development...$GITHUB_SHA" --jq .status 2>/dev/null)" && printf '%s' "$relation" | grep -Eqx '[a-z]+'; then :; else relation=unknown; fi
-          echo "Commit $GITHUB_SHA relative to development: $relation"
-          tool/plan_build_variants.sh workflow_dispatch "$GITHUB_REF" android-staging-apk "" "" "$relation" > "$RUNNER_TEMP/origin-plan.txt"
-          {
-            echo "origin=$(sed -n 's/^origin=//p' "$RUNNER_TEMP/origin-plan.txt")"
-            echo "name_prefix=$(sed -n 's/^name_prefix=//p' "$RUNNER_TEMP/origin-plan.txt")"
-          } >> "$GITHUB_OUTPUT"
 
       - name: Set up JDK 17
         uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
@@ -128,12 +104,8 @@ jobs:
           apk="build/app/outputs/flutter-apk/app-${BUILD_FLAVOR}-debug.apk"
           tool/verify_artifact.sh apk "$BUILD_FLAVOR" "$apk" --signing debug --debug-build --evidence "$RUNNER_TEMP/apk-evidence.txt"
 
-      - name: Prepare labelled artifact
+      - name: Prepare the validation notice (text only; the APK is not kept)
         id: prep
-        env:
-          # Empty for a promotion (nothing changes for it); for a manual run MANUALLY_GENERATED_ and the label.
-          NAME_PREFIX: ${{ steps.origin.outputs.name_prefix }}
-          ORIGIN: ${{ steps.origin.outputs.origin }}
         run: |
           version="$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml | head -n1 | tr -d '[:space:]')"
           if ! printf '%s' "$version" | grep -Eq '^[0-9A-Za-z.+-]+$'; then
@@ -170,17 +142,15 @@ jobs:
           display_name="$(evidence display_name)"
 
           short_sha="${GITHUB_SHA::7}"
-          name="${NAME_PREFIX}CI-VALIDATION-NOT-APPROVED-FOR-PUBLIC-DISTRIBUTION_cadena-signer_v${version}_${app_env}_${short_sha}_run${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          name="CI-VALIDATION-NOT-A-DELIVERY_cadena-signer_v${version}_${app_env}_${short_sha}_run${GITHUB_RUN_NUMBER}-${GITHUB_RUN_ATTEMPT}"
+          apk_sha256="$(sha256sum "build/app/outputs/flutter-apk/app-${BUILD_FLAVOR}-debug.apk" | cut -d' ' -f1)"
 
           mkdir -p ci-artifact
-          apk="ci-artifact/${name}_debug.apk"
-          cp "build/app/outputs/flutter-apk/app-${BUILD_FLAVOR}-debug.apk" "$apk"
-          apk_sha256="$(sha256sum "$apk" | cut -d' ' -f1)"
-
           notice="ci-artifact/CI-VALIDATION-NOTICE.txt"
           {
-            [ -z "$ORIGIN" ] || { echo "${ORIGIN} - started by hand (workflow_dispatch), not by a promotion; the commit below is the tip of development"; echo; }
-            echo "CI VALIDATION — NOT APPROVED FOR PUBLIC DISTRIBUTION"
+            echo "CI VALIDATION — COMPILE CHECK ONLY. NO APK IS KEPT. NOT A DELIVERY."
+            echo
+            echo "The staging APK is made and published by Magic (Actions -> Magic, by hand, on development). A promotion into staging delivers the iOS application only."
             echo
             echo "Environment : ${app_env}  -> ${env_verdict}"
             echo "  USE_TESTNET         = ${use_testnet}"
@@ -191,25 +161,25 @@ jobs:
             echo
             echo "Application : ${application_id} ('${display_name}'), flavor ${BUILD_FLAVOR} (read from the APK by tool/verify_artifact.sh)"
             echo
-            echo "Compile-time validated only: CI has not exercised this APK against the backend."
-            echo "Debug-signed with an ephemeral CI key. Not a release. Not for distribution."
-            echo "Uses the committed prebuilt Rust binaries (no native rebuild)."
+            echo "Compile-time validated only: CI has not exercised this build against the backend."
+            echo "Debug-signed with an ephemeral CI key. Uses the committed prebuilt Rust binaries (no native rebuild)."
             echo
-            echo "App version : ${version} (unchanged from pubspec.yaml)"
+            echo "pubspec.yaml version : ${version} (the floor of the sequence; not the number a Magic build or the iOS delivery carries)"
             echo "Commit SHA  : ${GITHUB_SHA}"
             echo "Ref         : ${GITHUB_REF_NAME}"
             echo "Run         : ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID} (attempt ${GITHUB_RUN_ATTEMPT})"
-            echo "APK SHA-256 : ${apk_sha256}"
+            echo "Digest of the compiled debug APK (the APK itself is discarded): ${apk_sha256}"
           } > "$notice"
 
           {
-            [ -z "$ORIGIN" ] || { echo "## ${ORIGIN}"; echo; echo "Started by hand (\`workflow_dispatch\`), not by a promotion. Source commit \`${GITHUB_SHA}\`, the tip of \`development\`. No branch was modified."; echo; }
-            echo "## CI VALIDATION — NOT APPROVED FOR PUBLIC DISTRIBUTION"
+            echo "## CI VALIDATION — compile check only; no APK is kept"
+            echo
+            echo "The staging APK is made and published by Magic. This run proves that the promoted source compiles for Android and verifies the result."
             echo
             if [ "$app_env" = "production" ]; then
               echo "> **WARNING: this build contains ${env_verdict}.**"
             else
-              echo "> **Environment: ${env_verdict}.** Selected explicitly by \`${BUILD_CONFIG_FILE}\`, not by the branch name. Compile-time validated only; still a CI validation artifact."
+              echo "> **Environment: ${env_verdict}.** Selected explicitly by \`${BUILD_CONFIG_FILE}\`, not by the branch name. Compile-time validated only."
             fi
             echo "> \`API_BASE_URL = ${api_base_url}\`, \`NETWORK_ENVIRONMENT = ${network}\`, \`USE_TESTNET = ${use_testnet}\`"
             echo
@@ -218,19 +188,18 @@ jobs:
             echo "| Environment | \`${app_env}\` |"
             echo "| Config file | \`${BUILD_CONFIG_FILE}\` |"
             echo "| Application ID | \`${application_id}\` ('${display_name}') |"
-            echo "| App version | \`${version}\` |"
+            echo "| pubspec.yaml version (floor) | \`${version}\` |"
             echo "| Commit | \`${GITHUB_SHA}\` |"
             echo "| Run | #${GITHUB_RUN_NUMBER} (attempt ${GITHUB_RUN_ATTEMPT}) |"
             echo "| Signing | debug key, ephemeral, no secrets |"
-            echo "| Artifact | \`${name}\` |"
-            echo "| APK SHA-256 | \`${apk_sha256}\` |"
+            echo "| Compiled debug APK SHA-256 (discarded) | \`${apk_sha256}\` |"
           } >> "$GITHUB_STEP_SUMMARY"
 
-          echo "::${annotation} title=CI VALIDATION - NOT FOR DISTRIBUTION::${env_verdict} (API_BASE_URL=${api_base_url}). Selected by ${BUILD_CONFIG_FILE}."
+          echo "::${annotation} title=CI VALIDATION - NOT A DELIVERY::${env_verdict} (API_BASE_URL=${api_base_url}). Selected by ${BUILD_CONFIG_FILE}. No APK is kept."
 
           echo "name=${name}" >> "$GITHUB_OUTPUT"
 
-      - name: Upload Actions artifact
+      - name: Upload the validation notice (text only)
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ${{ steps.prep.outputs.name }}
