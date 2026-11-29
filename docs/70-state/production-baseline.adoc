@@ -1,0 +1,155 @@
+[[sta-production-baseline]]
+= Production implementation baseline (STA-02)
+:description: What the repository contains today for the automated staging-to-production promotion, mechanism by mechanism, set against the adopted requirements: what can be reused, extended or must be replaced, what is missing and what waits for a CTO decision.
+ifndef::specdir[:specdir: ../release-process/]
+ifndef::docsdir[:docsdir: ../]
+
+*Scope:* The starting point of the implementation of the automated promotion from `staging` into `production` (production Android APK, Android AAB and iOS IPA from one approved source). It is a repository-grounded gap overview. It states facts about the code and the settings and refers to the specification for every requirement. It defines no requirement, designs no mechanism and authorizes nothing.
+
+*Status:* Current as of `development` `7927129` (2026-11-29), after the first completed staging delivery under the revised architecture (`1.0.5+10005005`). Nothing described here is production-ready merely because it exists; the third column of each table says what it can and cannot be used for.
+
+[[prod-how]]
+== How to read this page
+
+* The requirements are in the specification: the decisions (`DEC-29` to `DEC-39`, notably `DEC-34`, `DEC-35`, `DEC-36`) in xref:{specdir}ch02-established-decisions.adoc#ch02[Chapter 2], the architecture in xref:{specdir}ch11-build-and-release-architecture.adoc#ch11[Chapter 11] and the production requirements `PRD-00` to `PRD-15` in xref:{specdir}ch10-production-extensions.adoc#ch10[Chapter 10]. The migration steps are P9 (production pipeline, controlled-change window W4) and P10 (release authorization) in xref:{specdir}ch09-migration-sequence.adoc#ch09[Chapter 9].
+* The state vocabulary is that of the as-built page (xref:{docsdir}70-state/as-built.adoc#sta-vocabulary[SPECIFIED, IMPLEMENTED, DEMONSTRATED, OUTSTANDING]). Mechanisms that exist for staging are DEMONSTRATED for staging only. Nothing in this page is DEMONSTRATED for production, except where a row says otherwise (the first production-identity iOS build, `1.0.4+1000035`, and the Android release `1.0.4+1000035`, both produced by the older manual procedure).
+* The disposition words are: *reuse* (usable unchanged), *extend* (usable with a reviewed addition), *replace* (the existing form does not fit the target), *missing* (nothing exists), *decision* (an unresolved CTO decision, identified by its `UNR` number).
+
+[[prod-settled]]
+== What is settled (not reopened here)
+
+[cols="2,5",options="header"]
+|===
+| Topic | Settled requirement (where)
+
+| Trigger
+| A reviewed and authorized merge from `staging` into `production` initiates production delivery (`DEC-34`, `DEC-36`). Promotion is forward only; no application logic is developed on `staging` or `production` (`GOVERNANCE.md`).
+
+| Artifacts
+| Production Android APK, Android AAB and production iOS application, all from the same approved application source, carrying identical inherited version and build-number information (`DEC-34`).
+
+| Version
+| One semantic product version for all platforms; the production delivery inherits the version of the specifically identified and accepted staging delivery; the development counter is not consulted; no build number is allocated by the production promotion (`DEC-31`, `DEC-34`, `DEC-38`). Magic is the sole routine allocator (`DEC-32`); an allocated number is consumed whatever happens to the attempt.
+
+| Persistence
+| After the first successful publication a production APK stays persistently and publicly downloadable; GitHub Releases is the preferred mechanism; durable build records are kept (`DEC-35`).
+
+| Credentials
+| The Apple credentials are provisioned temporarily, for one authorized delivery, and removed after it (`DEC-28`, `UNR-03`); production credential custody for the long term is open (`UNR-02`).
+
+| Environments
+| Staging and production keep distinct application identities and configuration; the build fails when flavor and configuration disagree (`docs/BUILD_CONFIGURATION.md`).
+|===
+
+[[prod-triggers]]
+== Intended trigger versus what is configured today
+
+[cols="2,3,3",options="header"]
+|===
+| Item | Intended (`DEC-34`, `DEC-36`) | Configured today (repository and settings)
+
+| A push to `production`
+| Starts the production delivery (APK, AAB, IPA).
+| Starts `build-variants.yml`, which **compiles and verifies** `android-production-apk`, `android-production-aab` and `ios-production` and keeps nothing readable (`tool/plan_build_variants.sh`; `docs/RELEASE_TRIGGERS.md`). It signs, uploads and publishes nothing. No other workflow has `production` as a trigger.
+
+| Production iOS signing and upload
+| Part of the promotion delivery, gated by the authorization, with the protected environment.
+| `ios-hosted-signing.yml` runs **only by hand** (`workflow_dispatch`) with typed inputs (approved commit, content reference, expected version, certificate fingerprint). Its defaults still name the `1.0.4+1000035` release. Its gate reads `docs/release-records/ios-1.0.4-1000035.md` on `development`; the record is `WITHDRAWN`.
+
+| Protected signing environment
+| The environment's deployment restriction must match the branch that runs the delivery.
+| `ios-hosted-signing` (two required reviewers, no administrator bypass) is restricted to the branch **`development`** (`tool/apple_credentials.py status`, read 2026-11-29), because the manual workflow runs from `development`. A workflow triggered by `production` could not use it until that GitHub setting is changed (a CTO-controlled setting in window W4); the staging environment `ios-hosted-signing-stg` is restricted to `staging`.
+
+| Production Android signing
+| A defined, credential-isolated mechanism (`UNR-01` (c)).
+| Local only: `CADENA_SIGNING=release` and `tool/release_android.sh`, run by the upload-key holder on a workstation; no workflow holds an Android key. `build-variants.yml` builds the production variants debug-signed for validation and marks them not distributable.
+
+| Tag and release publication
+| Persistent publication of the production APK and build records (`DEC-35`).
+| None for production. The persistent publication that exists is Magic's, for the staging APK (`.github/workflows/magic.yml`, `tool/magic.py`), restricted to the staging variant.
+|===
+
+[[prod-mechanisms]]
+== Mechanism by mechanism
+
+[cols="2,3,3,3",options="header"]
+|===
+| Mechanism | What exists (repository) | Disposition | Open or missing
+
+| Promotion authorization gate for production (`PRD-01`, `PRD-02`, `PRD-11`)
+| `tool/check_signing_authorization.sh` (`G2S-*` lines, blob binding, one consumed operation, record read from `development`) and the production record inside `docs/release-records/ios-1.0.4-1000035.md`. The staging side has the model that the target needs: `tool/check_staging_authorization.sh` with the data file `config/release/authorization/staging.record` (blob-bound implementation, live withdrawal on the `development` tip, merge-commit and tip-of-branch checks).
+| *Extend/replace.* The production gate authorizes ONE manual operation for a commit that already exists on `production`; it does not know a promotion push. The staging gate's structure is the reusable pattern; the production data file separation is migration step P2 for production (W4), not done.
+| A production data file and a promotion-time gate; the acceptance evidence the gate must check (`UNR-06`, `UNR-08`); the production decision template.
+
+| Selection and verification of the accepted staging delivery
+| For staging the equivalent is `tool/staging_inheritance.py` (decision comment, tag, release, digest, manifest, source comparison) and `tool/magic.py apply` (the runner-local build number).
+| *Extend.* The checks and the runner-local application of a number are reusable. The object that is inherited differs: an accepted staging **delivery**, not a Magic build.
+| A machine-readable, durable record of an accepted staging delivery and of its acceptance (the delivery records are prose, `docs/release-records/staging-delivery-1.0.5-10005005.adoc`); the acceptance criteria (`UNR-06`, `UNR-08`).
+
+| Production identities and configuration (`PRD-03`)
+| Flavors `production` and `staging`; `config/build/production.json`; `tool/verify_version.sh`, `tool/verify_build_config.sh`, `tool/verify_artifact.sh` (checks identity, environment, signing status for both flavors); the gates carry the production bundle identity as constants.
+| *Reuse.* Tested for both environments.
+| The CTO's confirmation of the production identities for the promotion (`PRD-03`); the iOS production application record in App Store Connect is the 1.0.4 one.
+
+| Production Android APK and AAB (`PRD-08`)
+| `android/app/build.gradle.kts` signing rules (explicit `CADENA_SIGNING`, production flavor only, no fallback to the debug key); `tool/release_android.sh`, `tool/verify_android_release.py`, `tool/resign_android_aab.py`; `config/release/published_versions.json` (the ledger of published Android version codes); `docs/ANDROID_RELEASE.md`. Used once with the real upload key for `1.0.4+1000035`.
+| *Reuse* the Gradle rules, the verifier and the ledger. *Extend* the local procedure to an automated one only when `UNR-01` (c) says where signing occurs. *Missing:* any automated signing.
+| `UNR-01` (a), (b), (c): signing identity, key custody, update continuity, access policy (Google Play signing key rotation, #66).
+
+| Production iOS IPA (`PRD-07`, `PRD-04`)
+| `ios-hosted-signing.yml`: unsigned archive, cloud-managed signing, verification V1 to V9, upload of the same IPA behind the gate (the older sibling of `ios-staging-delivery.yml`; the parity between the two is tested). `tool/verify_ipa.py`, `tool/ipa_inspect.py`, `tool/validate_handover_archive.py`. Produced `1.0.4+1000035` to internal TestFlight (authorization E, consumed).
+| *Extend.* The signing, verification and upload steps are reusable as text. The trigger, the inputs and the authorization binding must change for a promotion (replace); the staging workflow's job structure (`authorize`, `inherit`, `build`, `sign`) is the pattern.
+| The production native-framework preflight and pin (`PRD-04`); production destination restrictions (`PRD-07`); the Apple deployment-target and SDK requirements of April 2027 (warnings 90725 and 90068).
+
+| Credential management (`PRD-05`, `PRD-06`)
+| `tool/apple_credentials.py`: status, readiness, provisioning, verification and cleanup for the three temporary secrets, with the five-scope absence verification; it supports production **status, inspection and cleanup** and **refuses production provisioning and promotion readiness** (fail closed, "not defined until P9"). Demonstrated for staging (`10005005`).
+| *Extend.* Production readiness needs its own reviewed definition (the staging one reads the staging record and the staging environment).
+| `UNR-02` (custody, privilege, rotation, revocation); WP-A2 infrastructure checks; WP-A3 hardening; the platform-level interruption evidence (`FQ-14`, `INV-11`).
+
+| Artifact integrity and identity verification
+| `tool/build_manifest.py` (`cadena-build-manifest/2`), the verifiers above, the SHA-256 digests in the Magic and delivery evidence, the retained-artifact tool (`tool/retain_artifact.py`, encrypted, inactive: no recipients).
+| *Reuse.*
+| No iOS published-version floor is recorded (`published_versions.json` has Android only); no persistent production build record (`EVD-05`, `PRD-10`).
+
+| Controlled distribution (`PRD-10`, `PRD-13`)
+| iOS: the upload to App Store Connect is the end of what the workflow does; tester assignment, App Review and release are separate, human steps. Android: the AAB is uploaded to Google Play by a person; a test asserts that no workflow publishes to Google Play.
+| *Missing* for persistent production APK publication; *decision* for any automation of the store steps.
+| `UNR-09`, `FQ-06`, `FQ-10`, `FQ-11` (store-side consumption and partial delivery); the store compliance checklist (`PRD-13`).
+
+| Durable delivery evidence
+| The delivery-record template (`docs/60-operations/templates/delivery-record.adoc`), two completed staging records, the sealed text evidence of `10005005` in the repository.
+| *Reuse* the practice. *Extend* to a production record with the production-specific content.
+| Machine-readable records (Chapter 7 candidates); `EVD-05`, `EVD-07`.
+
+| Failure and partial-delivery recovery
+| For staging: consumed numbers, the recovery by a new Magic build, a new decision and a new reviewed promotion (demonstrated twice), and the operator emergency procedures.
+| *Extend.* Production adds the multi-channel problem: three artifacts, several channels.
+| `UNR-09` (partial production delivery and recovery), `PRD-09`, `PRD-12`.
+
+| Compile validation on promotion
+| `build-variants.yml` runs the production variants on a push to `production`; since pull request #167 the credential tool's test also runs on pull requests.
+| *Reuse unchanged.*
+| The corrected workflow has not yet been exercised by an actual promotion into `staging` or `production`.
+|===
+
+[[prod-sequence]]
+== What a first implementation step can rely on
+
+. The version and build-number rule, the artifact set and the trigger are settled (<<prod-settled>>).
+. The staging architecture is the proven pattern: authorize (gate), inherit (eligibility, no secret), build (no secret), sign (protected environment, temporary secrets), and the operator procedure around it (xref:{docsdir}60-operations/apple-credential-runbook.adoc#cred-runbook[Apple credential runbook], `docs/IOS_STAGING_DELIVERY.md` section 1). It is DEMONSTRATED for staging iOS only.
+. The verification tools, the Android signing rules and the evidence practice can be reused without change.
+. The Android signing model, the long-term Apple credential custody, the acceptance criteria and the partial-delivery recovery are decisions the implementation cannot invent (<<prod-decisions>>).
+. Any change to an authorization-bound file follows the controlled-change windows (W4 for production) and refreshes the bound blobs; production authorization stays `WITHDRAWN` until the CTO's separate decision (step P10).
+
+[[prod-decisions]]
+== Decisions the implementation waits for
+
+The register with the classification of each outstanding item is xref:{docsdir}70-state/outstanding-requirements.adoc#sta-outstanding[STA-03]. In short, the production **infrastructure** cannot be completed for Android until `UNR-01` (c) is decided, nor for the credential arrangement until `UNR-02` is decided, nor the recovery mechanism until `UNR-09` is decided; the production **delivery** additionally needs `UNR-06`, `UNR-07` and `UNR-08`, the acceptance of the specific staging delivery, and a written production authorization.
+
+== References
+
+* xref:{specdir}ch10-production-extensions.adoc#ch10[Chapter 10]: production requirements `PRD-00` to `PRD-15`.
+* xref:{specdir}ch11-build-and-release-architecture.adoc#ch11[Chapter 11]: architecture, invariants and investigations.
+* xref:{specdir}ch09-migration-sequence.adoc#ch09[Chapter 9]: steps P9 and P10, windows W4.
+* xref:{docsdir}70-state/as-built.adoc#sta-as-built[As-built overview].
+* xref:{docsdir}70-state/outstanding-requirements.adoc#sta-outstanding[Outstanding requirements].

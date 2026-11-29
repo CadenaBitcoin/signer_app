@@ -233,8 +233,17 @@ authorization:
   Every build also writes a JSON build manifest (source commit, run, version, toolchain,
   artifact SHA-256, signing status; `tool/build_manifest.py`), and
   `config/release/published_versions.json` records the version codes already published:
-  never reuse one (`docs/RELEASE_VERSIONING.md`). The application version changes only by a
-  reviewed edit of `pubspec.yaml`; no workflow may write or override it.
+  never reuse one (`docs/RELEASE_VERSIONING.md`). The committed version declaration (`version:` in
+  `pubspec.yaml`) changes only by a reviewed edit and is the floor of the build-number sequence; no
+  workflow commits to it or overrides the version on a command line. Build numbers are allocated
+  only by **Magic** (a manual workflow on `development`, recorded as the git tags `magic/X.Y.Z+N`,
+  never created, moved or deleted by hand); a staging promotion inherits the version of the one Magic
+  build the authorization record names and applies the number to the runner's own copy only, and
+  allocates nothing; every allocated number is consumed and never reused
+  (`docs/RELEASE_VERSIONING.md`). The staging iOS delivery, its credentials and its authorization are
+  in `docs/IOS_STAGING_DELIVERY.md` and `docs/60-operations/apple-credential-runbook.adoc`; the state
+  of everything is `docs/70-state/as-built.adoc`. A promotion merge into `staging` starts a delivery:
+  never merge one, and never delete `development`, `staging` or `production`, on your own initiative.
 - **Retained artifacts** (Stage 2 of #54, `docs/RETAINED_ARTIFACTS.md`): a `build-variants` run can keep the
   verified Android APK/AAB and the unsigned iOS `.xcarchive`, but only **age-encrypted to public keys**
   (`config/release/artifact_recipients.txt`, empty today; or a public key given to a manual run) with checksums,

@@ -240,7 +240,7 @@ none of it is created by Stage 2.
 | 7 | **Which App Store Connect record** receives builds (the staging record of the policy, or the production record as for 1.0.4) | Decision | |
 | 8 | **macOS signing job**: a `macos-15` runner with Xcode 26.3, a temporary keychain, `xcodebuild -exportArchive` (the untested step of section 6) | Technical | The first run with real material answers the unconfirmed export question |
 | 9 | **Resolved source decisions** that the archive bakes in: push entitlement, privacy manifest, export-compliance key, minimum iOS, BGTask identifier | Source change through the normal release cycle | See [IOS_RELEASE.md](IOS_RELEASE.md) section 13 and the 1.0.4 record |
-| 10 | **Release identifier and tag** (`vX.Y.Z-rc.N` / `vX.Y.Z`), who creates it | Decision | RELEASE_VERSIONING.md open decisions 1 to 3 |
+| 10 | **Release identifier and tag** (`vX.Y.Z-rc.N` / `vX.Y.Z`), who creates it | Decision | the earlier text of RELEASE_VERSIONING.md, now in the [archive](90-archive/index.adoc) (open decisions 1 to 3; the rc.N counter ended with `DEC-29`, tags are `UNR-04`) |
 | 11 | **Provenance**: GitHub artifact attestations for the retained and the signed files | Technical | Needs `id-token` and `attestations` write permission on the job that attests |
 | 12 | **iOS ledger entry** after delivery, and a platform-scoped `gate` | Source change | `gate --channel production` reports Android's published build as an iOS failure today |
 | 13 | **Approval model for publication** | Decision | A merge builds and signs; publishing to a store stays behind its own approval ([RELEASE_POLICY.md](RELEASE_POLICY.md) section 8) |

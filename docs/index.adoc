@@ -35,43 +35,142 @@ include::00-front/glossary.adoc[]
 
 include::70-state/as-built.adoc[]
 
+include::70-state/production-baseline.adoc[]
+
+include::70-state/outstanding-requirements.adoc[]
+
+include::50-infrastructure/firebase-registrations.adoc[]
+
 :leveloffset: -1
 
-[[docs-existing]]
-== Existing operational documents
+[[docs-roles]]
+== Document roles and the authoritative source of each topic
 
-These documents keep their paths. Authorization gates, workflows and tests cite several of them. Where one of them contradicts the specification or the as-built overview, those govern. Their status as of step P1 is stated in the as-built overview.
+The documents keep their paths: authorization gates, workflows and tests cite several of them.
 
-[cols="2,4",options="header"]
+*One topic, one authoritative document.* Where several documents discuss the same mechanism, the first row of the second table names the document that governs; the others refer to it and are not a second definition. Where a document below contradicts the specification or the as-built overview, those govern.
+
+The roles are:
+
+* *Normative*: what is decided and required.
+* *Implementation*: what the repository does, as a description.
+* *Operational*: instructions a person follows.
+* *Evidence*: a record of what happened; it stays as written.
+* *Outstanding*: open requirements and decisions.
+* *Historical*: kept for its reasoning; superseded where it conflicts with the above.
+
+[cols="3,2,5",options="header"]
 |===
-| Document | Subject
+| Document | Role | Notes
+
+| xref:{specdir}index.adoc#ch01[The release-framework specification] (`release-process/`, Chapters 1 to 12)
+| Normative
+| Decisions, exceptions, requirements, the production requirements and the architecture. The only normative source of the release framework.
+
+| `GOVERNANCE.md`, `CONTRIBUTING.md`, `SECURITY.md`
+| Normative (authority, process, reporting)
+| Branch model, who may merge, promote, release and sign. Their migration into the hierarchy is later work (step P8).
+
+| `CLAUDE.md`, link:AI_DEVELOPMENT_WORKFLOW.md[AI_DEVELOPMENT_WORKFLOW.md]
+| Operational
+| The rules for the AI-assisted developer. `CLAUDE.md` is the tool-specific entry point and keeps its path.
+
+| `README.adoc`
+| Implementation (entry)
+| What the application is.
+
+| link:SECURITY_BOUNDARY.md[SECURITY_BOUNDARY.md]
+| Normative (transport and logging baseline)
+| Implemented behavior and the rules that must not erode.
 
 | link:RELEASE_POLICY.md[RELEASE_POLICY.md]
-| Release branches, application identity, versioning and release policy, with marked amendments.
-
-| link:RELEASE_TRIGGERS.md[RELEASE_TRIGGERS.md], link:BUILD_CONFIGURATION.md[BUILD_CONFIGURATION.md]
-| Which builds a promotion starts, and how an environment is selected.
+| Normative, partly superseded
+| The policy of 2026-10-12 with marked amendments. The specification governs where they differ.
 
 | link:RELEASE_VERSIONING.md[RELEASE_VERSIONING.md]
-| Versioning and build evidence in the current implementation.
+| Entry point
+| The binding versioning rules in one page, pointing to the specification and the tools. The earlier text and two proposals are in the xref:90-archive/index.adoc#arch-index[archive] (historical, not adopted).
+
+| xref:70-state/as-built.adoc#sta-as-built[As-built overview (STA-01)], xref:70-state/production-baseline.adoc#sta-production-baseline[Production baseline (STA-02)]
+| Implementation
+| What exists, what has been demonstrated, and the production gap overview. The state vocabulary is SPECIFIED, IMPLEMENTED, DEMONSTRATED, OUTSTANDING.
+
+| xref:70-state/outstanding-requirements.adoc#sta-outstanding[Outstanding requirements (STA-03)]
+| Outstanding
+| One register with the classification of each item.
+
+| link:RELEASE_TRIGGERS.md[RELEASE_TRIGGERS.md], link:BUILD_CONFIGURATION.md[BUILD_CONFIGURATION.md]
+| Implementation
+| Which builds a push starts; how an environment and its identity are selected.
 
 | link:ANDROID_CI.md[ANDROID_CI.md], link:IOS_CI.md[IOS_CI.md], link:RETAINED_ARTIFACTS.md[RETAINED_ARTIFACTS.md]
+| Implementation
 | Validation builds and encrypted artifact retention.
 
 | link:ANDROID_RELEASE.md[ANDROID_RELEASE.md]
+| Operational and implementation
 | Android release signing, verification and the local procedure.
 
-| link:IOS_STAGING_DELIVERY.md[IOS_STAGING_DELIVERY.md], link:IOS_HOSTED_SIGNING.md[IOS_HOSTED_SIGNING.md], link:IOS_RELEASE.md[IOS_RELEASE.md], link:IOS_SIGNING.md[IOS_SIGNING.md]
-| iOS staging delivery, hosted production signing, the Apple-side procedure and the signing analysis.
+| link:IOS_STAGING_DELIVERY.md[IOS_STAGING_DELIVERY.md]
+| Operational and implementation
+| The authoritative procedure and design of the staging iOS delivery (section 1: the whole procedure).
+
+| xref:60-operations/apple-credential-runbook.adoc#cred-runbook[Apple credential runbook], xref:60-operations/magic-runbook.adoc#magic-runbook[Magic runbook]
+| Operational
+| The operator's procedure for the temporary credentials; running and selecting Magic builds.
+
+| link:IOS_HOSTED_SIGNING.md[IOS_HOSTED_SIGNING.md]
+| Implementation (status banner added)
+| The hosted signing workflow of the production-identity build and its authorization design.
+
+| link:IOS_RELEASE.md[IOS_RELEASE.md], link:IOS_SIGNING.md[IOS_SIGNING.md], link:APPLE_ACCOUNT_QUESTIONNAIRE.md[APPLE_ACCOUNT_QUESTIONNAIRE.md]
+| Historical analysis and Apple-side procedure; a template
+| Status statements are superseded by the as-built overview (a banner says so). The Apple account facts are collected in the questionnaire.
 
 | link:RELEASE_SIGNING_ARCHITECTURE.md[RELEASE_SIGNING_ARCHITECTURE.md], link:RELEASE_IMPLEMENTATION_PLAN.md[RELEASE_IMPLEMENTATION_PLAN.md]
-| Historical design and plan.
-
-| link:SECURITY_BOUNDARY.md[SECURITY_BOUNDARY.md], link:AI_DEVELOPMENT_WORKFLOW.md[AI_DEVELOPMENT_WORKFLOW.md], link:APPLE_ACCOUNT_QUESTIONNAIRE.md[APPLE_ACCOUNT_QUESTIONNAIRE.md]
-| Transport and logging rules, AI-assisted development, and the Apple account facts.
+| Historical
+| Design and plan from before the adoption of the specification.
 
 | link:release-records/[release-records/]
-| Authorization records (machine-read) and delivery records.
+| Evidence, and the authorization data
+| The staging authorization record is a machine-read data file in `config/release/authorization/`; the narrative decisions and delivery history, the delivery records and their sealed evidence are here. Historical outcomes are never rewritten.
+
+| xref:50-infrastructure/firebase-registrations.adoc#infra-firebase[Application identifiers and Firebase registrations]
+| Implementation and outstanding
+| The inventory; what the repository verifies and what needs Console access.
+
+| link:90-archive/index.adoc[90-archive/]
+| Historical
+| Exact copies of superseded documents.
+|===
+
+[cols="2,4",options="header"]
+|===
+| Topic | Authoritative document
+
+| Versioning, build numbers, Magic, inheritance
+| The specification (`DEC-30` to `DEC-39`), summarized in link:RELEASE_VERSIONING.md[RELEASE_VERSIONING.md]; the procedure in the Magic runbook.
+
+| Staging promotion and iOS delivery
+| link:IOS_STAGING_DELIVERY.md[IOS_STAGING_DELIVERY.md] section 1; the credentials in the Apple credential runbook.
+
+| Authorization and its withdrawal
+| The data file `config/release/authorization/staging.record`; the decisions in link:release-records/ios-staging-authorization.md[ios-staging-authorization.md].
+
+| What the current state is
+| STA-01; what is outstanding: STA-03.
+
+| The production promotion
+| The specification (`DEC-34`, `PRD-00` to `PRD-15`); the starting point: STA-02.
+
+| Branch rules, merges and promotions, who may do what
+| `GOVERNANCE.md`; the operational distinction between a feature merge and a promotion merge: link:IOS_STAGING_DELIVERY.md[IOS_STAGING_DELIVERY.md] section 1.6.
+
+| Environment and identity selection of a build
+| link:BUILD_CONFIGURATION.md[BUILD_CONFIGURATION.md].
+
+| Transport and logging security
+| link:SECURITY_BOUNDARY.md[SECURITY_BOUNDARY.md].
 |===
 
 == Operational procedures

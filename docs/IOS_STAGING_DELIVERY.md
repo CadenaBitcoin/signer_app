@@ -5,7 +5,7 @@ Issues #54 (parent), #57, #69, #71. Workflow: `.github/workflows/ios-staging-del
 
 Record: the data file `config/release/authorization/staging.record` (the only machine-read authorization; since step P2 the Markdown `docs/release-records/ios-staging-authorization.md` is documentation only and carries no authorization line). Tests: `tool/test_check_staging_authorization.sh`, `tool/test_ios_staging_delivery.sh`.
 
-**Status: run twice; the second run delivered.** The first attempt, version `1.0.5+10005001` (run `45995314041`), failed at the secret check because no secret existed for the job (section 8.1); its number is consumed. The second, `1.0.5+10005002` (run `46005605593`, 2026-11-27), signed, verified (V1 to V9) and uploaded the IPA to the staging application (delivery UUID `4baabc47-2809-445c-a7ec-4cd24998923b`); the durable record is [release-records/staging-delivery-1.0.5-10005002.adoc](release-records/staging-delivery-1.0.5-10005002.adoc). The committed record is `WITHDRAWN` again (decision S3). The CTO reports that Apple processing, export compliance and the internal group assignment are complete (status "Testing"), and that an internal tester installed it through TestFlight, launched it, completed the setup and logged in (a basic smoke test, not a test of wallet or DLC functionality). The record states
+**Status: delivered twice (`1.0.5+10005002`, and `1.0.5+10005005`, the first with an inherited version: section 1.5), after a failed attempt (`10005001`) and a refused one (`10005004`).** The first attempt, version `1.0.5+10005001` (run `45995314041`), failed at the secret check because no secret existed for the job (section 8.1); its number is consumed. The second, `1.0.5+10005002` (run `46005605593`, 2026-11-27), signed, verified (V1 to V9) and uploaded the IPA to the staging application (delivery UUID `4baabc47-2809-445c-a7ec-4cd24998923b`); the durable record is [release-records/staging-delivery-1.0.5-10005002.adoc](release-records/staging-delivery-1.0.5-10005002.adoc). The committed record is `WITHDRAWN` again (decision S3). The CTO reports that Apple processing, export compliance and the internal group assignment are complete (status "Testing"), and that an internal tester installed it through TestFlight, launched it, completed the setup and logged in (a basic smoke test, not a test of wallet or DLC functionality). The record states
 its own default: a record that is not `AUTHORIZED` for the exact version of the commit makes this workflow fail visibly at its first job and sign nothing.
 
 **Credential model (CTO decision on Issue #71, 2026-11-26, revising the first design of this pull request).** The original temporary provisioning of the Admin-level App Store
@@ -89,6 +89,46 @@ Everything that is not in this list is section 1.1, unchanged.
    **A version is spent once.** A version that already reached `staging` under an `AUTHORIZED` record is consumed, whatever the outcome (a failed delivery included): both `check-promotion` and the `inherit` job refuse it. After any attempt the next one needs a NEW Magic build, a new written decision and a new record.
 4. **Prepare and review the promotion** `development -> staging`, then follow section 1.1 from step 1 (readiness checks, provisioning and verification of the three secrets, merge, approval, outcome, removal, absence).
 5. **After the run**, read the run summary and `evidence/inheritance/inheritance.txt` of the delivery evidence: the selected build, whether the Magic APK's source differs from the promoted source, and any newer build. Copy them into the delivery record. Then withdraw the authorization (section 4).
+
+### 1.5 The whole procedure, as demonstrated (2026-11-29, `1.0.5+10005005`)
+
+This is the order that was carried out and that is the supported one. Sections 1.1 to 1.4 give the reasons and the detail of each step; the commands of the operator are in the [Apple credential runbook](60-operations/apple-credential-runbook.adoc), those of Magic in the [Magic runbook](60-operations/magic-runbook.adoc). Every command is run from the repository root of an up-to-date `development` checkout, and the credential commands by `CadenaWizard` in an interactive terminal.
+
+1. **Run Magic** on `development` by hand (Actions, *Magic*). It allocates the next build number and publishes the pre-release `magic/X.Y.Z+N`.
+2. **Select the build.** Open the release: it must be published (not a draft) with the four assets; note the tag, the *Source commit* and the *APK SHA-256*. The CTO installs and tries the APK. Select ONE tag; never "the latest".
+3. **Decide in writing.** `CadenaWizard` posts a new, unedited comment on Issue #54 (or #71) that names the exact tag, accepts the reported source discrepancy and, where it applies, the residual risk of the supervised delivery (section 1.4, step 2).
+4. **Authorization pull request** into `development` (section 1.4, step 3): the Magic lines, the comment link, the decision lines, the blobs from `--print-expected --tools-root .`, and last `STATUS: AUTHORIZED`. `pubspec.yaml` stays as it is. Review and merge it (an ordinary feature merge, section 1.6).
+5. **Promotion pull request** from `development` into `staging`, created directly from `development` with the description of section 1.4. It needs the approval of `CadenaWizard` and green checks.
+6. **Credential-free readiness**, repeated until it prints `RESULT: READY` and a `BINDING:` line with the full source and target commits:
+   `python3 -I tool/apple_credentials.py check-promotion --env staging --pr <PR> --repo CadenaBitcoin/signer_app`
+   It also shows the source discrepancy, the decision comment and whether the version is already consumed, before anything is merged.
+7. **Provision** the three temporary secrets (interactive; it asks you to type the environment name and the key ID and issuer ID with the echo off):
+   `python3 -I tool/apple_credentials.py provision --env staging --repo CadenaBitcoin/signer_app --pr <PR> --source <40 hex> --target <40 hex> --p8-file <local AuthKey file>`
+8. **Verify presence and the unchanged binding**; if it says `STALE`, do not merge:
+   `python3 -I tool/apple_credentials.py verify --env staging --expect present --repo CadenaBitcoin/signer_app --pr <PR> --source <40 hex> --target <40 hex>`
+9. **Merge the promotion** (a merge commit, section 1.6). Only now: the merge is the authorization to deliver and it consumes the version whatever happens. The run starts: `authorize`, `inherit` and `build` finish without a secret and `sign` waits.
+10. **Approve the protected signing job** after the checks of section 1.1 (the run is the tip of `staging`, `authorize`, `inherit` and `build` succeeded with the authorized version, the build is less than a day old).
+11. **Verify the delivery**: the run's page, `python3 -I tool/apple_credentials.py status --repo CadenaBitcoin/signer_app` (it takes no `--env`), and App Store Connect. The outcome of a failed or cancelled run is read the same way.
+12. **Clean up once the run has concluded**, whatever the outcome, and then verify absence:
+    `python3 -I tool/apple_credentials.py cleanup --env staging --repo CadenaBitcoin/signer_app`
+    `python3 -I tool/apple_credentials.py verify --env staging --expect absent --repo CadenaBitcoin/signer_app`
+    The four-hour limit counts from the start of provisioning. Removing the secrets from GitHub does **not** take them from a job that has already received them: on 2026-11-29 the cleanup ran during the upload step and the step was not interrupted. That observation is not a verified interruption or runner-disposal behavior (`FQ-14`), and the cleanup belongs after the conclusion of the run.
+13. **Record and withdraw.** Write the delivery record (template in `docs/60-operations/templates/`), copy the text evidence of the run into `docs/release-records/evidence/` before the artifacts expire (30 days), and merge a pull request that sets `G2S-STAGING-STATUS` to `WITHDRAWN`. The version is consumed.
+
+### 1.6 A promotion merge is not a feature merge
+
+* A **feature-branch merge** takes a short-lived branch `issue/<N>-<name>` into `development`; the branch is deleted afterwards (locally and, on GitHub, by the branch-deletion button).
+* A **promotion merge** takes the long-lived branch `development` into `staging` (and, later, `staging` into `production`). `development`, `staging` and `production` are never deleted and never used as feature branches: GitHub offers a branch-deletion button after the merge of a promotion pull request, and it must not be used. Promotion is forward only, by merge commit.
+* A promotion merge into `staging` starts a delivery. It is not a step to be taken early, to see what happens: on 2026-11-29 an early merge (PR #162, before the credentials were provisioned and before the readiness check was READY) started a run that the workflow refused, and consumed `1.0.5+10005004`. The merge is the last step before the approval, never the first.
+
+### 1.7 When a delivery fails or is interrupted
+
+The authoritative detail is section 8 and the emergency table of the credential runbook. In short:
+
+* **Refused before the build** (`authorize` or `inherit` red): nothing was built or signed and no secret was read. The version is consumed. Remove any provisioned secret, withdraw the authorization, and start again from step 1 with a new Magic build, a new decision and a new authorization.
+* **Failed after the build or in `sign`:** the number is consumed, a GitHub *Re-run* is never the repair (the gate refuses it once `staging` has moved, and it could upload twice), and an indeterminate upload outcome is no permission to reuse the number: inspect App Store Connect first.
+* **To stop a running or waiting delivery:** reject the waiting `sign` job, or cancel the run yourself (`gh run cancel <id>`), establish that it has concluded, and only then clean up and verify absence. The tool never cancels a run.
+* **In every case** the secrets are removed, their absence is verified, the authorization is withdrawn by a reviewed pull request, and the outcome is recorded.
 
 ## 2. What is reused and what is new
 
@@ -220,7 +260,7 @@ The new workflow's secret-bearing steps are the production steps' text, but: the
 whether Apple's cloud signing creates the staging App ID and profile on its own (A1 removes the doubt); the framework hash of a staging archive (the record's proposal is the staging archive's own value, measured by two preflight runs, section 10.1; a different hash stops the run
 before any secret and prints the real value); and the Podfile.lock regeneration of section 6. Expect one or two corrective pull requests on the first real run; each stops safely.
 
-**Not proven either: the version inheritance (issue #54, step P6).** It is tested credential-free (`tool/test_staging_inheritance.sh`, the gate and static tests; the eligibility check ran read-only against the real release `magic/1.0.5+10005004` and found it eligible except for the missing written decision, which is the CTO's). Not yet exercised on GitHub's runners: the `inherit` job with the workflow's token, `aapt2` reading the Magic APK against the inherited version on the runner, the inherited build number in `flutter build ipa` and the drift check on `macos-15`, the signing job's verifier view, and the inheritance evidence artifact. Like the first real run of section 9's first paragraph, expect that a corrective pull request may be needed; each failure stops before any secret.
+**Demonstrated since: the version inheritance (issue #54, step P6)** by the delivery of `1.0.5+10005005` (run `46277878157`, record `release-records/staging-delivery-1.0.5-10005005.adoc`); the paragraph that follows is the position before that run and is kept as history. **Earlier text, before the first run:** It is tested credential-free (`tool/test_staging_inheritance.sh`, the gate and static tests; the eligibility check ran read-only against the real release `magic/1.0.5+10005004` and found it eligible except for the missing written decision, which is the CTO's). Not yet exercised on GitHub's runners: the `inherit` job with the workflow's token, `aapt2` reading the Magic APK against the inherited version on the runner, the inherited build number in `flutter build ipa` and the drift check on `macos-15`, the signing job's verifier view, and the inheritance evidence artifact. Like the first real run of section 9's first paragraph, expect that a corrective pull request may be needed; each failure stops before any secret.
 
 **Also not proven: that a secret added while the job waits is available when it starts.** GitHub documents that a job cannot access environment secrets until the required reviewers approve it, which points
 the right way, but nothing in this repository shows a secret being added during the wait (the production authorizations added theirs before dispatch). The operational order of section 1.1 depends on it.

@@ -108,11 +108,20 @@ It must be possible to prove whether a staging build and a production build
 contain identical application logic. The authority is the **exact source Git
 commit SHA and build provenance**, not the displayed version number.
 
-Known gap: today the environment is selected by constants in
-`lib/src/ui/controllers/appController.dart` (the committed values are the
-production ones). A pipeline-controlled configuration mechanism is needed so
-promotion does not require editing source. It belongs to the build and release
-pipeline work.
+The environment is selected explicitly for every build by a configuration file and a
+matching flavor (`config/build/staging.json` or `production.json`, `BuildConfig`), so
+promotion requires no source edit ([docs/BUILD_CONFIGURATION.md](docs/BUILD_CONFIGURATION.md)).
+The build number is inherited by a promotion and never allocated by it
+([docs/RELEASE_VERSIONING.md](docs/RELEASE_VERSIONING.md)).
+
+**A promotion merge is not a feature merge.** An issue branch is short-lived and is deleted
+after its merge. `development`, `staging` and `production` are long-lived: they are never
+deleted, never used as feature branches, and never deleted as a step of a promotion (the
+branch-deletion button that GitHub offers after the merge of a promotion pull request must
+not be used). A promotion pull request takes the whole of one branch into the next by merge
+commit. A merge into `staging` starts the staging delivery and consumes its version
+whatever the outcome, so it is made only at the end of the procedure of
+[docs/IOS_STAGING_DELIVERY.md](docs/IOS_STAGING_DELIVERY.md) (section 1.5).
 
 ## 4. Versions and provenance
 
@@ -240,14 +249,13 @@ the published Google Play package in Issue #72; the signing lineage is still ope
 
 ## Pending follow-ups
 
-- Establish the production release/build semantics: the branch exists
-  (Issue #68), but its pipeline is compile-only and signing and publication are
-  not established.
+The open requirements, decisions and issues of the release work are kept in one register,
+[docs/70-state/outstanding-requirements.adoc](docs/70-state/outstanding-requirements.adoc);
+the starting point of the production pipeline is
+[docs/70-state/production-baseline.adoc](docs/70-state/production-baseline.adoc). Governance items that stay here:
+
 - Decide what to do with the legacy `main` branch.
-- Designate continuity signing custodians (no approval role).
-- Build the staging and production release pipelines (five signed artifacts), the
-  explicit pipeline-controlled build configuration, the separate staging
-  application identities and the signing infrastructure, in the order of
-  [docs/RELEASE_IMPLEMENTATION_PLAN.md](docs/RELEASE_IMPLEMENTATION_PLAN.md).
+- Designate continuity signing custodians (no approval role); this belongs to the
+  Android signing and Apple credential decisions of the register.
 - Where useful, add required CI/status checks and automated promotion-source
   verification to the branch rulesets.

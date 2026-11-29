@@ -57,7 +57,7 @@ It follows `staging-delivery-1.0.5-10005002.adoc`, the first delivery, and it is
 | **NOT CONFIRMED**
 | outstanding, <<acceptance>>
 
-| The three temporary Apple secrets existed only between 15:18:36Z and 17:18:16Z, and are absent at every level now
+| The three temporary Apple secrets existed only between 15:18:36Z and 17:18:16Z (presence and promotion binding verified at 15:19:39Z, before the merge), and are absent at every level now
 | VERIFIED by API read (names and counts only)
 | <<credentials>>
 
@@ -218,7 +218,7 @@ Only the three secrets of the environment `ios-hosted-signing-stg` were used, in
 | Source | Time | Event
 
 | CTO operator audit | 15:18:36 | the three temporary credentials were provisioned (provisioning started); mandatory cleanup deadline 19:18:36 (four hours)
-| CTO report | between 15:18:36 and 15:20:37 | presence of the three and the unchanged promotion binding were verified before the merge (`verify --expect present` with the pull request, source and target commits). The time of this verification is not part of the evidence available to this record.
+| CTO operator audit (supplied to the author of this record by the CTO, 2026-11-29) | 15:19:39 | presence of the three credentials and the unchanged promotion binding were verified before the merge: `AUDIT ts=2026-11-29T15:19:39Z operator=CadenaWizard repo=CadenaBitcoin/signer_app env=ios-hosted-signing-stg op=verify-present names=APPLE_API_KEY_P8,APPLE_API_KEY_ID,APPLE_API_ISSUER_ID result=verified-present pr=166` (the line is operator-supplied audit evidence; this record could not read the operator's machine). It lies 63 seconds after provisioning started and 58 seconds before the merge at 15:20:37.
 | GitHub | 15:20:37 | pull request #166 merged
 | GitHub | 17:16:40 | the `sign` job started after the environment approval
 | GitHub | 17:17:07 to 17:17:57 | step "Export and sign" (the first step with secrets); key file removed and checked at 17:17:57

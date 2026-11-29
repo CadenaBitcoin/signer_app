@@ -32,3 +32,6 @@ GoogleService-Info.plist
 
 # dlc_wallet is a reusable Flutter plugin; resolve its dependencies locally
 /flutter_plugin/flutter_plugin/pubspec.lock
+
+# Python bytecode of the repository's tools and their tests (generated; never committed)
+__pycache__/
