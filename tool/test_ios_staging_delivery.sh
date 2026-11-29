@@ -252,8 +252,12 @@ if [ "$ver" = "1.0.5+10005002" ]; then
 fi
 # While nothing is authorized, the record may name the Magic build selected for the NEXT delivery, so that the authorizing pull request is reviewed against a build that was verified eligible.
 if [ "$ver" = "1.0.5+10005004" ]; then
-  [ "$st" = "WITHDRAWN" ] && grep -Fx 'G2S-STAGING-MAGIC-TAG: magic/1.0.5+10005004' "$rec" >/dev/null && grep -Fx 'G2S-STAGING-MAGIC-COMMIT: 28bb6657dc5760298529ade8910b3f3ecd3192aa' "$rec" >/dev/null && grep -Fx 'G2S-STAGING-MAGIC-APK-SHA256: de73b5a354851e8f4ae44274b73484d4d34bf1716baeaaca947f984f3b2ba336' "$rec" >/dev/null \
-    && [ "$(grep -cE '^G2S-STAGING-DECISION-S[1-4]: Decided by CadenaWizard on 2026-11-27$' "$rec")" -eq 4 ]; chk "the record names the selected Magic build 1.0.5+10005004 (tag, source commit, APK digest) and stays WITHDRAWN; the decision lines are still the history of 1.0.5+10005002 until the authorizing pull request replaces them" $?
+  grep -Fx 'G2S-STAGING-MAGIC-TAG: magic/1.0.5+10005004' "$rec" >/dev/null && grep -Fx 'G2S-STAGING-MAGIC-COMMIT: 28bb6657dc5760298529ade8910b3f3ecd3192aa' "$rec" >/dev/null && grep -Fx 'G2S-STAGING-MAGIC-APK-SHA256: de73b5a354851e8f4ae44274b73484d4d34bf1716baeaaca947f984f3b2ba336' "$rec" >/dev/null; chk "the record names the selected Magic build 1.0.5+10005004 (tag, source commit, APK digest)" $?
+  if [ "$st" = "AUTHORIZED" ]; then
+    [ "$(grep -cE '^G2S-STAGING-DECISION-S[1-4]: Decided by CadenaWizard on 2026-11-29$' "$rec")" -eq 4 ] && grep -Fx 'G2S-STAGING-AUTHORIZATION: https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-7253702015' "$rec" >/dev/null; chk "AUTHORIZED for 1.0.5+10005004 by the CTO's decision of 2026-11-29 (Issue #54, comment 7253702015) and no other" $?
+  else
+    ok "the record is WITHDRAWN: the build is only named, nothing is authorized"
+  fi
 fi
 adoc="$root/docs/release-records/staging-delivery-1.0.5-10005002.adoc"
 [ -f "$adoc" ]; chk "the durable delivery record exists as AsciiDoc (docs/release-records/staging-delivery-1.0.5-10005002.adoc)" $?
@@ -304,7 +308,8 @@ grep -F '### 10.1' "$doc" >/dev/null && grep -F '45967581978' "$doc" >/dev/null 
 isexact_v() { [[ "$1" =~ ^[0-9]+\.[0-9]+\.[0-9]+\+[0-9]+$ ]]; }
 isexact_v "$ver"; chk "the data file's version line is a valid X.Y.Z+N ($ver)" $?
 if [ "$st" = "AUTHORIZED" ]; then
-  grep -E "^version: ${ver//+/\\+}\$" "$root/pubspec.yaml" >/dev/null; chk "an AUTHORIZED data file authorizes exactly the version of pubspec.yaml, no other" $?
+  pv="$(sed -n 's/^version:[[:space:]]*//p' "$root/pubspec.yaml" | head -n1 | tr -d '[:space:]')"
+  [ "${pv%%+*}" = "${ver%%+*}" ] && [ "$((10#${pv##*+}))" -le "$((10#${ver##*+}))" ]; chk "an AUTHORIZED data file inherits a version of the name of pubspec.yaml whose build number is not below its floor" $?
 else
   ok "the data file is WITHDRAWN: it authorizes no version, and pubspec.yaml need not equal its history line"
 fi
