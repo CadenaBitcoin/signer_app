@@ -141,7 +141,7 @@ The authoritative detail is section 8 and the emergency table of the credential 
 
 `ios-hosted-signing.yml`, `check_signing_authorization.sh`, the production record and every bound tool are **byte-identical**: `tool/test_ios_staging_delivery.sh` checks the
 workflow against the blob its production record names, and compares the secret-bearing and verification steps of the two workflows text for text (after undoing a short list of
-re-pointings). The production workflow stays manual, development-only and gated; it still cannot run for staging.
+re-pointings). The production workflow stays manual, development-only and gated; it still cannot run for staging. (That statement describes step P5. Since Issue #171, step P9, package 3, the strict parser `check_signing_authorization.sh` is no longer byte-identical: `--print-field` does not need the legacy workflow any more; see the authorization state of `docs/70-state/as-built.adoc`.)
 
 ## 3. The staging identity
 
