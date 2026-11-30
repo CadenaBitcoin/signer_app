@@ -4,7 +4,7 @@
 #   tool/check_signing_authorization.sh --record FILE --approved-sha SHA --version X.Y.Z+N \
 #       --bundle-id ID --team-id TEAM --tools-root DIR --workflow-sha SHA --development-tip SHA
 #   tool/check_signing_authorization.sh --print-expected --tools-root DIR
-#   tool/check_signing_authorization.sh --print-field KEY --record FILE --tools-root DIR
+#   tool/check_signing_authorization.sh --print-field KEY --record FILE [--tools-root DIR]
 #
 # Prints every reason and exits
 #   0  the release record carries a complete, matching authorization of ONE hosted operation: "sign and verify only" (G2S), or "sign, verify and
@@ -42,7 +42,8 @@
 # request must name the new blobs. `--print-expected` prints the three blob lines for a checkout (it authorizes nothing).
 # `--print-field KEY` prints the value of one effective, single, LF-terminated G2S line (exit 1 when it is absent, repeated, hidden
 # in a code block or comment, or has a carriage return); the signing job reads the dlc_wallet hash that way, so that the record is
-# parsed in exactly one place.
+# parsed in exactly one place. It needs only --record: it does not read the workflow or the tools, so the strict parser does not depend on the legacy
+# workflow existing (the authorization check and --print-expected still do, because they bind its blob).
 # Also required: the record's own status is `G1 AUTHORIZED` or `G2 AUTHORIZED` (not DRAFT, not WITHDRAWN); its
 # APPROVED_SHA row names --approved-sha; and every decision row of REQUIRED_DECISIONS below is DECIDED (Status exactly
 # `Decided`, By not TBD, Date YYYY-MM-DD). The workflow revision (--workflow-sha, GITHUB_SHA) must be the current tip of
@@ -103,8 +104,14 @@ while [ "$#" -gt 0 ]; do
 done
 
 usage_err() { echo "check_signing_authorization.sh: $1" >&2; exit 2; }
-[ -n "$tools" ] && [ -d "$tools/tool" ] || usage_err "--tools-root must be a directory that holds tool/"
-for f in $WORKFLOW_FILE $TOOL_FILES; do [ -r "$tools/$f" ] || usage_err "$tools/$f is not readable"; done
+# The implementation this gate binds (the legacy workflow and the tools) must exist for the operations that judge or print its blobs: the authorization check and
+# --print-expected. `--print-field` only READS one line of a record through the strict parser below: it needs the record and nothing else, so the parser keeps working
+# when the legacy workflow is gone (the other gates, the credential tool and the production gate use it for that alone). --tools-root is still accepted there,
+# for the callers that pass it, and is not looked at.
+if [ -z "$print_field" ] || [ "$print_expected" -eq 1 ]; then
+  [ -n "$tools" ] && [ -d "$tools/tool" ] || usage_err "--tools-root must be a directory that holds tool/"
+  for f in $WORKFLOW_FILE $TOOL_FILES; do [ -r "$tools/$f" ] || usage_err "$tools/$f is not readable"; done
+fi
 self="${BASH_SOURCE[0]}"
 [ -r "$self" ] || usage_err "cannot read this script"
 

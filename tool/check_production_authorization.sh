@@ -126,7 +126,6 @@ for f in $WORKFLOW_FILE $TOOL_FILES; do
   is_pending "$f" && continue
   [ -r "$tools/$f" ] || usage_err "$tools/$f is not readable"
 done
-[ -r "$tools/.github/workflows/ios-hosted-signing.yml" ] || usage_err "$tools/.github/workflows/ios-hosted-signing.yml is not readable (the record parser requires it)"
 self="${BASH_SOURCE[0]}"
 [ -r "$self" ] || usage_err "cannot read this script"
 PARSER="$tools/tool/check_signing_authorization.sh"

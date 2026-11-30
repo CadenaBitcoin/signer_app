@@ -281,6 +281,59 @@ done
 out="$(bash "$tgate" --record "$up" --approved-sha "$SHA" --version "$VER" --bundle-id "$BID" --team-id "$TEAM" --tools-root "$tools" --workflow-sha "$WFSHA" --development-tip "$OLD" 2>&1)"; rc=$?
 [ "$rc" -eq 1 ] && ok "UPLOAD: a historical revision (the tip moved on) is refused" || bad "UPLOAD: a historical revision is refused" "rc=$rc"
 
+# --- the strict record parser does not depend on the legacy workflow (Issue #171, step P9; the legacy workflow can be retired) ---
+# --print-field reads one line of a record and needs the record only. The operations that bind the implementation (the authorization check and --print-expected)
+# still need the legacy workflow and the tools they bind, and still refuse (exit 2) without them.
+nowf="$tmp/tools_nowf"; mktools "$nowf"; rm -f "$nowf/.github/workflows/ios-hosted-signing.yml"; rmdir "$nowf/.github/workflows" "$nowf/.github"
+[ ! -e "$nowf/.github" ]; [ $? -eq 0 ] && ok "PARSER: the tools root of these checks has NO legacy workflow (and no .github at all)" || bad "PARSER: the tools root has no legacy workflow"
+[ "$(bash "$tgate" --print-field G2S-DLC-WALLET-SHA256 --record "$good" --tools-root "$nowf" 2>/dev/null)" = "$DLC" ] && ok "PARSER: --print-field reads the record without the legacy workflow" || bad "PARSER: --print-field reads the record without the legacy workflow"
+[ "$(bash "$tgate" --print-field G2S-DLC-WALLET-SHA256 --record "$good" 2>/dev/null)" = "$DLC" ] && ok "PARSER: --print-field needs no --tools-root at all" || bad "PARSER: --print-field needs no --tools-root at all"
+[ "$(bash "$tgate" --print-field G2S-DLC-WALLET-SHA256 --record "$good" --tools-root "$tmp/no-such-dir" 2>/dev/null)" = "$DLC" ] && ok "PARSER: a --tools-root that does not exist is accepted and ignored by --print-field (callers that pass one keep working)" || bad "PARSER: a missing --tools-root is ignored"
+# The same refusals without the legacy workflow: the strictness is unchanged.
+pfn() { bash "$tgate" --print-field "$1" --record "$2" --tools-root "$nowf" 2>/dev/null; }
+pfn G2S-DLC-WALLET-SHA256 "$real_record" >/dev/null; [ $? -eq 1 ] && ok "PARSER (no legacy workflow): an absent line is refused (exit 1)" || bad "PARSER (no legacy workflow): an absent line is refused"
+{ cat "$good"; echo "G2S-DLC-WALLET-SHA256: $DLC"; } > "$tmp/m.md"; pfn G2S-DLC-WALLET-SHA256 "$tmp/m.md" >/dev/null; [ $? -eq 1 ] && ok "PARSER (no legacy workflow): a repeated line is refused" || bad "PARSER (no legacy workflow): a repeated line is refused"
+sed -E 's/^(G2S-DLC-WALLET-SHA256: .*)$/```\n\1\n```/' "$good" > "$tmp/m.md"; pfn G2S-DLC-WALLET-SHA256 "$tmp/m.md" >/dev/null; [ $? -eq 1 ] && ok "PARSER (no legacy workflow): a line inside a code block is ignored" || bad "PARSER (no legacy workflow): a line inside a code block is ignored"
+sed 's/$/\r/' "$good" > "$tmp/m.md"; pfn G2S-DLC-WALLET-SHA256 "$tmp/m.md" >/dev/null; [ $? -eq 1 ] && ok "PARSER (no legacy workflow): a CRLF line is refused" || bad "PARSER (no legacy workflow): a CRLF line is refused"
+bash "$tgate" --print-field "bogus; rm" --record "$good" --tools-root "$nowf" >/dev/null 2>&1; [ $? -eq 2 ] && ok "PARSER (no legacy workflow): a key that is not G2S-... is a usage error" || bad "PARSER (no legacy workflow): a bad key is a usage error"
+bash "$tgate" --print-field G2S-DLC-WALLET-SHA256 --record "$tmp/none.md" >/dev/null 2>&1; [ $? -eq 2 ] && ok "PARSER (no legacy workflow): an unreadable record is a usage error" || bad "PARSER (no legacy workflow): an unreadable record is a usage error"
+# A differential check against the parser as it was BEFORE this change (the frozen fixture is byte-for-byte the blob the committed staging record binds): the same
+# stdout, stderr and exit code on a corpus of records and keys, with the old parser in a full tools root and the new one in a root without the legacy workflow.
+OLDP="$root/tool/fixtures/check_signing_authorization.before-decoupling.txt"
+[ "$(git hash-object "$OLDP")" = "fe841d2d5eb5b533551f28608e294ca3165f1ac0" ] && ok "PARSER: the frozen copy of the earlier parser is the blob fe841d2d5eb5b533551f28608e294ca3165f1ac0 that the staging record binds" || bad "PARSER: the frozen copy of the earlier parser has another blob"
+oldtools="$tmp/tools_old"; mktools "$oldtools"; cp "$OLDP" "$oldtools/tool/check_signing_authorization.sh"
+corp="$tmp/corpus"; mkdir -p "$corp"
+cp "$good" "$corp/01-good.md"; cp "$real_record" "$corp/02-neutral.md"
+{ cat "$good"; echo "G2S-DLC-WALLET-SHA256: $DLC"; } > "$corp/03-repeated.md"
+sed -E 's/^(G2S-DLC-WALLET-SHA256: .*)$/```\n\1\n```/' "$good" > "$corp/04-fenced.md"
+sed 's/$/\r/' "$good" > "$corp/05-crlf.md"
+{ cat "$good"; echo '<!--'; echo "G2S-STATUS: WITHDRAWN"; echo '-->'; } > "$corp/06-comment.md"
+{ cat "$good"; echo '~~~'; echo "G2S-STATUS: WITHDRAWN"; } > "$corp/07-unclosed.md"
+sed 's/^G2S-STATUS: AUTHORIZED$/ G2S-STATUS: AUTHORIZED/' "$good" > "$corp/08-indented.md"
+sed 's/^G2S-STATUS: AUTHORIZED$/G2S-STATUS:  AUTHORIZED /' "$good" > "$corp/09-spaces.md"
+printf 'G2S-STATUS:\nG2S-VERSION: \n# G2S-OPERATION: x\n' > "$corp/10-empty.md"
+: > "$corp/11-empty-file.md"
+n_diff=0; n_cmp=0
+for rec in "$corp"/*.md; do
+  for key in G2S-STATUS G2S-VERSION G2S-OPERATION G2S-DLC-WALLET-SHA256 G2S-AUTHORIZATION G2S-APPROVED-SHA; do
+    o_out="$(bash "$oldtools/tool/check_signing_authorization.sh" --print-field "$key" --record "$rec" --tools-root "$oldtools" 2>"$tmp/o.err")"; o_rc=$?
+    n_out="$(bash "$tgate" --print-field "$key" --record "$rec" --tools-root "$nowf" 2>"$tmp/n.err")"; n_rc=$?
+    n_cmp=$((n_cmp + 1))
+    if [ "$o_out" != "$n_out" ] || [ "$o_rc" -ne "$n_rc" ] || ! cmp -s "$tmp/o.err" "$tmp/n.err"; then n_diff=$((n_diff + 1)); echo "     differs: $(basename "$rec") $key old=$o_rc new=$n_rc"; fi
+  done
+done
+[ "$n_cmp" -eq 66 ] && [ "$n_diff" -eq 0 ] && ok "PARSER: identical stdout, stderr and exit code to the earlier parser on all $n_cmp record and key pairs (11 records x 6 keys)" || bad "PARSER: identical to the earlier parser" "$n_diff of $n_cmp differ"
+# What still needs the legacy workflow, and the files it binds, enforces it.
+bash "$tgate" --record "$good" --approved-sha "$SHA" --version "$VER" --bundle-id "$BID" --team-id "$TEAM" --tools-root "$nowf" --workflow-sha "$WFSHA" --development-tip "$WFSHA" >/dev/null 2>"$tmp/e.err"; rc=$?
+[ "$rc" -eq 2 ] && grep -F 'ios-hosted-signing.yml is not readable' "$tmp/e.err" >/dev/null && ok "ENFORCED: the authorization check refuses (exit 2) a tools root without the legacy workflow it binds" || bad "ENFORCED: the authorization check without the legacy workflow" "rc=$rc"
+bash "$tgate" --print-expected --tools-root "$nowf" >/dev/null 2>&1; [ $? -eq 2 ] && ok "ENFORCED: --print-expected refuses (exit 2) without the legacy workflow (it prints its blob)" || bad "ENFORCED: --print-expected without the legacy workflow"
+bash "$tgate" --print-expected --print-field G2S-VERSION --record "$good" --tools-root "$nowf" >/dev/null 2>&1; [ $? -eq 2 ] && ok "ENFORCED: --print-field does not turn off the checks of --print-expected" || bad "ENFORCED: --print-field with --print-expected"
+w="$tmp/tools_nobound"; mktools "$w"; rm -f "$w/tool/verify_ipa.py"
+bash "$w/tool/check_signing_authorization.sh" --record "$good" --approved-sha "$SHA" --version "$VER" --bundle-id "$BID" --team-id "$TEAM" --tools-root "$w" --workflow-sha "$WFSHA" --development-tip "$WFSHA" >/dev/null 2>&1; [ $? -eq 2 ] && ok "ENFORCED: a missing bound tool (verify_ipa.py) is still refused by the authorization check" || bad "ENFORCED: a missing bound tool"
+bash "$tgate" --record "$good" --approved-sha "$SHA" --version "$VER" --bundle-id "$BID" --team-id "$TEAM" --tools-root "$tmp" --workflow-sha "$WFSHA" --development-tip "$WFSHA" >/dev/null 2>&1; [ $? -eq 2 ] && ok "ENFORCED: the authorization check still needs a tools root that holds tool/" || bad "ENFORCED: the tools root"
+# The binding itself is unchanged: with the legacy workflow present, the same record is judged as before.
+expect_rc "BINDING UNCHANGED: with the legacy workflow present the authorization check judges the same record as before (exit 0 for the complete fixture)" 0 "$good"
+
 # --- misuse is exit 2, never a silent pass ---
 expect_rc "an unreadable record is a usage error (exit 2)" 2 "$tmp/does-not-exist.md"
 expect_rc "a directory as the record is a usage error (exit 2)" 2 "$tmp"
