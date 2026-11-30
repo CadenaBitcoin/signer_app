@@ -356,6 +356,32 @@ use ok; reset; refused; run check-promotion --env staging --pr 161
 has "not successful: Authorization gate" && ! has "not counted as a failure" && ! rc_is 0; chk "the exception exists for a production promotion only: a staging promotion gets no excuse" $?
 use ok; reset; run check-promotion --env production --pr 161
 rc_is 0 && has "RESULT: READY" && ! has "not counted as a failure"; chk "without such a check nothing is excused or mentioned" $?
+echo "== the merge state UNSTABLE (GitHub's word for any non-passing check) is accepted for the excused refusal alone"
+use ok; reset; refused; st "s['prs']['161']['mergeStateStatus']='UNSTABLE'"; run check-promotion --env production --pr 161
+rc_is 0 && has "RESULT: READY" && has "merge state is MERGEABLE / UNSTABLE, accepted: its only cause is the excused staging refusal" && has "not counted as a failure"; chk "READY: an approved, mergeable production promotion that is UNSTABLE only because of the excused staging refusal" $?
+for cs in "UNSTABLE without any excused check (all checks successful)|s['prs']['161']['mergeStateStatus']='UNSTABLE'; s['prs']['161']['statusCheckRollup']=[c for c in s['prs']['161']['statusCheckRollup'] if c['conclusion']=='SUCCESS']|merge state is MERGEABLE / UNSTABLE (expected MERGEABLE / CLEAN)" \
+          "UNSTABLE with another failed check beside the excused one|s['prs']['161']['mergeStateStatus']='UNSTABLE'; s['prs']['161']['statusCheckRollup'].append({'__typename':'CheckRun','name':'Build unsigned iOS app (CI validation)','status':'COMPLETED','conclusion':'FAILURE'})|merge state is MERGEABLE / UNSTABLE (expected MERGEABLE / CLEAN)" \
+          "UNSTABLE with a check still running beside the excused one|s['prs']['161']['mergeStateStatus']='UNSTABLE'; s['prs']['161']['statusCheckRollup'].append({'__typename':'CheckRun','name':'Analyze (rust)','status':'IN_PROGRESS','conclusion':None})|merge state is MERGEABLE / UNSTABLE (expected MERGEABLE / CLEAN)" \
+          "UNSTABLE but not approved|s['prs']['161']['mergeStateStatus']='UNSTABLE'; s['prs']['161']['reviewDecision']='REVIEW_REQUIRED'|merge state is MERGEABLE / UNSTABLE (expected MERGEABLE / CLEAN)" \
+          "UNSTABLE but changes requested|s['prs']['161']['mergeStateStatus']='UNSTABLE'; s['prs']['161']['reviewDecision']='CHANGES_REQUESTED'|merge state is MERGEABLE / UNSTABLE (expected MERGEABLE / CLEAN)" \
+          "UNSTABLE but in conflict|s['prs']['161']['mergeStateStatus']='UNSTABLE'; s['prs']['161']['mergeable']='CONFLICTING'|merge state is CONFLICTING / UNSTABLE (expected MERGEABLE / CLEAN)" \
+          "UNSTABLE with an excuse that does not hold (the run is of another commit)|s['prs']['161']['mergeStateStatus']='UNSTABLE'; s['run_objs']['777001']['head_sha']='$TIP1'|merge state is MERGEABLE / UNSTABLE (expected MERGEABLE / CLEAN)" \
+          "BLOCKED beside the excused refusal|s['prs']['161']['mergeStateStatus']='BLOCKED'|merge state is MERGEABLE / BLOCKED (expected MERGEABLE / CLEAN)" \
+          "BEHIND beside the excused refusal|s['prs']['161']['mergeStateStatus']='BEHIND'|merge state is MERGEABLE / BEHIND (expected MERGEABLE / CLEAN)" \
+          "DIRTY beside the excused refusal|s['prs']['161']['mergeStateStatus']='DIRTY'|merge state is MERGEABLE / DIRTY (expected MERGEABLE / CLEAN)" \
+          "HAS_HOOKS beside the excused refusal|s['prs']['161']['mergeStateStatus']='HAS_HOOKS'|merge state is MERGEABLE / HAS_HOOKS (expected MERGEABLE / CLEAN)" \
+          "UNKNOWN beside the excused refusal|s['prs']['161']['mergeStateStatus']='UNKNOWN'|merge state is MERGEABLE / UNKNOWN (expected MERGEABLE / CLEAN)"; do
+  IFS='|' read -r what code expect <<<"$cs"
+  use ok; reset; refused; st "$code"; run check-promotion --env production --pr 161
+  has "$expect" && ! rc_is 0 && ! has "RESULT: READY"; chk "readiness stays blocked: $what" $?
+done
+use stgauth; reset; refused; st "s['prs']['161']['mergeStateStatus']='UNSTABLE'"; run check-promotion --env production --pr 161
+has "merge state is MERGEABLE / UNSTABLE (expected MERGEABLE / CLEAN)" && ! rc_is 0 && ! has "RESULT: READY"; chk "readiness stays blocked: UNSTABLE with the staging record AUTHORIZED at the head commit" $?
+use ok; reset; refused; st "s['prs']['161']['mergeStateStatus']='UNSTABLE'"; run check-promotion --env staging --pr 161
+has "merge state is MERGEABLE / UNSTABLE (expected MERGEABLE / CLEAN)" && ! rc_is 0 && ! has "RESULT: READY"; chk "UNSTABLE is accepted for a production promotion only: a staging promotion gets no such allowance" $?
+use ok; reset; st "s['prs']['161']['mergeStateStatus']='UNSTABLE'"; run check-promotion --env production --pr 161
+has "merge state is MERGEABLE / UNSTABLE (expected MERGEABLE / CLEAN)" && ! rc_is 0 && ! has "RESULT: READY"; chk "UNSTABLE alone, with every check successful, is not accepted" $?
+
 grep -F "STAGING_REFUSAL_JOB = \"$GATE_JOB\"" "$tool" >/dev/null && python3 -I - "$root/.github/workflows/ios-staging-delivery.yml" "$GATE_JOB" <<'PY'
 import sys, yaml
 j = yaml.safe_load(open(sys.argv[1]))["jobs"]["authorize"]["name"]
