@@ -14,16 +14,16 @@
 #   1  it does not (the default: a record whose status is not AUTHORIZED, or that lacks a line, authorizes nothing);
 #   2  the call itself is wrong.
 #
-# STATE OF THIS FILE (packages 1 and 2 of step P9). The gate is complete as a gate, but it cannot authorize anything yet, by two independent refusals that
-# are part of what it enforces, not switches around it:
-#   * IMPLEMENTATION_PENDING: the production delivery workflow does not exist yet. An authorization binds its blob; a missing one refuses (there is no blob to
-#     bind, and nothing could run the delivery). Nothing here is skipped or defaulted. The production inheritance tool (package 2) exists and is bound.
+# STATE OF THIS FILE (packages 1 to 4 of step P9). The gate is complete as a gate, and the production delivery workflow (.github/workflows/ios-production-delivery.yml)
+# and the inheritance tool exist and are bound. It cannot authorize anything yet, because of a refusal that is part of what it enforces, not a switch around it:
+#   * IMPLEMENTATION_PENDING: the list of bound files that do not exist yet; it is empty now. A missing bound file is a refusal (there is no blob to bind), never skipped.
 #   * ACCEPTANCE_POLICY (CTO decision DP-03, option B, 2026-11-30): the criteria by which a staging delivery is acceptable for production (UNR-06) are not
 #     established, so no record can reach an authorized state. Recording the policy is a reviewed change of THIS bound file in a controlled-change window
 #     (W4); it is a constant of the file, never an input, a record line, an environment variable or an argument. The record deliberately carries no
 #     acceptance line: its shape belongs to the policy that does not exist yet.
-# Both are checked by tool/test_check_production_authorization.sh, which can exercise the authorized path only on a COPY of this file (and a stubbed tool
-# tree) in which the two refusals are removed; the real file is shown to refuse the same, fully valid fixtures.
+# It is checked by tool/test_check_production_authorization.sh, which can exercise the authorized path only on a COPY of this file in which the policy refusal is
+# removed; the real file is shown to refuse the same, fully valid fixtures. The production record also has to carry every line the authorization needs, and the
+# workflow binding in it must be the blob of the workflow of the commit being delivered.
 #
 # WHY A THIRD GATE. The production gate of the manual path (tool/check_signing_authorization.sh) authorizes ONE manual operation for a commit that already
 # exists on `production`; the staging gate (tool/check_staging_authorization.sh) knows a promotion into `staging` and a Magic build. A merge into
@@ -79,8 +79,8 @@ WORKFLOW_FILE=".github/workflows/ios-production-delivery.yml"
 # counterpart of staging_inheritance.py; it loads staging_inheritance.py (the decision account and the comment form), magic.py (the allocation authority; only
 # its version application and tag reading are used) and build_manifest.py (the published-version ledger) as they are, so all four are bound.
 TOOL_FILES="tool/build_manifest.py tool/check_signing_authorization.sh tool/ipa_inspect.py tool/magic.py tool/production_inheritance.py tool/staging_inheritance.py tool/validate_handover_archive.py tool/verify_artifact.sh tool/verify_build_config.sh tool/verify_ipa.py"
-# What does not exist yet: a missing one is a refusal (not a usage error, and never skipped).
-IMPLEMENTATION_PENDING="$WORKFLOW_FILE"
+# What does not exist yet: a missing one is a refusal (not a usage error, and never skipped). Empty since the delivery workflow exists (package 4 of step P9).
+IMPLEMENTATION_PENDING=""
 # What the promoted commit must have of the accepted staging delivery (the application: no documentation, no workflow, no authorization data). The list of the
 # staging gate and the legacy workflow PLUS `assets`: pubspec.yaml declares `assets: - assets/`, so the files of that directory are bundled into the app and are
 # application content. The staging gate and the legacy workflow do not compare it yet (FQ-07, STA-03 FW-DEFECT-08); they are not changed by this file.

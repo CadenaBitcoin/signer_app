@@ -280,7 +280,9 @@ reset; run check-promotion --env staging --pr 999;       rc_is 10 && has "cannot
 reset; st "s['runs'].append({'id': 5, 'status': 'in_progress', 'path': '.github/workflows/ios-staging-delivery.yml', 'html_url': 'u'})"; run check-promotion --env staging --pr 160
 rc_is 10 && has "conflicting signing-workflow run"; chk "a running delivery blocks readiness (10)" $?
 reset; st "s['runs'].append({'id': 6, 'status': 'queued', 'path': '.github/workflows/ios-hosted-signing.yml', 'html_url': 'u'})"; run check-promotion --env staging --pr 160
-rc_is 10; chk "a queued production signing run also blocks (10)" $?
+rc_is 10; chk "a queued run of the retired hosted-signing workflow (still on staging) also blocks (10)" $?
+reset; st "s['runs'].append({'id': 8, 'status': 'queued', 'path': '.github/workflows/ios-production-delivery.yml', 'html_url': 'u'})"; run check-promotion --env staging --pr 160
+rc_is 10 && has "conflicting signing-workflow run"; chk "a queued run of the production delivery workflow blocks too (10)" $?
 reset; st "s['runs'].append({'id': 7, 'status': 'in_progress', 'path': '.github/workflows/build-variants.yml', 'html_url': 'u'})"; run check-promotion --env staging --pr 160
 rc_is 0; chk "an unrelated running workflow does not block (0)" $?
 reset; st "${E_STG}[\"items\"].update({'$KID': sec()})"; run check-promotion --env staging --pr 160

@@ -16,6 +16,8 @@ approval of the protected environment `ios-hosted-signing-stg`, whose credential
 described, with its prerequisites and authorization, in [IOS_STAGING_DELIVERY.md](IOS_STAGING_DELIVERY.md); the workflows below
 remain credential-free.
 
+**The production counterpart (not yet run, not on `staging` or `production`):** a push to `production` will also start `ios-production-delivery.yml`, which signs and uploads the iOS production app to the existing production App Store Connect application, only when the production authorization record says so (`WITHDRAWN` now, and the gate fails closed until the acceptance policy is established), with its signing job waiting for the approval of the protected environment `ios-hosted-signing`. It takes no input and no manual start exists; it replaces the manual hosted-signing workflow (PRD-16). See [STA-02](70-state/production-baseline.adoc).
+
 ## What starts what
 
 Workflow: `.github/workflows/build-variants.yml`. The mapping lives in one place,

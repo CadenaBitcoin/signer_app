@@ -45,7 +45,8 @@ DECISIONS="D3 D6 D7 D8 D9 D10 D11 D12"
 mktools() { # DIR
   rm -rf "$1"; mkdir -p "$1/tool" "$1/.github/workflows"
   cp "$root"/tool/{check_signing_authorization.sh,build_manifest.py,ipa_inspect.py,validate_handover_archive.py,verify_artifact.sh,verify_ipa.py} "$1/tool/"
-  cp "$root/.github/workflows/ios-hosted-signing.yml" "$1/.github/workflows/"
+  # The legacy workflow is retired (PRD-16): the frozen copy has its blob, the one this gate binds and the historical record names.
+  cp "$root/tool/fixtures/ios-hosted-signing.before-retirement.yml.txt" "$1/.github/workflows/ios-hosted-signing.yml"
 }
 tools="$tmp/tools"; mktools "$tools"
 tgate="$tools/tool/check_signing_authorization.sh"

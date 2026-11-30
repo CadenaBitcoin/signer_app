@@ -100,7 +100,9 @@ jobs:
   ios-signing-security:
     name: iOS signing security tests (gate, archive validator, workflow behaviour and mutations)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # 60, not 30: the behaviour test of the production delivery's signing steps (87 mutations, and the authorization wiring against real git remotes) takes about 24 minutes on
+    # the runner, twice the retired workflow's, and the whole job about 45; the run of PR #176 was cancelled by the former limit while it was still passing.
+    timeout-minutes: 60
     steps:
       - name: Checkout exact commit (the pull request merged into its base)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -119,11 +121,16 @@ jobs:
       - name: Test the signing authorization gate (G2S lines, bound blobs, decided rows, dlc_wallet hash, current tip)
         run: tool/test_check_signing_authorization.sh
 
-      - name: Test the hosted signing workflow, static rules
-        run: tool/test_ios_hosted_signing.sh
+      # The signing, verification and upload steps of the automatic iOS PRODUCTION delivery (Issues #71, #171): the tests of the retired manual hosted-signing workflow, moved to the
+      # workflow that replaces it (PRD-16), with the mutation coverage. Credential-free; nothing here signs or contacts Apple.
+      - name: Test the production delivery's signing, verification and upload steps, static rules
+        run: tool/test_ios_production_signing_static.sh
 
-      - name: Test the hosted signing workflow behaviour, the archive validator and the dangerous-edit mutations
-        run: tool/test_ios_hosted_signing_behavior.sh
+      - name: Test the production delivery's steps' behaviour, the archive validator, the authorization wiring and the dangerous-edit mutations
+        run: tool/test_ios_production_signing_behavior.sh
+
+      - name: Test the production delivery workflow (trigger, identity, authorization, inheritance, export options, parity with the staging delivery and the retired workflow)
+        run: tool/test_ios_production_delivery.sh
 
       # The automatic iOS STAGING delivery (Issues #54, #71): its authorization gate against real throwaway git remotes, and the workflow's static rules, including
       # that every step holding a secret or judging the IPA is the same text as the production workflow's and that the production workflow is untouched.
@@ -146,6 +153,10 @@ jobs:
       # The credential-free preflight of the staging archive (Issues #54, #71): no secret, no signing, no upload, and the same archive steps as the delivery's build job.
       - name: Test the staging archive preflight (workflow shape, equivalence with the delivery build, comparison behaviour)
         run: tool/test_ios_staging_preflight.sh
+
+      # The credential-free preflight of the PRODUCTION archive (PRD-04): the native-framework hash an authorization would name, with the same archive steps as the production delivery's build job.
+      - name: Test the production archive preflight (workflow shape, equivalence with the delivery build, MATCH, REPORTED and DIFFERENT)
+        run: tool/test_ios_production_preflight.sh
 
       # The IPA verifier (tool/verify_ipa.py, tool/ipa_inspect.py) is the tool that judges a signed IPA; its tests run here, on every pull
       # request, with synthetic IPAs and the real Apple cloud-signing CMS and embedded Info.plist fixtures of tool/fixtures/. Credential-free,

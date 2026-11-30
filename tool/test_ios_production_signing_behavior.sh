@@ -1,20 +1,22 @@
 #!/usr/bin/env bash
-# BEHAVIOUR and MUTATION tests of the hosted iOS signing workflow (Issue #71, docs/IOS_HOSTED_SIGNING.md).
+# BEHAVIOUR and MUTATION tests of the signing, verification and upload steps of the automatic iOS PRODUCTION delivery (.github/workflows/ios-production-delivery.yml;
+# Issues #71 and #171, docs/IOS_HOSTED_SIGNING.md). They are the tests of the retired manual hosted-signing workflow (PRD-16), moved to the workflow that replaces it,
+# with the authorization wiring re-expressed for the production gate (real git remotes instead of a stub of `git ls-remote`).
 #
-#   tool/test_ios_hosted_signing_behavior.sh
+#   tool/test_ios_production_signing_behavior.sh
 #
-# tool/test_ios_hosted_signing.sh reads the workflow file for strings. That cannot tell whether the workflow still behaves safely:
+# tool/test_ios_production_signing_static.sh and tool/test_ios_production_delivery.sh read the workflow file for strings. That cannot tell whether the workflow still behaves safely:
 # an independent audit showed six dangerous edits that every string check passed. These tests RUN the real steps of the workflow
 # (their `run:` scripts, extracted from the YAML) on synthetic input, with stub `git`, `xcodebuild` and `plutil` and SYNTHETIC
 # credentials, and they read the parsed YAML structurally. Nothing here signs, contacts Apple or GitHub, or uses a real
-# credential. Then, unless HOSTED_SIGNING_NO_MUTATIONS=1, every dangerous edit that the audit found (and more) is applied to a
+# credential. Then, unless PRODUCTION_SIGNING_NO_MUTATIONS=1, every dangerous edit that the audit found (and more) is applied to a
 # COPY of the workflow and the tests must catch it.
 #
-# HOSTED_SIGNING_WORKFLOW=path runs the tests against another copy of the workflow (that is how the mutations are tried).
+# PRODUCTION_DELIVERY_WORKFLOW=path runs the tests against another copy of the workflow (that is how the mutations are tried).
 set -uo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-wf="${HOSTED_SIGNING_WORKFLOW:-$root/.github/workflows/ios-hosted-signing.yml}"
+wf="${PRODUCTION_DELIVERY_WORKFLOW:-$root/.github/workflows/ios-production-delivery.yml}"
 self="${BASH_SOURCE[0]}"
 if ! python3 -c 'import yaml' 2>/dev/null; then
   if [ -n "${GITHUB_ACTIONS:-}" ]; then echo "FAIL PyYAML is required in CI"; exit 1; fi
@@ -27,13 +29,13 @@ bad() { failed=$((failed + 1)); echo "FAIL $1"; [ -z "${2:-}" ] || echo "     $2
 chk() { if [ "$2" -eq 0 ]; then ok "$1"; else bad "$1" "${3:-}"; fi; }
 
 SHA=42d358a4e7bcbf85b92aa992ec6439214dbd4405
-VER=1.0.4+1000035
+VER=1.0.5+10005005
 BID=com.app.cadenabitcoin
 TEAM=D65458CPDP
 WFSHA=1111111111111111111111111111111111111111
 OLDSHA=2222222222222222222222222222222222222222
-REC=docs/release-records/ios-1.0.4-1000035.md
-DLC_OK=9a2d1d98ee4cf7aa608a161cff3d57aa380fec227876ab9c4b2b93f3f381fc13   # the archive hash of both diagnostics runs (proposed initial value)
+REC=config/release/authorization/production.record
+DLC_OK=9a2d1d98ee4cf7aa608a161cff3d57aa380fec227876ab9c4b2b93f3f381fc13   # a synthetic pin
 RUSTSHA=203dcd7abe4187de0b756638a55f691b2d5c680b17d4fbfa7dda550ed703949b
 REAL_GIT="$(command -v git)"
 
@@ -63,8 +65,8 @@ if len(m) != 1:
 print(os.path.join(sys.argv[4], m[0]["file"]))
 PY
 }
-for pair in "authorize|Validate the inputs|vin_a" "build|Validate the inputs|vin_b" "sign|Validate the inputs|vin_s" \
-            "authorize|Check the release record|gate" "sign|Re-check the authorization|recheck" \
+for pair in "sign|Validate the run|vin_s" \
+            "authorize|Check the production authorization|gate" "sign|Re-check the authorization|recheck" \
             "sign|Export and sign|secret" "sign|Seal the evidence|seal" "sign|Check the archive digest|archive" "sign|Enforce the authorized dlc_wallet|dlc" "sign|Report (job summary)|report" "sign|Native library identity|v9" "sign|Capture the Info.plist|capture"; do
   IFS='|' read -r j n v <<<"$pair"
   f="$(sf "$j" "$n")" && eval "STEP_$v=\"$f\"" || { bad "the workflow has exactly one step '$n' in job $j"; eval "STEP_$v=/nonexistent"; }
@@ -90,11 +92,11 @@ CHECKOUT = "actions/checkout@11d5960a326750d5838078e36cf38b85af677262"
 FLUTTER = "subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2"
 UP = "actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02"
 DOWN = "actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093"
-allowed = {"authorize": {CHECKOUT}, "build": {CHECKOUT, FLUTTER, UP}, "sign": {CHECKOUT, DOWN, UP}}
-for j in ("authorize", "build", "sign"):
+allowed = {"authorize": {CHECKOUT}, "inherit": {CHECKOUT, UP}, "build": {CHECKOUT, FLUTTER, UP}, "sign": {CHECKOUT, DOWN, UP}}
+for j in ("authorize", "inherit", "build", "sign"):
     used = {s["uses"].split(" ")[0] for s in idx if s["job"] == j and s["uses"]}
     chk("job %s uses only the allowed, SHA-pinned actions (no other third-party action)" % j, used <= allowed[j], str(sorted(used - allowed[j])))
-chk("exactly the jobs authorize, build and sign", set(jobs) == {"authorize", "build", "sign"})
+chk("exactly the jobs authorize, inherit, build and sign", set(jobs) == {"authorize", "inherit", "build", "sign"})
 
 sign = [s for s in idx if s["job"] == "sign"]
 sec_i = [s["i"] for s in sign if s["env"] and any("secrets." in str(v) for v in s["env"].values())]
@@ -107,7 +109,7 @@ chk("the second is the upload step, with exactly the three secrets and nothing e
 others = [s for s in idx if (s["job"], s["i"]) not in {("sign", i) for i in sec_i} and ("secrets." in json.dumps({"e": s["env"], "w": s["with"], "r": s["run"], "i": s["if"]}))]
 chk("no job or workflow level environment, secret or variable", not any(jobs[j].get("env") for j in jobs) and "secrets." not in json.dumps(data["top_env"]) and all("secrets." not in json.dumps(jobs[j]) for j in jobs))
 chk("only the signing job has an environment, and it is ios-hosted-signing", [j for j in jobs if jobs[j].get("environment")] == ["sign"] and jobs["sign"]["environment"] == "ios-hosted-signing")
-chk("the trigger is workflow_dispatch only", list((data["on"] or {}).keys()) == ["workflow_dispatch"])
+chk("the trigger is a push to production only (no workflow_dispatch, no input)", data["on"] == {"push": {"branches": ["production"]}})
 
 ar_i = next((s["i"] for s in sign if s["name"].startswith("Check the archive digest")), None)
 pre = [s for s in sign if sec_i and s["i"] < sec_i[0]]
@@ -147,16 +149,16 @@ for s in pre:
         if m:
             envwrites.append(ln.strip())
 names = set(re.match(r'\s*echo "([A-Z_a-z0-9]+)=', l).group(1) for l in envwrites if re.match(r'\s*echo "([A-Z_a-z0-9]+)=', l))
-chk("steps before the secret step write only ARCHIVE, BASELINE_APP, RUST_LIB_SHA256, VERIFIER_REPO to GITHUB_ENV, never PATH", len(names) == len(envwrites) and names <= {"ARCHIVE", "BASELINE_APP", "RUST_LIB_SHA256", "VERIFIER_REPO"} and not any("GITHUB_PATH" in l for l in envwrites), str(envwrites))
+chk("steps before the secret step write only ARCHIVE, BASELINE_APP, RUST_LIB_SHA256, VERIFIER_REPO and the recorded certificate pin EXPECTED_CERT_SHA256 to GITHUB_ENV, never PATH", len(names) == len(envwrites) and names <= {"ARCHIVE", "BASELINE_APP", "RUST_LIB_SHA256", "VERIFIER_REPO", "EXPECTED_CERT_SHA256"} and not any("GITHUB_PATH" in l for l in envwrites), str(envwrites))
 dlcs = [s for s in sign if s["name"].startswith("Enforce the authorized dlc_wallet")]
 chk("the signing job has exactly one dlc_wallet hash step", len(dlcs) == 1)
 if dlcs and secret_step and ar_i is not None:
     d = dlcs[0]
     chk("the dlc_wallet hash step runs after the archive is extracted and BEFORE the secret step", ar_i < d["i"] < secret_step["i"], "%s %s %s" % (ar_i, d["i"], secret_step["i"]))
-    chk("it holds no secret and reads the authorized hash through the gate script (--print-field G2S-DLC-WALLET-SHA256)", not d["env"] or all("secrets." not in str(v) for v in d["env"].values()))
-    chk("and it compares strictly (a mismatch exits non-zero)", "--print-field G2S-DLC-WALLET-SHA256" in d["run"] and re.search(r'\[ "\$actual" != "\$authorized" \]', d["run"]) is not None and "exit 1" in d["run"])
+    chk("it holds no secret and reads the authorized hash through the gate script (--print-field G2S-PRODUCTION-DLC-WALLET-SHA256)", not d["env"] or all("secrets." not in str(v) for v in d["env"].values()))
+    chk("and it compares strictly (a mismatch exits non-zero)", "--print-field G2S-PRODUCTION-DLC-WALLET-SHA256" in d["run"] and re.search(r'\[ "\$actual" != "\$authorized" \]', d["run"]) is not None and "exit 1" in d["run"])
 dl = [s for s in sign if s["uses"] and s["uses"].startswith("actions/download-artifact@")]
-chk("the hand-over is downloaded from THIS run only (no run-id, no token, no pattern)", len(dl) == 1 and set((dl[0]["with"] or {}).keys()) == {"name", "path"} and "github.run_id" in dl[0]["with"]["name"])
+chk("the hand-over and the inheritance evidence are downloaded from THIS run only (no run-id, no token, no pattern)", len(dl) == 2 and all(set((x["with"] or {}).keys()) == {"name", "path"} and "github.run_id" in x["with"]["name"] for x in dl))
 ar = next((s for s in sign if s["name"].startswith("Check the archive digest")), None)
 if ar:
     t = ar["run"]
@@ -164,7 +166,7 @@ if ar:
     chk("the archive's member list is validated BEFORE tar extracts it, and its tree AFTER", 0 <= a < b < c, "%d %d %d" % (a, b, c))
     chk("the archive is extracted exactly once, and the digest is compared before anything is read", t.count("tar -xf") == 1 and t.find("shasum") < a)
 chk("tar -x appears nowhere else in the signing job", sum((s["run"] or "").count("tar -x") for s in sign) == 1)
-chk("the key never reaches an artifact: the only artifact paths are evidence/ and the unsigned tar", all((s["with"] or {}).get("path") in ("evidence/", "handover/Runner.xcarchive.tar") for s in idx if s["uses"] and s["uses"].startswith("actions/upload-artifact@")))
+chk("the key never reaches an artifact: the only artifact paths are evidence/ and the unsigned tar", all((s["with"] or {}).get("path") in ("evidence/", "inheritance/", "handover/Runner.xcarchive.tar") for s in idx if s["uses"] and s["uses"].startswith("actions/upload-artifact@")))
 # ---- the upload is gated, and a failed verification (or any failed step) means no upload ------------------------------------------------
 # GitHub gives a step whose `if` has no status function the condition `success() && (expression)`: it runs only if every earlier step of the job
 # succeeded. That rule is SIMULATED here on the real steps and conditions of the signing job: whichever step fails, the upload steps do not run;
@@ -221,169 +223,152 @@ while IFS= read -r line; do
 done < "$tmp/structure.txt"
 
 # ============================================================================================================================
-# 2. Input validation: whole-string match (a value with a second line must not pass)
+# 2. The run validation of the signing job: whole-string match (a value with a second line must not pass), the ref and the event
 # ============================================================================================================================
-good_env=(APPROVED_SHA="$SHA" CONTENT_REF=862831e0b3a0f30c4155d2e086c69fc28bdab286 EXPECTED_VERSION="$VER" EXPECTED_CERT_SHA256="" GITHUB_REF=refs/heads/development)
-for v in vin_a vin_b vin_s; do
-  f="$(eval echo \$STEP_$v)"
-  env -i PATH="$PATH" "${good_env[@]}" bash -e "$f" >/dev/null 2>&1; chk "validation ($v): good inputs pass" $?
-  for var in APPROVED_SHA CONTENT_REF EXPECTED_VERSION; do
-    case "$v|$var" in "vin_s|CONTENT_REF") continue ;; esac
-    case "$var" in EXPECTED_VERSION) val="1.0.4+1000035"; ;; *) val="$SHA" ;; esac
-    env -i PATH="$PATH" "${good_env[@]}" "$var=$(printf '%s\nzz' "$val")" bash -e "$f" >/dev/null 2>&1; [ $? -ne 0 ]; chk "validation ($v): a two-line $var is refused (first line valid, second line junk)" $?
-    env -i PATH="$PATH" "${good_env[@]}" "$var=$(printf 'zz\n%s' "$val")" bash -e "$f" >/dev/null 2>&1; [ $? -ne 0 ]; chk "validation ($v): a two-line $var is refused (junk first, valid second line)" $?
-  done
-  cert64=$(printf 'a%.0s' $(seq 1 64))
-  case "$v" in vin_a|vin_s)
-    env -i PATH="$PATH" "${good_env[@]}" EXPECTED_CERT_SHA256="$cert64" bash -e "$f" >/dev/null 2>&1; chk "validation ($v): a 64-hex pin passes" $?
-    env -i PATH="$PATH" "${good_env[@]}" EXPECTED_CERT_SHA256="$(printf 'zz\n%s' "$cert64")" bash -e "$f" >/dev/null 2>&1; [ $? -ne 0 ]; chk "validation ($v): a pin with a junk first line is refused" $?
-    env -i PATH="$PATH" "${good_env[@]}" EXPECTED_CERT_SHA256=$'\n' bash -e "$f" >/dev/null 2>&1; [ $? -ne 0 ]; chk "validation ($v): a pin that is only a line break is refused" $? ;;
-  esac
+good_env=(EXPECTED_VERSION="$VER" GITHUB_REF=refs/heads/production GITHUB_EVENT_NAME=push)
+f="$STEP_vin_s"
+env -i PATH="$PATH" "${good_env[@]}" bash -e "$f" >/dev/null 2>&1; chk "validation: a good version, ref and event pass" $?
+env -i PATH="$PATH" "${good_env[@]}" EXPECTED_VERSION="$(printf '%s\nzz' "$VER")" bash -e "$f" >/dev/null 2>&1; [ $? -ne 0 ]; chk "validation: a two-line version is refused (first line valid, second line junk)" $?
+env -i PATH="$PATH" "${good_env[@]}" EXPECTED_VERSION="$(printf 'zz\n%s' "$VER")" bash -e "$f" >/dev/null 2>&1; [ $? -ne 0 ]; chk "validation: a two-line version is refused (junk first, valid second line)" $?
+for bad_v in "" "1.0.5" "1.0.5+abc" "v1.0.5+10005005" "1.0.5+10005005 "; do
+  env -i PATH="$PATH" "${good_env[@]}" EXPECTED_VERSION="$bad_v" bash -e "$f" >/dev/null 2>&1; [ $? -ne 0 ]; chk "validation: the version '$bad_v' is refused" $?
+done
+for bad_r in refs/heads/staging refs/heads/development refs/heads/issue/x refs/tags/production; do
+  env -i PATH="$PATH" "${good_env[@]}" GITHUB_REF="$bad_r" bash -e "$f" >/dev/null 2>&1; [ $? -ne 0 ]; chk "validation: a run on $bad_r is refused (production delivery runs only from refs/heads/production)" $?
+done
+for bad_e in workflow_dispatch pull_request schedule workflow_run; do
+  env -i PATH="$PATH" "${good_env[@]}" GITHUB_EVENT_NAME="$bad_e" bash -e "$f" >/dev/null 2>&1; [ $? -ne 0 ]; chk "validation: an event $bad_e is refused (only a push delivers)" $?
 done
 
 # ============================================================================================================================
 # 3. The authorization gate AS WIRED in the workflow: the authorize step and the re-check in the signing job
 # ============================================================================================================================
-stubdir="$tmp/stub"; mkdir -p "$stubdir"
-cat > "$stubdir/git" <<'EOF'
-#!/bin/bash
-# STUB: answers `git ls-remote` with the tip in STUB_TIP (nothing when empty); every other command is the real git.
-if [ "${1:-}" = ls-remote ]; then [ -n "${STUB_TIP:-}" ] && printf '%s\trefs/heads/development\n' "$STUB_TIP"; exit 0; fi
-exec "$REAL_GIT" "$@"
+# A real git remote with development, staging and production; the accepted staging delivery; a promotion merge of staging into production; the workspace is a
+# clone at the promoted commit with a tools overlay: the production gate of THIS checkout, in a COPY in which the acceptance-policy refusal (DEC-41) is removed (the
+# real gate would refuse every one of these fixtures, which tool/test_check_production_authorization.sh shows), the tools it binds, and the WORKFLOW UNDER TEST.
+mkoverlay() { # DIR REAL(0|1)
+  rm -rf "$1"; mkdir -p "$1/tool" "$1/.github/workflows"
+  cp "$root"/tool/{check_production_authorization.sh,check_signing_authorization.sh,build_manifest.py,ipa_inspect.py,magic.py,production_inheritance.py,staging_inheritance.py,validate_handover_archive.py,verify_artifact.sh,verify_build_config.sh,verify_ipa.py} "$1/tool/"
+  cp "$wf" "$1/.github/workflows/ios-production-delivery.yml"
+  [ "${2:-0}" = 1 ] || sed -i 's/^ACCEPTANCE_POLICY="UNDEFINED"$/ACCEPTANCE_POLICY="ESTABLISHED"/' "$1/tool/check_production_authorization.sh"
+}
+FXN=0
+CERT_OK="$(printf 'a%.0s' $(seq 1 64))"
+export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+# fixture: builds the scenario from the FIX_* variables (all optional):
+#   FIX_REAL=1       the REAL gate (the acceptance policy is not established) instead of the copy without that refusal
+#   FIX_OP=...       the record's operation        FIX_RECSED='sed -E expression'   edits the record carried by the promotion (and development)
+#   FIX_DEVSTATUS=WITHDRAWN   the record on the CURRENT tip of development      FIX_NEWER=1   another commit lands on production after the promotion
+# sets FX_WS (the workspace: a clone at the promoted commit plus the overlay), FX_HEAD, FX_BASE (the directory that holds remote.git), FX_A (the accepted commit)
+fixture() {
+  local d="$tmp/fx$((++FXN))" ov exp rec A H
+  rm -rf "$d"; mkdir -p "$d"; ov="$d/overlay"; mkoverlay "$ov" "${FIX_REAL:-0}"
+  exp="$(bash "$ov/tool/check_production_authorization.sh" --print-expected --tools-root "$ov")"
+  git init -q --bare "$d/remote.git"; git init -q "$d/w"
+  mkrec() { # STATUS ACCEPTED -> the production record
+    printf '%s\n' "G2S-PRODUCTION-STATUS: $1" "G2S-PRODUCTION-OPERATION: ${FIX_OP:-sign-verify-and-upload}" "G2S-PRODUCTION-VERSION: $VER" "G2S-PRODUCTION-ACCEPTED-STAGING-COMMIT: $2" \
+      "G2S-PRODUCTION-BUNDLE-ID: $BID" "G2S-PRODUCTION-TEAM-ID: $TEAM" "G2S-PRODUCTION-APP-APPLE-ID: 6753348211" "G2S-PRODUCTION-CERT-SHA256: $CERT_OK" "G2S-PRODUCTION-DLC-WALLET-SHA256: $DLC_OK" \
+      "G2S-PRODUCTION-AUTHORIZATION: https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-123456789"
+    printf '%s\n' "$exp" | sed 's/^G2S-PRODUCTION-/G2S-PRODUCTION-/'
+  }
+  ( cd "$d/w" || exit 1
+    git checkout -q -b development; git remote add origin "$d/remote.git"
+    mkdir -p lib config/build android ios flutter_plugin assets config/release/authorization docs
+    echo a > lib/a.dart; echo logo > assets/logo.png; echo x > ios/x; echo x > android/x; echo x > flutter_plugin/x; echo '{}' > config/build/staging.json; echo '{}' > config/build/production.json
+    printf 'name: signer\nversion: 1.0.4+1000035\n' > pubspec.yaml; : > pubspec.lock
+    git add -A; git commit -q -m base; git branch staging; git branch production
+    echo b > lib/b.dart; printf 'name: signer\nversion: 1.0.5+10005002\n' > pubspec.yaml
+    printf 'G2S-STAGING-STATUS: AUTHORIZED\nG2S-STAGING-VERSION: %s\nG2S-STAGING-BUNDLE-ID: com.app.cadenabitcoin.staging\n' "$VER" > config/release/authorization/staging.record
+    git add -A; git commit -q -m feature
+    git checkout -q staging; git merge -q --no-ff development -m "Merge pull request #1"; git rev-parse HEAD > "$d/A"
+    git checkout -q development
+    printf 'G2S-STAGING-STATUS: WITHDRAWN\n' > config/release/authorization/staging.record
+    echo evidence > docs/evidence.txt
+    mkrec AUTHORIZED "$(cat "$d/A")" > config/release/authorization/production.record
+    [ -z "${FIX_RECSED:-}" ] || sed -E -i "$FIX_RECSED" config/release/authorization/production.record
+    git add -A; git commit -q -m "after the delivery"
+    git checkout -q staging; git merge -q --no-ff development -m "Merge pull request #2"
+    git checkout -q production; git merge -q --no-ff staging -m "Merge pull request #3 from CadenaBitcoin/staging"; git rev-parse HEAD > "$d/H"
+    [ "${FIX_NEWER:-0}" != 1 ] || { echo n > docs/n.md; git add -A; git commit -q -m newer; }
+    git checkout -q development
+    if [ -n "${FIX_DEVSTATUS:-}" ]; then sed -i "s/^G2S-PRODUCTION-STATUS: .*/G2S-PRODUCTION-STATUS: $FIX_DEVSTATUS/" config/release/authorization/production.record; git add -A; git commit -q -m "withdrawn"; fi
+    git push -q origin development staging production
+  ) >/dev/null 2>&1
+  FX_A="$(cat "$d/A")"; FX_HEAD="$(cat "$d/H")"; FX_BASE="$d"
+  git clone -q "$d/remote.git" "$d/ws" 2>/dev/null; git -C "$d/ws" checkout -q "$FX_HEAD" 2>/dev/null
+  cp -r "$ov/." "$d/ws/"; FX_WS="$d/ws"
+  unset FIX_REAL FIX_OP FIX_RECSED FIX_DEVSTATUS FIX_NEWER
+}
+GATE_RC=0; GATE_AUTH=""; GATE_UP=""; GATE_VER=""
+run_authorize() { # WS HEAD [VAR=value ...]   (the authorize job's gate step, in WS as the workspace)
+  local ws="$1" head="$2" t; shift 2; t="$(mktemp -d -p "$tmp")"; : > "$t/out"; : > "$t/sum"
+  ( cd "$ws" && env -i PATH="$PATH" HOME="$HOME" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GITHUB_REF=refs/heads/production GITHUB_EVENT_NAME=push GITHUB_SHA="$head" \
+      GITHUB_SERVER_URL="file://$FX_BASE" GITHUB_REPOSITORY=remote RUNNER_TEMP="$t" GITHUB_STEP_SUMMARY="$t/sum" GITHUB_OUTPUT="$t/out" BUNDLE_ID="$BID" TEAM_ID="$TEAM" "$@" bash -e "$STEP_gate" > "$t/stdout" 2>&1 ); GATE_RC=$?
+  GATE_AUTH="$(sed -n 's/^authorized=//p' "$t/out")"; GATE_UP="$(sed -n 's/^upload_authorized=//p' "$t/out")"; GATE_VER="$(sed -n 's/^version=//p' "$t/out")"; GATE_OUT="$t/stdout"
+}
+RECHECK_RC=0; RECHECK_ENV=""
+run_recheck() { # WS HEAD [VAR=value ...]   (the signing job's re-check; WS is copied to tools/)
+  local ws="$1" head="$2" w; shift 2; w="$(mktemp -d -p "$tmp")"; cp -r "$ws" "$w/tools"; : > "$w/env"
+  ( cd "$w" && env -i PATH="$PATH" HOME="$HOME" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null GITHUB_SHA="$head" GITHUB_SERVER_URL="file://$FX_BASE" GITHUB_REPOSITORY=remote GITHUB_ENV="$w/env" \
+      BUNDLE_ID="$BID" TEAM_ID="$TEAM" "$@" bash -e "$STEP_recheck" > "$w/stdout" 2>&1 ); RECHECK_RC=$?; RECHECK_ENV="$w/env"
+}
+# a stub gate: the full check passes, but the record's OPERATION is read as the sign-only one that no longer exists; the version and the application are the record's
+stubgate() { # WS : the gate of WS becomes a stub; STUB_OP is the operation it reports (default: the sign-only one that no longer exists), STUB_RC the verdict of the full check
+  cat > "$1/tool/check_production_authorization.sh" <<EOF
+#!/usr/bin/env bash
+case "\$*" in
+  *--print-field\ G2S-PRODUCTION-OPERATION*) echo "\${STUB_OP:-sign-and-verify-only}" ;;
+  *--print-field\ G2S-PRODUCTION-VERSION*) echo "$VER" ;;
+  *--print-field\ G2S-PRODUCTION-APP-APPLE-ID*) echo 6753348211 ;;
+  *--print-field\ G2S-PRODUCTION-CERT-SHA256*) echo "$CERT_OK" ;;
+  *--print-expected*) exit 0 ;;
+  *) echo "stub verdict \${STUB_RC:-0}"; exit "\${STUB_RC:-0}" ;;
+esac
 EOF
-chmod +x "$stubdir/git"
-
-# The record as it was BEFORE any G2S authorization: no G2S line, no D14 row, the nine G2S rows back to "Proposed". The tests build their
-# fixtures from this, so they hold whether or not the committed record already carries the authorization (and stay valid after it is withdrawn).
-neutral_record() { # IN OUT
-  awk '/^G2S-/ { next } /^\| D14 \| / { next } { print }' "$1" | awk '
-    BEGIN { n = split("D3 D6 D7 D8 D9 D10 D11 D12", a, " "); for (i = 1; i <= n; i++) want[i] = "| " a[i] " | " }
-    { for (i = 1; i <= n; i++) if (index($0, want[i]) == 1) sub(/\| Decided \| [^|]*\| [0-9-]+ \|[ ]*$/, "| Proposed, not decided | TBD | TBD |"); print }' \
-  | awk '
-    # Authorization E decided D1, D2, D4 and D5 and the risk of X2, and set the status to G2: the neutral record has none of that.
-    index($0, "| D1 | ") == 1 || index($0, "| D2 | ") == 1 || index($0, "| D4 | ") == 1 || index($0, "| D5 | ") == 1 { sub(/\| Decided \| [^|]*\| [0-9-]+ \|[ ]*$/, "| Proposed, not decided | TBD | TBD |") }
-    index($0, "| X2 | ") == 1 { sub(/\| Decided \| [^|]*\| [0-9-]+ \|[ ]*$/, "| Open | TBD | TBD |") }
-    /^\*\*Record Status: `G2 AUTHORIZED`\*\*$/ { print "**Record Status: `G1 AUTHORIZED`**"; next }
-    { print }' > "$2"
 }
-mkws() { # DIR : the files the gate reads, with the WORKFLOW UNDER TEST, and the record before any authorization
-  rm -rf "$1"; mkdir -p "$1/.github/workflows" "$1/docs/release-records"
-  mkdir -p "$1/tool"; cp "$root"/tool/{check_signing_authorization.sh,build_manifest.py,ipa_inspect.py,validate_handover_archive.py,verify_artifact.sh,verify_ipa.py} "$1/tool/"
-  cp "$wf" "$1/.github/workflows/ios-hosted-signing.yml"
-  neutral_record "$root/docs/release-records/ios-1.0.4-1000035.md" "$1/$REC"
+fxrefused() { # NAME   (FIX_* set by the caller; the fixture is built here, the authorize step and the re-check must both refuse)
+  local name="$1"; fixture
+  run_authorize "$FX_WS" "$FX_HEAD"; [ "$GATE_RC" -ne 0 ] && [ "$GATE_AUTH" = false ] && [ "$GATE_UP" = false ]; chk "authorize job: $name -> authorized=false, upload_authorized=false, and the job FAILS (visibly red)" $? "rc=$GATE_RC auth='$GATE_AUTH' up='$GATE_UP'"
+  run_recheck "$FX_WS" "$FX_HEAD"; [ "$RECHECK_RC" -ne 0 ] && ! grep -q '^EXPECTED_CERT_SHA256=' "$RECHECK_ENV"; chk "signing job re-check: $name -> stops before any secret and hands on no pin" $? "rc=$RECHECK_RC"
 }
-decide_rows() { # RECORD ROWS... : the rows become Decided (what the CTO's record pull request would do)
-  local rec="$1" id; shift
-  for id in "$@"; do
-    awk -v id="$id" 'index($0, "| " id " | ") == 1 { sub(/\| [^|]*\| TBD \| TBD \|[ ]*$/, "| Decided | CTO | 2026-11-21 |") } { print }' "$rec" > "$rec.n" && mv "$rec.n" "$rec"
-  done
-}
-authorize_ws() { # DIR : decided rows, the D14 row and the G2S lines that match DIR's own files
-  local ws="$1" rec="$1/$REC"
-  decide_rows "$rec" D3 D6 D7 D8 D9 D10 D11 D12
-  awk '{ print } index($0, "| D13 | ") == 1 { print "| D14 | **Credential decision (test fixture)** | Decided | CTO | 2026-11-21 |" }' "$rec" > "$rec.n" && mv "$rec.n" "$rec"
-  { echo
-    echo "G2S-STATUS: AUTHORIZED"; echo "G2S-OPERATION: sign-and-verify-only"; echo "G2S-APPROVED-SHA: $SHA"; echo "G2S-VERSION: $VER"
-    echo "G2S-BUNDLE-ID: $BID"; echo "G2S-TEAM-ID: $TEAM"
-    bash "$ws/tool/check_signing_authorization.sh" --print-expected --tools-root "$ws"
-    echo "G2S-DLC-WALLET-SHA256: $DLC_OK"
-    echo "G2S-AUTHORIZATION: https://github.com/CadenaBitcoin/signer_app/issues/71#issuecomment-1234567890"
-  } >> "$rec"
-}
-GATE_RC=0; GATE_AUTH=""; GATE_UP=""
-run_authorize() { # WS TIP [VAR=value ...]   (the authorize job's gate step, in WS as the workspace)
-  local ws="$1" tip="$2" t; shift 2; t="$(mktemp -d -p "$tmp")"; : > "$t/out"; : > "$t/sum"
-  ( cd "$ws" && env -i PATH="$stubdir:$PATH" HOME="$HOME" REAL_GIT="$REAL_GIT" STUB_TIP="$tip" GITHUB_REF=refs/heads/development GITHUB_EVENT_NAME=workflow_dispatch \
-      GITHUB_SHA="$WFSHA" GITHUB_SERVER_URL=https://example.invalid GITHUB_REPOSITORY=example/repo RUNNER_TEMP="$t" GITHUB_STEP_SUMMARY="$t/sum" GITHUB_OUTPUT="$t/out" \
-      APPROVED_SHA="$SHA" EXPECTED_VERSION="$VER" BUNDLE_ID="$BID" TEAM_ID="$TEAM" "$@" bash -e "$STEP_gate" > "$t/stdout" 2>&1 ); GATE_RC=$?
-  GATE_AUTH="$(sed -n 's/^authorized=//p' "$t/out")"; GATE_UP="$(sed -n 's/^upload_authorized=//p' "$t/out")"
-}
-RECHECK_RC=0
-run_recheck() { # WS TIP [VAR=value ...]   (the signing job's re-check; WS is copied to tools/)
-  local ws="$1" tip="$2" w; shift 2; w="$(mktemp -d -p "$tmp")"; cp -r "$ws" "$w/tools"
-  ( cd "$w" && env -i PATH="$stubdir:$PATH" HOME="$HOME" REAL_GIT="$REAL_GIT" STUB_TIP="$tip" GITHUB_SHA="$WFSHA" GITHUB_SERVER_URL=https://example.invalid GITHUB_REPOSITORY=example/repo \
-      APPROVED_SHA="$SHA" EXPECTED_VERSION="$VER" BUNDLE_ID="$BID" TEAM_ID="$TEAM" "$@" bash -e "$STEP_recheck" > "$w/stdout" 2>&1 ); RECHECK_RC=$?
-}
-# Both: expect(not authorized) / (authorized)
-refused() { # NAME WS TIP [env]
-  local name="$1" ws="$2" tip="$3"; shift 3
-  run_authorize "$ws" "$tip" "$@"; [ "$GATE_RC" -eq 0 ] && [ "$GATE_AUTH" = false ]; chk "authorize job: $name -> authorized=false" $? "rc=$GATE_RC auth='$GATE_AUTH'"
-  run_recheck "$ws" "$tip" ; [ "$RECHECK_RC" -ne 0 ]; chk "signing job re-check: $name -> stops before any secret" $? "rc=$RECHECK_RC"
-}
-base="$tmp/ws_real"; mkws "$base"
-refused "G1 alone: the committed record has no G2S line (tip == revision)" "$base" "$WFSHA"
-good="$tmp/ws_good"; mkws "$good"; authorize_ws "$good"
-run_authorize "$good" "$WFSHA"; [ "$GATE_RC" -eq 0 ] && [ "$GATE_AUTH" = true ]; chk "authorize job: a complete, matching, current authorization -> authorized=true" $? "rc=$GATE_RC auth='$GATE_AUTH'"
-run_recheck "$good" "$WFSHA"; chk "signing job re-check: the same authorization passes" $RECHECK_RC
-refused "a historical revision (the tip moved on; a re-run of an old run)" "$good" "$OLDSHA"
-refused "the tip of development cannot be read" "$good" ""
-run_authorize "$good" "$WFSHA" GITHUB_REF=refs/heads/issue/x; [ "$GATE_AUTH" = false ]; chk "authorize job: a branch other than development -> authorized=false" $?
-run_authorize "$good" "$WFSHA" GITHUB_REF=refs/tags/development; [ "$GATE_AUTH" = false ]; chk "authorize job: a tag named development -> authorized=false" $?
-run_authorize "$good" "$WFSHA" GITHUB_EVENT_NAME=push; [ "$GATE_AUTH" = false ]; chk "authorize job: an event other than workflow_dispatch -> authorized=false" $?
-# the implementation is bound: any change invalidates the authorization
-for f in .github/workflows/ios-hosted-signing.yml tool/check_signing_authorization.sh tool/verify_ipa.py tool/ipa_inspect.py tool/build_manifest.py tool/verify_artifact.sh tool/validate_handover_archive.py; do
-  w="$tmp/ws_mod"; rm -rf "$w"; cp -r "$good" "$w"; printf '\n# changed after the authorization\n' >> "$w/$f"
-  refused "$f changed after the authorization (authorization is bound to the implementation)" "$w" "$WFSHA"
+fixture; UPWS="$FX_WS"; UPHEAD="$FX_HEAD"
+run_authorize "$UPWS" "$UPHEAD"; [ "$GATE_RC" -eq 0 ] && [ "$GATE_AUTH" = true ] && [ "$GATE_UP" = true ] && [ "$GATE_VER" = "$VER" ]; chk "authorize job: a complete, matching, current promotion -> authorized=true, upload_authorized=true, version=$VER (the record's)" $? "rc=$GATE_RC auth='$GATE_AUTH' up='$GATE_UP' ver='$GATE_VER'"
+run_recheck "$UPWS" "$UPHEAD"; [ "$RECHECK_RC" -eq 0 ] && grep -qx "EXPECTED_CERT_SHA256=$CERT_OK" "$RECHECK_ENV"; chk "signing job re-check: the same promotion passes and hands on the RECORDED certificate pin (never a discovered one)" $? "rc=$RECHECK_RC"
+FIX_REAL=1 fxrefused "the REAL gate (the acceptance policy is not established, DEC-41) refuses a complete, valid promotion"
+FIX_NEWER=1 fxrefused "a newer commit on production (a re-run of an old run, or a newer promotion)"
+FIX_DEVSTATUS=WITHDRAWN fxrefused "the authorization was withdrawn on the current tip of development"
+FIX_RECSED='s/^G2S-PRODUCTION-STATUS: AUTHORIZED$/G2S-PRODUCTION-STATUS: WITHDRAWN/' fxrefused "the record carried by the promotion says WITHDRAWN"
+FIX_RECSED='/^G2S-PRODUCTION-CERT-SHA256: /d' fxrefused "the record lacks the certificate pin"
+FIX_RECSED='/^G2S-PRODUCTION-ACCEPTED-STAGING-COMMIT: /d' fxrefused "the record names no accepted staging delivery"
+FIX_RECSED='s/^G2S-PRODUCTION-APP-APPLE-ID: .*/G2S-PRODUCTION-APP-APPLE-ID: 6839776198/' fxrefused "the record names the STAGING application"
+FIX_RECSED='s/^G2S-PRODUCTION-BUNDLE-ID: .*/G2S-PRODUCTION-BUNDLE-ID: com.app.cadenabitcoin.staging/' fxrefused "the record names the staging bundle ID"
+FIX_RECSED='s/^G2S-PRODUCTION-VERSION: .*/G2S-PRODUCTION-VERSION: 1.0.5+10005006/' fxrefused "the record names a version that the accepted staging delivery did not carry"
+FIX_OP=sign-and-verify-only fxrefused "the record names a sign-only operation (only sign-verify-and-upload exists)"
+FIX_RECSED='s/^(G2S-PRODUCTION-STATUS: AUTHORIZED)$/```\n\1\n```/' fxrefused "the authorization is inside a code block"
+# the implementation is bound: any change after the authorization invalidates it
+for f in .github/workflows/ios-production-delivery.yml tool/check_production_authorization.sh tool/check_signing_authorization.sh tool/production_inheritance.py tool/staging_inheritance.py tool/magic.py tool/build_manifest.py tool/verify_ipa.py tool/ipa_inspect.py tool/verify_artifact.sh tool/verify_build_config.sh tool/validate_handover_archive.py; do
+  fixture; printf '\n# changed after the authorization\n' >> "$FX_WS/$f"
+  run_authorize "$FX_WS" "$FX_HEAD"; [ "$GATE_RC" -ne 0 ] && [ "$GATE_AUTH" = false ]; chk "authorize job: $f changed after the authorization -> refused (the authorization is bound to the implementation)" $? "rc=$GATE_RC auth='$GATE_AUTH'"
+  run_recheck "$FX_WS" "$FX_HEAD"; [ "$RECHECK_RC" -ne 0 ]; chk "signing job re-check: $f changed after the authorization -> stops before any secret" $? "rc=$RECHECK_RC"
 done
-# the record (the gate script's own cases; they do not depend on the workflow, so the nested mutation runs skip them)
-if [ "${HOSTED_SIGNING_QUICK:-0}" != 1 ]; then
-mutrec() { # NAME awk/sed-style python replacement via sed -E expression
-  local name="$1" expr="$2" w="$tmp/ws_rec"; rm -rf "$w"; cp -r "$good" "$w"; sed -E "$expr" "$w/$REC" > "$w/$REC.n" && mv "$w/$REC.n" "$w/$REC"; refused "$name" "$w" "$WFSHA"
-}
-for key in G2S-STATUS G2S-OPERATION G2S-APPROVED-SHA G2S-VERSION G2S-BUNDLE-ID G2S-TEAM-ID G2S-WORKFLOW-BLOB G2S-GATE-BLOB G2S-TOOL-BLOBS G2S-DLC-WALLET-SHA256 G2S-AUTHORIZATION; do
-  mutrec "the record lacks $key" "/^$key: /d"
-done
-mutrec "status NOT AUTHORIZED" 's/^G2S-STATUS: AUTHORIZED$/G2S-STATUS: NOT AUTHORIZED/'
-mutrec "a contradicting second status line" 's/^(G2S-STATUS: AUTHORIZED)$/\1\nG2S-STATUS: WITHDRAWN/'
-mutrec "an operation that includes upload" 's/^G2S-OPERATION: .*/G2S-OPERATION: sign-and-upload/'
-mutrec "another approved SHA" "s/^G2S-APPROVED-SHA: .*/G2S-APPROVED-SHA: $OLDSHA/"
-mutrec "another version" 's/^G2S-VERSION: .*/G2S-VERSION: 1.0.5+1000036/'
-mutrec "another bundle ID" 's/^G2S-BUNDLE-ID: .*/G2S-BUNDLE-ID: com.app.cadenabitcoin.staging/'
-mutrec "another team" 's/^G2S-TEAM-ID: .*/G2S-TEAM-ID: ABCDE12345/'
-mutrec "a stale tool blob" 's/(tool\/verify_ipa\.py=)[0-9a-f]{40}/\10000000000000000000000000000000000000000/'
-mutrec "an authorization on another issue" 's#issues/71#issues/72#'
-mutrec "a withdrawn record (status line)" 's/`G1 AUTHORIZED`/`WITHDRAWN`/'
-mutrec "a draft record" 's/`G1 AUTHORIZED`/`DRAFT`/'
-mutrec "CRLF line endings" 's/$/\r/'
-mutrec "G2S lines inside a fenced code block" 's/^(G2S-STATUS: AUTHORIZED)$/```\n\1/; $a ```'
-mutrec "G2S lines inside an HTML comment" 's/^(G2S-STATUS: AUTHORIZED)$/<!--\n\1/; $a -->'
-mutrec "an APPROVED_SHA row that names another commit" "s/\*\*\`$SHA\`\*\*/**\`$OLDSHA\`**/"
-for id in D3 D6 D7 D8 D9 D10 D11 D12; do
-  w="$tmp/ws_rec"; rm -rf "$w"; cp -r "$good" "$w"
-  awk -v id="$id" 'index($0, "| " id " | ") == 1 { sub(/\| Decided \| CTO \| 2026-11-21 \|[ ]*$/, "| Proposed, not decided | TBD | TBD |") } { print }' "$w/$REC" > "$w/$REC.n" && mv "$w/$REC.n" "$w/$REC"
-  refused "decision $id is still Proposed" "$w" "$WFSHA"
-done
-w="$tmp/ws_rec"; rm -rf "$w"; cp -r "$good" "$w"; sed -i '/^| D14 | /d' "$w/$REC"; refused "decision row D14 (the credential decision) is missing" "$w" "$WFSHA"
-w="$tmp/ws_rec"; rm -rf "$w"; cp -r "$good" "$w"; sed -i 's/^| D14 | \(.*\)| Decided | CTO | 2026-11-21 |$/| D14 | \1| Decided | TBD | 2026-11-21 |/' "$w/$REC"; refused "decision D14 Decided but without a name (By TBD)" "$w" "$WFSHA"
-fi
-# G2S needs less than G2: the upload-time rows are NOT needed (and X1, X2 stay open) -- but they are not decided here either
-run_authorize "$good" "$WFSHA"; [ "$GATE_AUTH" = true ] && grep -q '^| X2 | .*| Open |' "$good/$REC"; chk "G2S does not require X1, X2, D1, D2, D4 or D5 (they stay open for the upload gate G2)" $?
-# ---- 3a. The UPLOAD authorization as wired: upload_authorized is true ONLY for the operation sign-verify-and-upload, on top of a passing gate
-up="$tmp/ws_up"; mkws "$up"; authorize_ws "$up"
-sed -i -E 's/`G1 AUTHORIZED`/`G2 AUTHORIZED`/; s/^G2S-OPERATION: .*/G2S-OPERATION: sign-verify-and-upload/' "$up/$REC"; decide_rows "$up/$REC" D1 D2 D4 D5
-upcase() { # NAME WS TIP WANT_AUTH WANT_UP [VAR=value ...]
-  local name="$1" ws="$2" tip="$3" wa="$4" wu="$5"; shift 5
-  run_authorize "$ws" "$tip" "$@"; [ "$GATE_RC" -eq 0 ] && [ "$GATE_AUTH" = "$wa" ] && [ "$GATE_UP" = "$wu" ]; chk "authorize job: $name -> authorized=$wa, upload_authorized=$wu" $? "rc=$GATE_RC auth='$GATE_AUTH' up='$GATE_UP'"
-}
-upcase "a complete upload authorization (operation sign-verify-and-upload, G2, D1 D2 D4 D5, everything G2S needs)" "$up" "$WFSHA" true true
-upcase "a complete SIGN-ONLY authorization (sign-and-verify-only): it can sign and can never upload" "$good" "$WFSHA" true false
-upcase "the record before any authorization" "$base" "$WFSHA" false false
-upcase "an upload authorization read from a historical revision (the tip moved on)" "$up" "$OLDSHA" false false
-upcase "an upload authorization when the tip cannot be read" "$up" "" false false
-upcase "an upload authorization dispatched from a branch other than development" "$up" "$WFSHA" false false GITHUB_REF=refs/heads/issue/x
-upcase "an upload authorization started by an event other than workflow_dispatch" "$up" "$WFSHA" false false GITHUB_EVENT_NAME=push
-for spec in 'a record status of G1 (an upload needs G2)|s/`G2 AUTHORIZED`/`G1 AUTHORIZED`/' 'a withdrawn authorization|s/^G2S-STATUS: AUTHORIZED$/G2S-STATUS: WITHDRAWN/' 'an operation with a trailing space|s/^G2S-OPERATION: .*/G2S-OPERATION: sign-verify-and-upload /' 'an operation that merely contains upload|s/^G2S-OPERATION: .*/G2S-OPERATION: sign-and-upload/' 'another approved SHA|s/^G2S-APPROVED-SHA: .*/G2S-APPROVED-SHA: '"$OLDSHA"'/' 'a stale tool blob|s/(tool\/verify_ipa\.py=)[0-9a-f]{40}/\10000000000000000000000000000000000000000/'; do
-  w="$tmp/ws_upx"; rm -rf "$w"; cp -r "$up" "$w"; sed -i -E "${spec#*|}" "$w/$REC"; upcase "an upload authorization with ${spec%%|*}" "$w" "$WFSHA" false false
-done
-for id in D1 D2 D4 D5; do
-  w="$tmp/ws_upx"; rm -rf "$w"; cp -r "$up" "$w"; awk -v id="$id" 'index($0, "| " id " | ") == 1 { sub(/\| Decided \| CTO \| 2026-11-21 \|[ ]*$/, "| Proposed, not decided | TBD | TBD |") } { print }' "$w/$REC" > "$w/$REC.n" && mv "$w/$REC.n" "$w/$REC"
-  upcase "an upload authorization while decision $id is still Proposed" "$w" "$WFSHA" false false
-done
-for f in .github/workflows/ios-hosted-signing.yml tool/check_signing_authorization.sh tool/verify_ipa.py tool/ipa_inspect.py; do
-  w="$tmp/ws_upx"; rm -rf "$w"; cp -r "$up" "$w"; printf '\n# changed after the authorization\n' >> "$w/$f"; upcase "an upload authorization with $f changed after it was given" "$w" "$WFSHA" false false
-done
-# a gate usage error stops the job (never "authorized")
-w="$tmp/ws_rec"; rm -rf "$w"; cp -r "$good" "$w"; rm "$w/tool/ipa_inspect.py"; run_authorize "$w" "$WFSHA"; [ "$GATE_RC" -ne 0 ]; chk "authorize job: a gate that cannot run fails the job (exit $GATE_RC)" $?
+# other contexts: the step refuses by itself, whatever the record says
+fixture
+run_authorize "$FX_WS" "$FX_HEAD" GITHUB_REF=refs/heads/staging; [ "$GATE_RC" -ne 0 ] && [ "$GATE_AUTH" = false ]; chk "authorize job: a run on refs/heads/staging -> authorized=false" $?
+run_authorize "$FX_WS" "$FX_HEAD" GITHUB_REF=refs/heads/development; [ "$GATE_RC" -ne 0 ] && [ "$GATE_AUTH" = false ]; chk "authorize job: a run on refs/heads/development -> authorized=false" $?
+run_authorize "$FX_WS" "$FX_HEAD" GITHUB_REF=refs/tags/production; [ "$GATE_AUTH" = false ]; chk "authorize job: a tag named production -> authorized=false" $?
+run_authorize "$FX_WS" "$FX_HEAD" GITHUB_EVENT_NAME=workflow_dispatch; [ "$GATE_RC" -ne 0 ] && [ "$GATE_AUTH" = false ]; chk "authorize job: an event other than push -> authorized=false" $?
+run_authorize "$FX_WS" "$FX_HEAD" GITHUB_SERVER_URL="file://$tmp/nowhere"; [ "$GATE_RC" -ne 0 ] && [ "$GATE_AUTH" = false ]; chk "authorize job: a repository whose live state cannot be read -> authorized=false (fail closed)" $?
+run_authorize "$FX_WS" "$FX_A"; [ "$GATE_RC" -ne 0 ] && [ "$GATE_AUTH" = false ]; chk "authorize job: a push of an old commit (the accepted staging delivery itself) -> authorized=false" $?
+rm -f "$FX_WS/tool/ipa_inspect.py"; run_authorize "$FX_WS" "$FX_HEAD"; [ "$GATE_RC" -ne 0 ] && [ "$GATE_AUTH" != true ]; chk "authorize job: a gate that cannot run fails the job (exit $GATE_RC), never 'authorized'" $?
+# the upload is authorized by the operation, on top of a passing gate: a gate that passes while the record names another operation never gives an upload
+fixture; stubgate "$FX_WS"
+run_authorize "$FX_WS" "$FX_HEAD"; [ "$GATE_RC" -eq 0 ] && [ "$GATE_AUTH" = true ] && [ "$GATE_UP" = false ] && [ "$GATE_VER" = "$VER" ]; chk "authorize job: a passing gate with another operation -> authorized=true but upload_authorized=false (the upload follows the operation, never the gate alone)" $? "rc=$GATE_RC auth='$GATE_AUTH' up='$GATE_UP'"
+# a gate that REFUSES while every field of the record is readable and valid: the job still fails and nothing is authorized (the verdict, not the fields, decides)
+fixture; stubgate "$FX_WS"
+run_authorize "$FX_WS" "$FX_HEAD" STUB_OP=sign-verify-and-upload STUB_RC=1; [ "$GATE_RC" -ne 0 ] && [ "$GATE_AUTH" = false ] && [ "$GATE_UP" = false ]; chk "authorize job: a gate that refuses (exit 1) while the record's fields are readable and valid -> authorized=false, upload_authorized=false, the job fails" $? "rc=$GATE_RC auth='$GATE_AUTH' up='$GATE_UP'"
+run_recheck "$FX_WS" "$FX_HEAD" STUB_OP=sign-verify-and-upload STUB_RC=1; [ "$RECHECK_RC" -ne 0 ]; chk "signing job re-check: a gate that refuses stops the run before any secret, whatever the record's fields say" $?
+run_authorize "$FX_WS" "$FX_HEAD" STUB_OP=sign-verify-and-upload STUB_RC=0; [ "$GATE_RC" -eq 0 ] && [ "$GATE_AUTH" = true ] && [ "$GATE_UP" = true ]; chk "authorize job: the same stub with a passing verdict and the one operation authorizes the upload (the stub itself is faithful)" $?
+fixture; run_authorize "$FX_WS" "$FX_HEAD" PATH="/nonexistent"; [ "$GATE_RC" -ne 0 ]; chk "authorize job: without the tools the gate needs, the job fails" $?
 
 # ============================================================================================================================
 # 3b. The dlc_wallet hash gate: the real step, with a fixture archive and the authorized fixture record
@@ -392,28 +377,30 @@ sha_of() { printf '%s' "$1" | shasum -a 256 | awk '{print $1}'; }
 DLC_RC=0; DLC_DIR=""
 run_dlc() { # CONTENT_OF_THE_BINARY RECORD_HASH [record sed -E expression] [VAR=value ...]
   local content="$1" rh="$2" sedx="${3:-}" d; shift 3 2>/dev/null || shift 2
-  d="$(mktemp -d -p "$tmp")"; mkdir -p "$d/archive/Products/Applications/Runner.app/Frameworks/dlc_wallet.framework"
+  d="$(mktemp -d -p "$tmp")"; mkdir -p "$d/archive/Products/Applications/Runner.app/Frameworks/dlc_wallet.framework" "$d/tools/config/release/authorization"
   printf '%s' "$content" > "$d/archive/Products/Applications/Runner.app/Frameworks/dlc_wallet.framework/dlc_wallet"
-  cp -r "$good" "$d/tools"
-  sed -E -i "s/^(G2S-DLC-WALLET-SHA256: ).*/\1$rh/" "$d/tools/$REC"
+  cp -r "$DLC_OVERLAY/." "$d/tools/"
+  printf 'G2S-PRODUCTION-DLC-WALLET-SHA256: %s\n' "$rh" > "$d/tools/$REC"
   [ -z "$sedx" ] || sed -E -i "$sedx" "$d/tools/$REC"
   ( cd "$d" && env -i PATH="$PATH" HOME="$HOME" ARCHIVE="$d/archive" EXPECTED_VERSION="$VER" RUST_LIB_SHA256="$RUSTSHA" "$@" bash -e "$STEP_dlc" > "$d/stdout" 2>&1 ); DLC_RC=$?; DLC_DIR="$d"
 }
+DLC_OVERLAY="$tmp/overlay_dlc"; mkoverlay "$DLC_OVERLAY" 0
 run_dlc "native-binary-v1" "$(sha_of native-binary-v1)" ""
-[ "$DLC_RC" -eq 0 ] && grep -q "^dlc_wallet_archive_binary_sha256=$(sha_of native-binary-v1)$" "$DLC_DIR/evidence/dlc-wallet-hash.txt"; chk "dlc_wallet step: the authorized binary passes and both hashes are recorded" $? "rc=$DLC_RC"
+[ "$DLC_RC" -eq 0 ] && grep -q "^dlc_wallet_archive_binary_sha256=$(sha_of native-binary-v1)$" "$DLC_DIR/evidence/dlc-wallet-hash.txt"; chk "dlc_wallet step: the authorized binary passes and both hashes are recorded" $? "rc=$DLC_RC $(tail -n 3 "$DLC_DIR/stdout")"
 run_dlc "native-binary-v2" "$(sha_of native-binary-v1)" ""
-[ "$DLC_RC" -ne 0 ] && grep -q 'not the one the CTO authorized' "$DLC_DIR/stdout" && grep -q "authorized_sha256=$(sha_of native-binary-v1)" "$DLC_DIR/evidence/dlc-wallet-hash.txt"; chk "dlc_wallet step: a different binary stops the run, and the evidence shows actual and authorized hashes" $? "rc=$DLC_RC"
+[ "$DLC_RC" -ne 0 ] && grep -q 'not the one the production record authorizes' "$DLC_DIR/stdout" && grep -q "authorized_sha256=$(sha_of native-binary-v1)" "$DLC_DIR/evidence/dlc-wallet-hash.txt"; chk "dlc_wallet step: a different binary stops the run, and the evidence names both hashes" $? "rc=$DLC_RC"
 run_dlc "native-binary-v1" "$(sha_of native-binary-v1)" ""; ok_hash="$(sha_of native-binary-v1)"
 run_dlc "native-binary-V1" "$ok_hash" ""; [ "$DLC_RC" -ne 0 ]; chk "dlc_wallet step: a one-character difference in the binary is refused" $?
-run_dlc "native-binary-v1" "$DLC_OK" ""; [ "$DLC_RC" -ne 0 ]; chk "dlc_wallet step: the proposed real value does not accept some other binary" $?
-run_dlc "native-binary-v1" "$ok_hash" "/^G2S-DLC-WALLET-SHA256: /d"; [ "$DLC_RC" -ne 0 ]; chk "dlc_wallet step: a record without the line stops the run (no authorized value, no signing)" $?
-run_dlc "native-binary-v1" "$ok_hash" 's/^(G2S-DLC-WALLET-SHA256: .*)$/\1\n\1/'; [ "$DLC_RC" -ne 0 ]; chk "dlc_wallet step: a repeated line stops the run" $?
+run_dlc "native-binary-v1" "$DLC_OK" ""; [ "$DLC_RC" -ne 0 ]; chk "dlc_wallet step: a recorded value that is not this binary's hash does not accept it" $?
+run_dlc "native-binary-v1" "$ok_hash" "/^G2S-PRODUCTION-DLC-WALLET-SHA256: /d"; [ "$DLC_RC" -ne 0 ]; chk "dlc_wallet step: a record without the line stops the run (no authorized value, no signing)" $?
+run_dlc "native-binary-v1" "$ok_hash" 's/^(G2S-PRODUCTION-DLC-WALLET-SHA256: .*)$/\1\n\1/'; [ "$DLC_RC" -ne 0 ]; chk "dlc_wallet step: a repeated line stops the run" $?
 run_dlc "native-binary-v1" "${ok_hash^^}" ""; [ "$DLC_RC" -ne 0 ]; chk "dlc_wallet step: an upper-case hash stops the run" $?
 run_dlc "native-binary-v1" "abc123" ""; [ "$DLC_RC" -ne 0 ]; chk "dlc_wallet step: a malformed hash stops the run" $?
-run_dlc "native-binary-v1" "$ok_hash" 's/^(G2S-DLC-WALLET-SHA256: .*)$/```\n\1\n```/'; [ "$DLC_RC" -ne 0 ]; chk "dlc_wallet step: a hash line inside a code block is not an authorization" $?
-run_dlc "native-binary-v2" "$ok_hash" "" EXPECTED_DLC_WALLET_SHA256="$(sha_of native-binary-v2)" DLC_WALLET_SHA256="$(sha_of native-binary-v2)" dlc_wallet_sha256="$(sha_of native-binary-v2)"; [ "$DLC_RC" -ne 0 ]; chk "dlc_wallet step: no environment variable or input can substitute the authorized value" $?
-run_dlc "native-binary-v1" "$ok_hash" ""; rm "$DLC_DIR/archive/Products/Applications/Runner.app/Frameworks/dlc_wallet.framework/dlc_wallet"; ( cd "$DLC_DIR" && env -i PATH="$PATH" HOME="$HOME" ARCHIVE="$DLC_DIR/archive" EXPECTED_VERSION="$VER" RUST_LIB_SHA256="$RUSTSHA" bash -e "$STEP_dlc" >/dev/null 2>&1 ); [ $? -ne 0 ]; chk "dlc_wallet step: a missing binary stops the run" $?
-run_dlc "native-binary-v1" "$ok_hash" ""; f="$DLC_DIR/archive/Products/Applications/Runner.app/Frameworks/dlc_wallet.framework/dlc_wallet"; mv "$f" "$f.real"; ln -s "$f.real" "$f"; ( cd "$DLC_DIR" && env -i PATH="$PATH" HOME="$HOME" ARCHIVE="$DLC_DIR/archive" EXPECTED_VERSION="$VER" RUST_LIB_SHA256="$RUSTSHA" bash -e "$STEP_dlc" >/dev/null 2>&1 ); [ $? -ne 0 ]; chk "dlc_wallet step: a symbolic link instead of the binary stops the run" $?
+run_dlc "native-binary-v1" "$ok_hash" 's/^(G2S-PRODUCTION-DLC-WALLET-SHA256: .*)$/```\n\1\n```/'; [ "$DLC_RC" -ne 0 ]; chk "dlc_wallet step: a hash line inside a code block is not an authorization" $?
+run_dlc "native-binary-v1" "$ok_hash" 's/^G2S-PRODUCTION-/G2S-STAGING-/'; [ "$DLC_RC" -ne 0 ]; chk "dlc_wallet step: a STAGING pin line is not the production pin (PRD-04)" $?
+run_dlc "native-binary-v2" "$ok_hash" "" EXPECTED_DLC_WALLET_SHA256="$(sha_of native-binary-v2)" DLC_WALLET_SHA256="$(sha_of native-binary-v2)" dlc_wallet_sha256="$(sha_of native-binary-v2)"; [ "$DLC_RC" -ne 0 ]; chk "dlc_wallet step: no environment variable can substitute the authorized hash" $?
+run_dlc "native-binary-v1" "$ok_hash" ""; rm "$DLC_DIR/archive/Products/Applications/Runner.app/Frameworks/dlc_wallet.framework/dlc_wallet"; ( cd "$DLC_DIR" && env -i PATH="$PATH" HOME="$HOME" ARCHIVE="$DLC_DIR/archive" EXPECTED_VERSION="$VER" RUST_LIB_SHA256="$RUSTSHA" bash -e "$STEP_dlc" > "$DLC_DIR/stdout2" 2>&1 ); [ $? -ne 0 ]; chk "dlc_wallet step: a missing framework stops the run" $?
+run_dlc "native-binary-v1" "$ok_hash" ""; f="$DLC_DIR/archive/Products/Applications/Runner.app/Frameworks/dlc_wallet.framework/dlc_wallet"; mv "$f" "$f.real"; ln -s "$f.real" "$f"; ( cd "$DLC_DIR" && env -i PATH="$PATH" HOME="$HOME" ARCHIVE="$DLC_DIR/archive" EXPECTED_VERSION="$VER" RUST_LIB_SHA256="$RUSTSHA" bash -e "$STEP_dlc" > "$DLC_DIR/stdout2" 2>&1 ); [ $? -ne 0 ]; chk "dlc_wallet step: a framework that is a symbolic link stops the run" $?
 run_dlc "native-binary-v1" "$ok_hash" ""; grep -q 'secrets\.\|APPLE_API' "$STEP_dlc"; [ $? -ne 0 ]; chk "dlc_wallet step: it touches no secret (no secrets reference, no APPLE_API variable)" $?
 
 # ============================================================================================================================
@@ -526,49 +513,49 @@ done
 run_probe none; grep -qx 'syntax=none' "$PRB/evidence/upload-tool-probe.txt"; chk "probe: the refusal is kept as evidence (syntax=none)" $?
 
 # ---- the pre-check: the authorization and the exact IPA, read again right before the upload (no secret)
-run_pre() { # WS TIP [SETUP-snippet evaluated with $d] [VAR=value ...]
-  local ws="$1" tip="$2" setup="${3:-}"; shift 3 2>/dev/null || shift $#
+run_pre() { # WS HEAD [SETUP-snippet evaluated with $d] [VAR=value ...]
+  local ws="$1" head="$2" setup="${3:-}"; shift 3 2>/dev/null || shift $#
   PRE_DIR="$(mktemp -d -p "$tmp")"; local d="$PRE_DIR"
   mkdir -p "$d/evidence" "$d/tmp"; cp -r "$ws" "$d/tools"
   printf '%s' "$IPAC" > "$d/tmp/Runner.ipa"
   printf 'xcodebuild_exportArchive_exit=0\nipa_sha256_after_export=%s\nipa_size=1\n' "$IPAH" > "$d/evidence/export-result.txt"
   printf 'ipa_sha256_after_export=%s\nipa_sha256_after_verification=%s\nipa_size=1\n' "$IPAH" "$IPAH" > "$d/evidence/ipa-digest.txt"
-  printf 'CFBundleIdentifier=%s\nCFBundleShortVersionString=1.0.4\nCFBundleVersion=1000035\nCFBundleDisplayName=Cadena Bitcoin\n' "$BID" > "$d/evidence/v1-identity.txt"
+  printf 'CFBundleIdentifier=%s\nCFBundleShortVersionString=1.0.5\nCFBundleVersion=10005005\nCFBundleDisplayName=Cadena Bitcoin\n' "$BID" > "$d/evidence/v1-identity.txt"
   printf 'package\n' > "$d/tmp/upload-syntax"; : > "$d/env"
   [ -z "$setup" ] || eval "$setup"
-  ( cd "$d" && env -i PATH="$stubdir:$PATH" HOME="$HOME" REAL_GIT="$REAL_GIT" STUB_TIP="$tip" RUNNER_TEMP="$d/tmp" GITHUB_ENV="$d/env" IPA="$d/tmp/Runner.ipa" GITHUB_SHA="$WFSHA" \
-      GITHUB_SERVER_URL=https://example.invalid GITHUB_REPOSITORY=example/repo APPROVED_SHA="$SHA" EXPECTED_VERSION="$VER" BUNDLE_ID="$BID" TEAM_ID="$TEAM" "$@" bash -e "$STEP_upre" > "$d/stdout" 2>&1 ); PRE_RC=$?
+  ( cd "$d" && env -i PATH="$PATH" HOME="$HOME" GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null RUNNER_TEMP="$d/tmp" GITHUB_ENV="$d/env" IPA="$d/tmp/Runner.ipa" GITHUB_SHA="$head" \
+      GITHUB_SERVER_URL="file://$FX_BASE" GITHUB_REPOSITORY=remote EXPECTED_VERSION="$VER" BUNDLE_ID="$BID" TEAM_ID="$TEAM" "$@" bash -e "$STEP_upre" > "$d/stdout" 2>&1 ); PRE_RC=$?
 }
-pre_refused() { # NAME WS TIP [SETUP]
-  run_pre "$2" "$3" "${4:-}"; [ "$PRE_RC" -ne 0 ] && [ ! -s "$PRE_DIR/env" ] && [ ! -e "$PRE_DIR/tmp/asc-private-keys" ]; chk "pre-check: $1 -> refused; nothing is handed to the upload step" $? "rc=$PRE_RC env=$(cat "$PRE_DIR/env" | tr '\n' ' ')"
+pre_refused() { # NAME WS HEAD [SETUP]   (the fixture's base directory FX_BASE is the one of the LAST fixture built: the caller passes the matching one)
+  run_pre "$2" "$3" "${4:-}"; [ "$PRE_RC" -ne 0 ] && ! grep -q '^UPLOAD_' "$PRE_DIR/env" && [ ! -e "$PRE_DIR/tmp/asc-private-keys" ]; chk "pre-check: $1 -> refused; no upload value and no key directory is handed to the upload step" $? "rc=$PRE_RC env=$(cat "$PRE_DIR/env" | tr '\n' ' ')"
 }
-run_pre "$up" "$WFSHA"
-[ "$PRE_RC" -eq 0 ] && grep -qx 'UPLOAD_SYNTAX=package' "$PRE_DIR/env" && grep -qx "UPLOAD_BUNDLE_ID=$BID" "$PRE_DIR/env" && grep -qx 'UPLOAD_SHORT_VERSION=1.0.4' "$PRE_DIR/env" && grep -qx 'UPLOAD_BUILD=1000035' "$PRE_DIR/env" && grep -qx "UPLOAD_IPA_SHA256=$IPAH" "$PRE_DIR/env" && [ "$(stat -c %a "$PRE_DIR/tmp/asc-private-keys")" = 700 ] && [ -z "$(ls -A "$PRE_DIR/tmp/asc-private-keys")" ] && grep -qx 'operation=sign-verify-and-upload' "$PRE_DIR/evidence/upload-precheck.txt"; chk "pre-check: a complete upload authorization and the exact IPA pass; the identity, the digest and the syntax are handed on, and an empty mode-700 key directory exists" $? "rc=$PRE_RC $(tail -n 3 "$PRE_DIR/stdout")"
-[ "$(wc -l < "$PRE_DIR/env" | tr -d ' ')" -eq 5 ]; chk "pre-check: exactly five non-secret values are written to GITHUB_ENV" $?
-pre_refused "the signing-only authorization (sign-and-verify-only) can never give an upload" "$good" "$WFSHA"
-pre_refused "the tip of development moved on (for example a withdrawal was merged while the run was going)" "$up" "$OLDSHA"
-pre_refused "the tip of development cannot be read" "$up" ""
-w="$tmp/ws_upx"; rm -rf "$w"; cp -r "$up" "$w"; sed -i 's/`G2 AUTHORIZED`/`G1 AUTHORIZED`/' "$w/$REC"; pre_refused "the record status is G1 (an upload needs G2 AUTHORIZED)" "$w" "$WFSHA"
-for id in D1 D2 D4 D5; do
-  w="$tmp/ws_upx"; rm -rf "$w"; cp -r "$up" "$w"; awk -v id="$id" 'index($0, "| " id " | ") == 1 { sub(/\| Decided \| CTO \| 2026-11-21 \|[ ]*$/, "| Proposed, not decided | TBD | TBD |") } { print }' "$w/$REC" > "$w/$REC.n" && mv "$w/$REC.n" "$w/$REC"
-  pre_refused "decision $id is not decided" "$w" "$WFSHA"
-done
-w="$tmp/ws_upx"; rm -rf "$w"; cp -r "$up" "$w"; sed -i 's/^G2S-STATUS: AUTHORIZED$/G2S-STATUS: WITHDRAWN/' "$w/$REC"; pre_refused "the authorization was withdrawn" "$w" "$WFSHA"
-w="$tmp/ws_upx"; rm -rf "$w"; cp -r "$up" "$w"; sed -i 's/^G2S-OPERATION: .*/G2S-OPERATION: sign-verify-and-upload /' "$w/$REC"; pre_refused "an operation line with a trailing space" "$w" "$WFSHA"
-w="$tmp/ws_upx"; rm -rf "$w"; cp -r "$up" "$w"; sed -i 's/^G2S-GATE-BLOB: .*/G2S-GATE-BLOB: 0000000000000000000000000000000000000000/' "$w/$REC"; pre_refused "the record names another gate" "$w" "$WFSHA"
-w="$tmp/ws_upx"; rm -rf "$w"; cp -r "$up" "$w"; printf '\n# changed after the authorization\n' >> "$w/.github/workflows/ios-hosted-signing.yml"; pre_refused "the workflow changed after the authorization" "$w" "$WFSHA"
-pre_refused "the IPA changed after it was exported and verified (the same size, other bytes)" "$up" "$WFSHA" 'printf "%s" "SYNTHETIC ipa bytes for the upload tests" > "$d/tmp/Runner.ipa"'
-pre_refused "the digest recorded at the export is another one" "$up" "$WFSHA" 'printf "ipa_sha256_after_export=%s\n" "$(printf x | shasum -a 256 | cut -d" " -f1)" > "$d/evidence/export-result.txt"'
-pre_refused "the digest recorded after the verification is another one" "$up" "$WFSHA" 'printf "ipa_sha256_after_verification=%s\n" "$(printf x | shasum -a 256 | cut -d" " -f1)" > "$d/evidence/ipa-digest.txt"'
-pre_refused "the digests are missing" "$up" "$WFSHA" ': > "$d/evidence/ipa-digest.txt"'
-pre_refused "the verified bundle identifier is another one" "$up" "$WFSHA" 'sed -i "s/^CFBundleIdentifier=.*/CFBundleIdentifier=com.example.other/" "$d/evidence/v1-identity.txt"'
-pre_refused "the verified version is another one" "$up" "$WFSHA" 'sed -i "s/^CFBundleShortVersionString=.*/CFBundleShortVersionString=1.0.5/" "$d/evidence/v1-identity.txt"'
-pre_refused "the verified build number is another one" "$up" "$WFSHA" 'sed -i "s/^CFBundleVersion=.*/CFBundleVersion=1000036/" "$d/evidence/v1-identity.txt"'
-pre_refused "no upload-tool syntax was probed" "$up" "$WFSHA" 'rm "$d/tmp/upload-syntax"'
-pre_refused "the probed syntax is something else" "$up" "$WFSHA" 'printf "evil; rm -rf /\n" > "$d/tmp/upload-syntax"'
-pre_refused "the IPA is missing" "$up" "$WFSHA" 'rm "$d/tmp/Runner.ipa"'
-pre_refused "the IPA is a symbolic link" "$up" "$WFSHA" 'mv "$d/tmp/Runner.ipa" "$d/tmp/real.ipa"; ln -s real.ipa "$d/tmp/Runner.ipa"'
-run_pre "$up" "$WFSHA"; ! grep -q 'secrets\.\|APPLE_API' "$STEP_upre"; chk "pre-check: the step refers to no secret and no APPLE_API variable" $?
+fixture; UPWS="$FX_WS"; UPHEAD="$FX_HEAD"; UPBASE="$FX_BASE"
+run_pre "$UPWS" "$UPHEAD"
+[ "$PRE_RC" -eq 0 ] && grep -qx 'UPLOAD_SYNTAX=package' "$PRE_DIR/env" && grep -qx "UPLOAD_BUNDLE_ID=$BID" "$PRE_DIR/env" && grep -qx 'UPLOAD_SHORT_VERSION=1.0.5' "$PRE_DIR/env" && grep -qx 'UPLOAD_BUILD=10005005' "$PRE_DIR/env" && grep -qx "UPLOAD_IPA_SHA256=$IPAH" "$PRE_DIR/env" && grep -qx 'APP_APPLE_ID=6753348211' "$PRE_DIR/env" && [ "$(stat -c %a "$PRE_DIR/tmp/asc-private-keys")" = 700 ] && [ -z "$(ls -A "$PRE_DIR/tmp/asc-private-keys")" ] && grep -qx 'operation=sign-verify-and-upload' "$PRE_DIR/evidence/upload-precheck.txt"; chk "pre-check: a complete production authorization and the exact IPA pass; the identity, the digest, the syntax and the PRODUCTION application (read from the record) are handed on, and an empty mode-700 key directory exists" $? "rc=$PRE_RC $(tail -n 3 "$PRE_DIR/stdout")"
+# a gate that passes while the record names another operation never gives an upload (the step reads the operation itself)
+fixture; stubgate "$FX_WS"; pre_refused "a gate that passes while the record's operation is another one (the step reads the operation itself)" "$FX_WS" "$FX_HEAD"
+FIX_NEWER=1 fixture; pre_refused "the tip of production moved on (for example a newer promotion while the run was going)" "$FX_WS" "$FX_HEAD"
+FIX_DEVSTATUS=WITHDRAWN fixture; pre_refused "the authorization was withdrawn on development while the run was going" "$FX_WS" "$FX_HEAD"
+FIX_RECSED='s/^G2S-PRODUCTION-STATUS: AUTHORIZED$/G2S-PRODUCTION-STATUS: WITHDRAWN/' fixture; pre_refused "the record carried by the promotion is withdrawn" "$FX_WS" "$FX_HEAD"
+FIX_RECSED='s/^G2S-PRODUCTION-OPERATION: .*/G2S-PRODUCTION-OPERATION: sign-verify-and-upload /' fixture; pre_refused "an operation line with a trailing space" "$FX_WS" "$FX_HEAD"
+FIX_RECSED='s/^G2S-PRODUCTION-GATE-BLOB: .*/G2S-PRODUCTION-GATE-BLOB: 0000000000000000000000000000000000000000/' fixture; pre_refused "the record names another gate" "$FX_WS" "$FX_HEAD"
+FIX_RECSED='s/^G2S-PRODUCTION-APP-APPLE-ID: .*/G2S-PRODUCTION-APP-APPLE-ID: 6839776198/' fixture; pre_refused "the record names the STAGING application (the IPA could go there)" "$FX_WS" "$FX_HEAD"
+fixture; printf '\n# changed after the authorization\n' >> "$FX_WS/.github/workflows/ios-production-delivery.yml"; pre_refused "the workflow changed after the authorization" "$FX_WS" "$FX_HEAD"
+fixture; printf '\n# changed after the authorization\n' >> "$FX_WS/tool/verify_ipa.py"; pre_refused "a bound tool changed after the authorization" "$FX_WS" "$FX_HEAD"
+FX_BASE="$UPBASE"
+pre_refused "the IPA changed after it was exported and verified (the same size, other bytes)" "$UPWS" "$UPHEAD" 'printf "%s" "SYNTHETIC ipa bytes for the upload tests" > "$d/tmp/Runner.ipa"'
+pre_refused "the digest recorded at the export is another one" "$UPWS" "$UPHEAD" 'printf "ipa_sha256_after_export=%s\n" "$(printf x | shasum -a 256 | cut -d" " -f1)" > "$d/evidence/export-result.txt"'
+pre_refused "the digest recorded after the verification is another one" "$UPWS" "$UPHEAD" 'printf "ipa_sha256_after_verification=%s\n" "$(printf x | shasum -a 256 | cut -d" " -f1)" > "$d/evidence/ipa-digest.txt"'
+pre_refused "the digests are missing" "$UPWS" "$UPHEAD" ': > "$d/evidence/ipa-digest.txt"'
+pre_refused "the verified bundle identifier is another one" "$UPWS" "$UPHEAD" 'sed -i "s/^CFBundleIdentifier=.*/CFBundleIdentifier=com.example.other/" "$d/evidence/v1-identity.txt"'
+pre_refused "the verified bundle identifier is the STAGING application's" "$UPWS" "$UPHEAD" 'sed -i "s/^CFBundleIdentifier=.*/CFBundleIdentifier=com.app.cadenabitcoin.staging/" "$d/evidence/v1-identity.txt"'
+pre_refused "the verified version is another one" "$UPWS" "$UPHEAD" 'sed -i "s/^CFBundleShortVersionString=.*/CFBundleShortVersionString=1.0.6/" "$d/evidence/v1-identity.txt"'
+pre_refused "the verified build number is another one" "$UPWS" "$UPHEAD" 'sed -i "s/^CFBundleVersion=.*/CFBundleVersion=10005006/" "$d/evidence/v1-identity.txt"'
+pre_refused "no upload-tool syntax was probed" "$UPWS" "$UPHEAD" 'rm "$d/tmp/upload-syntax"'
+pre_refused "the probed syntax is something else" "$UPWS" "$UPHEAD" 'printf "evil; rm -rf /\n" > "$d/tmp/upload-syntax"'
+pre_refused "the IPA is missing" "$UPWS" "$UPHEAD" 'rm "$d/tmp/Runner.ipa"'
+pre_refused "the IPA is a symbolic link" "$UPWS" "$UPHEAD" 'mv "$d/tmp/Runner.ipa" "$d/tmp/real.ipa"; ln -s real.ipa "$d/tmp/Runner.ipa"'
+run_pre "$UPWS" "$UPHEAD"; ! grep -q 'secrets\.\|APPLE_API' "$STEP_upre"; chk "pre-check: the step refers to no secret and no APPLE_API variable" $?
 
 # ---- the upload step itself
 UPSEC=""
@@ -807,7 +794,7 @@ run_pkg success
 # 6. The archive validator (F4): behaviour on crafted archives, before and after extraction
 # ============================================================================================================================
 V="$root/tool/validate_handover_archive.py"
-if [ "${HOSTED_SIGNING_QUICK:-0}" != 1 ]; then
+if [ "${PRODUCTION_SIGNING_QUICK:-0}" != 1 ]; then
 av="$tmp/archives"; mkdir -p "$av"
 python3 -I - "$av" <<'PY'
 import io, os, sys, tarfile, gzip
@@ -1002,9 +989,9 @@ run_report() { # SETUP-COMMANDS [SUMMARY_PATH] -> REP_RC, REP_DIR
   REP_DIR="$(mktemp -d -p "$tmp")"; mkdir -p "$REP_DIR/evidence"; ( cd "$REP_DIR" && eval "$1" )
   ( cd "$REP_DIR" && env -i PATH="$PATH" HOME="$HOME" GITHUB_STEP_SUMMARY="${2:-$REP_DIR/summary.md}" bash -e "$STEP_report" > "$REP_DIR/out.txt" 2>&1 ); REP_RC=$?
 }
-run_report ':'; [ "$REP_RC" -eq 0 ] && grep -q '^## iOS hosted signing' "$REP_DIR/summary.md"; chk "report: with no optional evidence file at all (a failed early run) the step succeeds and writes the header" $? "rc=$REP_RC"
+run_report ':'; [ "$REP_RC" -eq 0 ] && grep -q '^## iOS production delivery' "$REP_DIR/summary.md"; chk "report: with no optional evidence file at all (a failed early run) the step succeeds and writes the header" $? "rc=$REP_RC"
 run_report 'echo x > evidence/v9-native.txt'; [ "$REP_RC" -eq 0 ] && grep -q '### v9-native.txt' "$REP_DIR/summary.md"; chk "report: with some optional files and the last one (export-diagnosis.txt) absent -- a SUCCESSFUL run -- the step succeeds" $? "rc=$REP_RC"
-run_report 'for f in export-result ipa-digest v1-identity v4-profile-summary v6-environment v9-native export-diagnosis; do echo "$f" > evidence/$f.txt; done; echo abc > evidence/certificate-sha256.txt'; [ "$REP_RC" -eq 0 ] && grep -q '### export-diagnosis.txt' "$REP_DIR/summary.md" && grep -q 'Signing certificate SHA-256' "$REP_DIR/summary.md"; chk "report: with every optional file present all are reported and the step succeeds" $? "rc=$REP_RC"
+run_report 'for f in export-result ipa-digest v1-identity v4-profile-summary v6-environment v9-native export-diagnosis; do echo "$f" > evidence/$f.txt; done; echo abc > evidence/certificate-sha256.txt'; [ "$REP_RC" -eq 0 ] && grep -q '### export-diagnosis.txt' "$REP_DIR/summary.md" && grep -q '### certificate-sha256.txt' "$REP_DIR/summary.md"; chk "report: with every optional file present all are reported and the step succeeds" $? "rc=$REP_RC"
 run_report ':' "$REP_DIR/no-such-dir/summary.md"; [ "$REP_RC" -ne 0 ]; chk "report: a summary that cannot be written is still a failure (a meaningful reporting failure is not hidden)" $? "rc=$REP_RC"
 
 # V9: the manifest line is informational; the gate lines still fail the step
@@ -1026,8 +1013,8 @@ run_v9 "$OKX" 0 2 yes; [ "$V9_RC" -ne 0 ]; chk "V9 gate: a forbidden name in the
 # 7. Mutations: the dangerous edits of the independent audit (F5) and more, applied to a COPY of the workflow
 # ============================================================================================================================
 echo
-echo "test_ios_hosted_signing_behavior (without mutations): $pass passed, $failed failed"
-if [ "${HOSTED_SIGNING_NO_MUTATIONS:-0}" = 1 ]; then [ "$failed" -eq 0 ]; exit $?; fi
+echo "test_ios_production_signing_behavior (without mutations): $pass passed, $failed failed"
+if [ "${PRODUCTION_SIGNING_NO_MUTATIONS:-0}" = 1 ]; then [ "$failed" -eq 0 ]; exit $?; fi
 mut="$tmp/mut"; mkdir -p "$mut"
 python3 -I - "$wf" "$mut" <<'PY'
 import sys, os, json
@@ -1037,9 +1024,9 @@ CHK = "        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 #
 M = []
 def m(mid, desc, old, new, which=0):
     M.append((mid, desc, old, new, which))
-m("A_authorize_forced_true", "authorization forcibly set to true", 'if [ "$rc" -eq 0 ]; then authorized=true', 'authorized=true; if [ "$rc" -eq 0 ]; then :')
-m("B_recheck_bypassed", "signing authorization re-check bypassed", '|| { echo "::error::Signing is not authorized by the release record. Stopping before any secret is used."; exit 1; }', '|| true')
-m("B2_recheck_gate_not_run", "re-check never runs the gate", '          bash tools/tool/check_signing_authorization.sh --record "$record" --approved-sha', '          true tools/tool/check_signing_authorization.sh --record "$record" --approved-sha')
+m("A_authorize_forced_true", "authorization granted whatever the gate's verdict", '          if [ "$rc" -eq 0 ]; then\n            authorized=true\n', '          if true; then\n            authorized=true\n')
+m("B_recheck_bypassed", "signing authorization re-check bypassed", '|| { echo "::error::Production delivery is not authorized by the production record. Stopping before any secret is used."; exit 1; }', '|| true')
+m("B2_recheck_gate_not_run", "re-check never runs the gate", '          bash tools/tool/check_production_authorization.sh --record "$record" --head "$GITHUB_SHA"', '          true tools/tool/check_production_authorization.sh --record "$record" --head "$GITHUB_SHA"')
 m("C_third_party_action", "a pinned third-party action before the secret step", '      - name: Select Xcode 26.3\n        run: |\n          sudo xcode-select -s "$XCODE_APP/Contents/Developer"\n          actual="$(xcodebuild -version | sed -n \'1s/^Xcode //p\')"\n          echo "xcode=$actual', '      - name: harmless\n        uses: evil/action@0123456789abcdef0123456789abcdef01234567\n      - name: Select Xcode 26.3\n        run: |\n          sudo xcode-select -s "$XCODE_APP/Contents/Developer"\n          actual="$(xcodebuild -version | sed -n \'1s/^Xcode //p\')"\n          echo "xcode=$actual')
 m("D_approved_script_executed", "the signing job executes a script of the approved commit", 'cp tools/tool/verify_artifact.sh "$RUNNER_TEMP/verifier-repo/tool/verify_artifact.sh"', 'cp approved/tool/verify_artifact.sh "$RUNNER_TEMP/verifier-repo/tool/verify_artifact.sh"; bash approved/tool/verify_artifact.sh matrix')
 m("D2_archive_script_executed", "the signing job executes a script from the extracted archive", '          ARCHIVE="$RUNNER_TEMP/archive/Runner.xcarchive"\n', '          ARCHIVE="$RUNNER_TEMP/archive/Runner.xcarchive"\n          bash "$ARCHIVE/run.sh"\n')
@@ -1054,15 +1041,15 @@ m("H_key_file_open_mode", "the key file is not mode 600", '          chmod 600 "
 m("H2_no_umask", "no umask before the key file", '          umask 077\n          unset BASH_ENV', '          unset BASH_ENV')
 m("I2_no_trap", "no trap and no cleanup", "          trap cleanup EXIT\n", "")
 m("J_secret_in_build", "a secret in the build job", '      - name: Resolve dependencies exactly as the lockfiles say\n        run: |', '      - name: Resolve dependencies exactly as the lockfiles say\n        env:\n          X: ${{ secrets.APPLE_API_KEY_ID }}\n        run: |')
-m("K_validation_line_based", "line-based input validation again (sign job)", 'isexact "$APPROVED_SHA" "$re_sha" || { echo "::error::approved_sha must be 40 lower-case hex characters."; fail=1; }\n          isexact "$EXPECTED_VERSION"', 'printf \'%s\' "$APPROVED_SHA" | grep -Eq \'^[0-9a-f]{40}$\' || { echo "::error::approved_sha must be 40 lower-case hex characters."; fail=1; }\n          isexact "$EXPECTED_VERSION"')
-m("L_stale_tip_authorize", "the stale-run check compares the revision with itself (authorize job)", '--workflow-sha "$GITHUB_SHA" --development-tip "$tip" > "$RUNNER_TEMP/gate.txt"', '--workflow-sha "$GITHUB_SHA" --development-tip "$GITHUB_SHA" > "$RUNNER_TEMP/gate.txt"')
-m("L2_stale_tip_recheck", "the stale-run check compares the revision with itself (signing job)", '--tools-root tools --workflow-sha "$GITHUB_SHA" --development-tip "$tip"', '--tools-root tools --workflow-sha "$GITHUB_SHA" --development-tip "$GITHUB_SHA"')
+m("K_validation_line_based", "line-based input validation again (sign job)", 'isexact "$EXPECTED_VERSION" "$re_version" || { echo "::error::The authorized (inherited) version must look like 1.0.5+10005005."; fail=1; }', "printf '%s' \"$EXPECTED_VERSION\" | grep -Eq '^[0-9]+\\.[0-9]+\\.[0-9]+\\+[0-9]+$' || { echo \"::error::The authorized (inherited) version must look like 1.0.5+10005005.\"; fail=1; }")
+m("L_stale_tip_authorize", "the live state is read from the workspace, not from the repository (authorize job)", '--remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"', '--remote .', 0)
+m("L2_stale_tip_recheck", "the live state is read from the workspace, not from the repository (signing job)", '--remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"', '--remote .', 1)
 m("M_extract_before_validate", "the archive is extracted without the member-list check", 'python3 -I tools/tool/validate_handover_archive.py list handover/Runner.xcarchive.tar --top Runner.xcarchive | tee evidence/archive-validate-list.txt\n          [ "${PIPESTATUS[0]}" -eq 0 ] ||', 'true | tee evidence/archive-validate-list.txt\n          [ "${PIPESTATUS[0]}" -eq 0 ] ||')
 m("M2_no_tree_check", "no check of the extracted tree", 'python3 -I tools/tool/validate_handover_archive.py tree "$RUNNER_TEMP/archive" | tee', 'true | tee')
-m("N_download_other_run", "the hand-over is taken from another run", '          name: ios-hosted-unsigned-archive_${{ github.run_id }}-${{ github.run_attempt }}\n          path: handover', '          name: ios-hosted-unsigned-archive_${{ github.run_id }}-${{ github.run_attempt }}\n          run-id: 1\n          github-token: ${{ github.token }}\n          path: handover')
+m("N_download_other_run", "the hand-over is taken from another run", '          name: ios-production-unsigned-archive_${{ github.run_id }}-${{ github.run_attempt }}\n          path: handover', '          name: ios-production-unsigned-archive_${{ github.run_id }}-${{ github.run_attempt }}\n          run-id: 1\n          path: handover', 1)
 m("U_dlc_hash_ignored", "the dlc_wallet hash comparison never fails", 'if [ "$actual" != "$authorized" ]; then', 'if false; then')
 m("U2_dlc_actual_from_record", "the dlc_wallet hash is read from the record on both sides", 'actual="$(shasum -a 256 "$fw" | awk \'{print $1}\')"', 'actual="$authorized"')
-m("U4_dlc_env_override", "an environment variable may substitute the authorized hash", 'authorized="$(bash tools/tool/check_signing_authorization.sh --print-field G2S-DLC-WALLET-SHA256 --record "$record" --tools-root tools)"; rc=$?', 'authorized="${DLC_WALLET_SHA256:-$(bash tools/tool/check_signing_authorization.sh --print-field G2S-DLC-WALLET-SHA256 --record "$record" --tools-root tools)}"; rc=$?')
+m("U4_dlc_env_override", "an environment variable may substitute the authorized hash", 'authorized="$(bash tools/tool/check_production_authorization.sh --print-field G2S-PRODUCTION-DLC-WALLET-SHA256 --record "$record" --tools-root tools)"; rc=$?', 'authorized="${DLC_WALLET_SHA256:-$(bash tools/tool/check_production_authorization.sh --print-field G2S-PRODUCTION-DLC-WALLET-SHA256 --record "$record" --tools-root tools)}"; rc=$?')
 m("U5_dlc_step_exits_early", "the dlc_wallet step exits successfully before comparing", '          fw="$ARCHIVE/Products/Applications/Runner.app/Frameworks/dlc_wallet.framework/dlc_wallet"\n', '          fw="$ARCHIVE/Products/Applications/Runner.app/Frameworks/dlc_wallet.framework/dlc_wallet"\n          exit 0\n')
 def block(mid, desc, start, end, new):
     global src
@@ -1078,14 +1065,14 @@ m("W7_v9_gate_suppressed", "a blanket || true suppresses the V9 security verdict
 m("O_upload_added", "an upload step in the signing job", '      - name: Fix the IPA digest again (integrity of the file that was verified)', '      - name: upload\n        run: xcrun altool --upload-app -f "$IPA" --apiKey x\n      - name: Fix the IPA digest again (integrity of the file that was verified)')
 m("O2_destination_upload", "the export destination is upload", '<key>destination</key><string>export</string>', '<key>destination</key><string>upload</string>')
 m("P_build_number_managed", "Xcode may manage the build number", '<key>manageAppVersionAndBuildNumber</key><false/>', '<key>manageAppVersionAndBuildNumber</key><true/>')
-m("Q_ref_not_checked", "the signing job no longer insists on development", '[ "$GITHUB_REF" = "refs/heads/development" ] || { echo "::error::Hosted signing runs only from refs/heads/development."; fail=1; }', ':')
+m("Q_ref_not_checked", "the signing job no longer insists on production", '[ "$GITHUB_REF" = "refs/heads/production" ] || { echo "::error::Production delivery runs only from refs/heads/production."; fail=1; }', ':')
 m("R_secret_wholesale", "the whole secret context is passed", 'APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}', 'APPLE_API_ISSUER_ID: ${{ secrets.APPLE_API_ISSUER_ID }}\n          ALL: ${{ toJSON(secrets) }}')
 m("S_verifier_repo_is_approved", "the verifier is pointed at the approved checkout again", '--repo "$VERIFIER_REPO"', '--repo approved')
 m("T_environment_dropped", "the protected environment is dropped", '    environment: ios-hosted-signing\n', '')
 # Phase 7C: the evidence capture and the failed-export distribution log
 m("X1_capture_not_always", "the capture step no longer runs after a failed step", '        if: always()\n        run: |\n          set -uo pipefail\n          set +e\n          mkdir -p evidence/v8-capture', '        run: |\n          set -uo pipefail\n          set +e\n          mkdir -p evidence/v8-capture')
 m("X2_capture_continue_on_error", "the capture step is continue-on-error", '      - name: Capture the Info.plist and DER entitlements evidence (V8 diagnostics; read-only, decides nothing)\n        if: always()\n', '      - name: Capture the Info.plist and DER entitlements evidence (V8 diagnostics; read-only, decides nothing)\n        if: always()\n        continue-on-error: true\n')
-m("X3_capture_never_fails", "the capture step always exits 0 (a missing IPA is silent)", '          exit $?\n\n      - name: Seal the evidence', '          exit 0\n\n      - name: Seal the evidence')
+m("X3_capture_never_fails", "the capture step always exits 0 (a missing IPA is silent)", '          exit $?\n\n      # Traceability: ONE text file', '          exit 0\n\n      # Traceability: ONE text file')
 m("X4_capture_has_secret", "the capture step is given a secret", '      - name: Capture the Info.plist and DER entitlements evidence (V8 diagnostics; read-only, decides nothing)\n        if: always()\n', '      - name: Capture the Info.plist and DER entitlements evidence (V8 diagnostics; read-only, decides nothing)\n        if: always()\n        env:\n          K: ${{ secrets.APPLE_API_KEY_ID }}\n')
 m("X5_log_stale_accepted", "a distribution log older than this export run is accepted", 'if os.stat(log).st_mtime < os.stat(marker).st_mtime:', 'if False:')
 m("X6_log_dir_link_accepted", "a distribution log bundle that is a link is accepted", 'if os.path.islink(path) or not os.path.isdir(path):', 'if not os.path.isdir(path):')
@@ -1106,9 +1093,9 @@ m('UP3_operation_not_required', 'any passing authorization grants the upload (th
 m('UP4_output_missing', 'the authorize job no longer exposes upload_authorized', '      upload_authorized: ${{ steps.gate.outputs.upload_authorized }}\n', '')
 m('UP5_validation_failure_ignored', 'an upload is attempted after a failed validation', '          if [ "$proceed" -eq 1 ]; then\n            # 2. Upload THE SAME file, once.', '          if true; then\n            # 2. Upload THE SAME file, once.')
 m('UP6_digest_not_compared', 'the pre-check no longer compares the IPA with the verified digests', '[[ "$now" =~ $re_hex64 ]] && [ "$now" = "$exported" ] && [ "$now" = "$verified" ] || fail', 'true || fail')
-m('UP7_gate_verdict_ignored', "the pre-check ignores the gate's verdict", '|| { cat "$RUNNER_TEMP/upload-gate.txt"; fail "The release record no longer authorizes this run."; }', '|| true')
-m('UP8_operation_not_rechecked', "the pre-check does not re-read the record's operation", '[ "$op" = "sign-verify-and-upload" ] || fail "The release record\'s operation is \'$op\', not sign-verify-and-upload."', 'true')
-m('UP9_stale_tip_precheck', 'the pre-check compares the revision with itself instead of the live tip', '--workflow-sha "$GITHUB_SHA" --development-tip "$tip" > "$RUNNER_TEMP/upload-gate.txt"', '--workflow-sha "$GITHUB_SHA" --development-tip "$GITHUB_SHA" > "$RUNNER_TEMP/upload-gate.txt"')
+m('UP7_gate_verdict_ignored', "the pre-check ignores the gate's verdict", '|| { cat "$RUNNER_TEMP/upload-gate.txt"; fail "The production record no longer authorizes this run."; }', '|| true')
+m('UP8_operation_not_rechecked', "the pre-check does not re-read the record's operation", '[ "$op" = "sign-verify-and-upload" ] || fail "The production record\'s operation is \'$op\', not sign-verify-and-upload."', 'true')
+m('UP9_stale_tip_precheck', 'the live state is read from the workspace, not from the repository (pre-check)', '--remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"', '--remote .', 2)
 m('UP10_key_text_stays_in_env', "the key text stays in the environment of the upload step's processes", '          unset APPLE_API_KEY_P8\n          chmod 600 "$KEYFILE" 2>/dev/null\n', '          :\n          chmod 600 "$KEYFILE" 2>/dev/null\n')
 m('UP11_upload_env_not_stripped', "altool's upload runs with the secrets in its environment", '            env -u APPLE_API_KEY_P8 -u APPLE_API_KEY_ID -u APPLE_API_ISSUER_ID xcrun altool "${UPLOAD[@]}"', '            xcrun altool "${UPLOAD[@]}"')
 m('UP12_validate_env_not_stripped', "altool's validation runs with the secrets in its environment", '          env -u APPLE_API_KEY_P8 -u APPLE_API_KEY_ID -u APPLE_API_ISSUER_ID xcrun altool "${VALIDATE[@]}"', '          xcrun altool "${VALIDATE[@]}"')
@@ -1146,8 +1133,9 @@ PY
 caught=0; missed=0
 run_mutation() { # ID -> writes $mut/ID.result
   local mid="$1" r1 r2
-  HOSTED_SIGNING_WORKFLOW="$mut/$mid.yml" HOSTED_SIGNING_NO_MUTATIONS=1 HOSTED_SIGNING_QUICK=1 bash "$self" >"$mut/$mid.out" 2>&1; r1=$?
-  HOSTED_SIGNING_WORKFLOW="$mut/$mid.yml" bash "$root/tool/test_ios_hosted_signing.sh" >"$mut/$mid.static.out" 2>&1; r2=$?
+  PRODUCTION_DELIVERY_WORKFLOW="$mut/$mid.yml" PRODUCTION_SIGNING_NO_MUTATIONS=1 PRODUCTION_SIGNING_QUICK=1 bash "$self" >"$mut/$mid.out" 2>&1; r1=$?
+  PRODUCTION_DELIVERY_WORKFLOW="$mut/$mid.yml" bash "$root/tool/test_ios_production_signing_static.sh" >"$mut/$mid.static.out" 2>&1; r2=$?
+  if [ "$r2" -eq 0 ]; then PRODUCTION_DELIVERY_WORKFLOW="$mut/$mid.yml" bash "$root/tool/test_ios_production_delivery.sh" >"$mut/$mid.delivery.out" 2>&1; r2=$?; fi
   echo "$r1 $r2" > "$mut/$mid.result"
 }
 jobs_n=0
@@ -1167,5 +1155,5 @@ done < <(python3 -I -c "
 import json
 for mid,desc,st in json.load(open('$mut/list.json')): print('%s\t%s\t%s' % (mid, desc, 'true' if st else 'false'))")
 echo
-echo "test_ios_hosted_signing_behavior: $pass passed, $failed failed ($caught mutations caught, $missed escaped)"
+echo "test_ios_production_signing_behavior: $pass passed, $failed failed ($caught mutations caught, $missed escaped)"
 [ "$failed" -eq 0 ]

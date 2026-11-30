@@ -175,7 +175,7 @@ Four words state how far a requirement has come. They are used by this page, by 
 
 | Release authorization (production, iOS)
 | Current, withdrawn
-| The workflow `ios-hosted-signing.yml` runs only by hand. Its gate reads `docs/release-records/ios-1.0.4-1000035.md`, status `WITHDRAWN`. Upload exists behind the gate (PR #134); the workflow's name still says "no upload" (`REC-05`). The production pipeline is not operationally complete. The authorization data still sits inside the narrative record and the gate parses its prose (the `Record Status` line, the `APPROVED_SHA` row and the decision table). Step P2 changed none of this.
+| The manual workflow `ios-hosted-signing.yml` was **retired from `development`** in package 5 of step P9 (Issue #171, PRD-16); it is still on `staging`. Its gate reads `docs/release-records/ios-1.0.4-1000035.md`, status `WITHDRAWN`. The replacement `.github/workflows/ios-production-delivery.yml` exists on `development` (not on `staging` or `production`): a push to `production` starts it, it takes no input and nothing has ever run it; the production authorization stays `WITHDRAWN` and the gate fails closed (`DEC-41`). The production pipeline is not operationally complete. The authorization data still sits inside the narrative record and the gate parses its prose (the `Record Status` line, the `APPROVED_SHA` row and the decision table). Step P2 changed none of this.
 | Production workflows, gate and record separation (W4, P9): `PRD-01`, `PRD-05`, `PRD-11`, `PRD-16`, `DOC-03`; the whole range `PRD-00` to `PRD-20` is accounted for in STA-02.
 
 | Temporary Apple credentials
@@ -275,9 +275,14 @@ Merging an implementation change into `development` does not change the workflow
 | Absent
 
 | Production iOS signing (`ios-hosted-signing.yml`, its gate, the `1.0.4` record)
-| Present; manual only; the environment is restricted to `development`; the record is `WITHDRAWN`
-| The workflow file is present but cannot sign: its own gate accepts only a run from `development`, and the environment's branch restriction is `development`
+| The workflow is retired (package 5); its gate remains as the strict record parser; the `1.0.4` record is present as history; the environment is restricted to `development`
+| The workflow file is still present but cannot sign: its own gate accepts only a run from `development`, where it no longer exists, and the environment's branch restriction is `development`
 | The workflow is absent; the `1.0.4` record is present as history
+
+| Production iOS delivery (`ios-production-delivery.yml`, `check_production_authorization.sh`, `production_inheritance.py`, `production.record`)
+| Present (package 5); starts on a push to `production`; no run has happened; the record is `WITHDRAWN` and the gate fails closed (`DEC-41`)
+| Absent until a promotion carries it (the first one is the activation promotion, `DP-01`)
+| Absent until the second promotion
 
 | `build-variants` (compile validation)
 | Present; manual runs only
@@ -308,12 +313,12 @@ The two staging items listed here at P1 (`REC-12`, and the header that said the 
 | Location | Stale statement | Window
 
 | `.github/workflows/ios-hosted-signing.yml`, name and job name
-| "sign and verify only; no upload". Gated upload exists (`REC-05`).
-| W4
+| "sign and verify only; no upload". Gated upload exists (`REC-05`). **Retired in package 5; the copy on `staging` is history.**
+| W4 (done by retirement)
 
 | `.github/workflows/ios-hosted-signing.yml`, comment before `environment: ios-hosted-signing`
-| "No required reviewers". `docs/IOS_HOSTED_SIGNING.md` section 4 lists the required reviewers of that environment. The actual setting of the production environment is not verified by P1.
-| W4
+| "No required reviewers". `docs/IOS_HOSTED_SIGNING.md` section 4 lists the required reviewers of that environment. The actual setting of the production environment is not verified by P1. **Retired in package 5; the replacement states the required reviewers.**
+| W4 (done by retirement)
 |===
 
 === Production-side items for W4 (not changed by P2)
