@@ -136,7 +136,8 @@ setup() { # $1 name $2 fw mode $3 fw content $4 production pin ('' = no line) $5
   local w="$tmp/$1"; rm -rf "$w"; mkdir -p "$w/config/release/authorization" "$w/runner_temp" "$w/evidence"
   cp -R "$root/tool" "$w/tool"
   cp -R "$root/.github" "$w/.github"
-  cp "$rec" "$w/config/release/authorization/production.record"
+  # The committed record may be WITHDRAWN (no pin line) or AUTHORIZED (one pin line): the fixture takes the committed record WITHOUT its pin line, so that the pin of the case is the only one
+  grep -v '^G2S-PRODUCTION-DLC-WALLET-SHA256:' "$rec" > "$w/config/release/authorization/production.record"
   [ -z "$4" ] || printf 'G2S-PRODUCTION-DLC-WALLET-SHA256: %s\n' "$4" >> "$w/config/release/authorization/production.record"
   cp "$root/config/release/authorization/staging.record" "$w/config/release/authorization/staging.record"
   [ -z "${5:-}" ] || sed -E -i "s/^G2S-STAGING-DLC-WALLET-SHA256: .*/G2S-STAGING-DLC-WALLET-SHA256: $5/" "$w/config/release/authorization/staging.record"
