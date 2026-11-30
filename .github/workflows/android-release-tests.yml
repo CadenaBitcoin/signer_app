@@ -100,7 +100,9 @@ jobs:
   ios-signing-security:
     name: iOS signing security tests (gate, archive validator, workflow behaviour and mutations)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # 60, not 30: the behaviour test of the production delivery's signing steps (87 mutations, and the authorization wiring against real git remotes) takes about 24 minutes on
+    # the runner, twice the retired workflow's, and the whole job about 45; the run of PR #176 was cancelled by the former limit while it was still passing.
+    timeout-minutes: 60
     steps:
       - name: Checkout exact commit (the pull request merged into its base)
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
