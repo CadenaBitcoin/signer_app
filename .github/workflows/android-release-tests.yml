@@ -133,6 +133,11 @@ jobs:
       - name: Test the staging delivery workflow, static rules, parity with the production workflow, and the Android staging APK delivery
         run: tool/test_ios_staging_delivery.sh
 
+      # The automatic iOS PRODUCTION delivery (Issues #54, #171; step P9): its authorization gate against real throwaway git remotes. The gate cannot authorize
+      # anything yet (no workflow, no inheritance tool, no acceptance policy); the test shows the real gate refusing, and the authorized path only on a patched copy.
+      - name: Test the production authorization gate (record lines, bound blobs, live withdrawal, staging-to-production source, identical content, fail-closed policy)
+        run: tool/test_check_production_authorization.sh
+
       # The credential-free preflight of the staging archive (Issues #54, #71): no secret, no signing, no upload, and the same archive steps as the delivery's build job.
       - name: Test the staging archive preflight (workflow shape, equivalence with the delivery build, comparison behaviour)
         run: tool/test_ios_staging_preflight.sh
