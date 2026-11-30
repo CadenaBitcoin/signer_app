@@ -14,7 +14,8 @@ set -uo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 wf="${STAGING_DELIVERY_WORKFLOW:-$root/.github/workflows/ios-staging-delivery.yml}"
-prod="$root/.github/workflows/ios-hosted-signing.yml"
+# The retired manual hosted-signing workflow (PRD-16), as the frozen copy that keeps its blob identity: the reference that the staging delivery was compared with.
+prod="$root/tool/fixtures/ios-hosted-signing.before-retirement.yml.txt"
 acv="$root/.github/workflows/android-ci-validation.yml"
 pass=0; failed=0
 ok() { pass=$((pass + 1)); echo "ok   $1"; }
@@ -182,7 +183,7 @@ done
 echo "== the production workflow is untouched"
 want_blob="$(bash "$root/tool/check_signing_authorization.sh" --print-field G2S-WORKFLOW-BLOB --record "$root/docs/release-records/ios-1.0.4-1000035.md" --tools-root "$root" 2>/dev/null)"
 have_blob="$(git hash-object "$prod")"
-[ -n "$want_blob" ] && [ "$want_blob" = "$have_blob" ]; chk "ios-hosted-signing.yml is byte-identical to the blob its production release record binds ($have_blob)" $? "record names '$want_blob'"
+[ -n "$want_blob" ] && [ "$want_blob" = "$have_blob" ]; chk "the frozen copy of the retired ios-hosted-signing.yml is byte-identical to the blob its production release record binds ($have_blob)" $? "record names '$want_blob'"
 trg="$(grep -vE '^[[:space:]]*#' "$prod" | sed -n '/^on:/,/^permissions:/p' | grep -E '^  [a-z_]+:' | tr -d ' :' | tr '\n' ' ')"
 [ "$trg" = "workflow_dispatch " ]; chk "and it is still manual-only (found: $trg)" $?
 

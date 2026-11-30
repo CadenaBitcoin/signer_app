@@ -54,7 +54,7 @@ ifndef::docsdir[:docsdir: ../]
 
 | Production iOS signing and upload
 | Part of the promotion delivery, gated by the authorization, with the protected environment.
-| `ios-hosted-signing.yml` runs **only by hand** (`workflow_dispatch`) with typed inputs (approved commit, content reference, expected version, certificate fingerprint). Its defaults still name the `1.0.4+1000035` release. Its gate reads `docs/release-records/ios-1.0.4-1000035.md` on `development`; the record is `WITHDRAWN`.
+| **Implemented in package 5 of P9 (Issue #171), on `development` only:** `.github/workflows/ios-production-delivery.yml` starts on a push to `production`, takes no input, runs `tool/check_production_authorization.sh` and `tool/production_inheritance.py`, applies the inherited number with `tool/magic.py apply`, builds, signs, verifies and uploads the same IPA; no workflow run has ever happened. It reaches `production` only by the two promotions. The manual `ios-hosted-signing.yml` (typed inputs, gate on the Markdown record `docs/release-records/ios-1.0.4-1000035.md`, `WITHDRAWN`) is **retired from `development`** (PRD-16); it remains on `staging` until a promotion removes it, and its frozen copy keeps its blob identity (`tool/fixtures/ios-hosted-signing.before-retirement.yml.txt`).
 
 | Protected signing environment
 | The environment's deployment restriction must match the branch that runs the delivery.
@@ -97,7 +97,7 @@ ifndef::docsdir[:docsdir: ../]
 | `UNR-01` (a), (b), (c): signing identity, key custody, update continuity, access policy (Google Play signing key rotation, #66).
 
 | Production iOS IPA (`PRD-07`, `PRD-04`)
-| `ios-hosted-signing.yml`: unsigned archive, cloud-managed signing, verification V1 to V9, upload of the same IPA behind the gate (the older sibling of `ios-staging-delivery.yml`; the parity between the two is tested). `tool/verify_ipa.py`, `tool/ipa_inspect.py`, `tool/validate_handover_archive.py`. Produced `1.0.4+1000035` to internal TestFlight (authorization E, consumed).
+| `ios-production-delivery.yml` (package 5): the structure of `ios-staging-delivery.yml` with the production identity, and the same text for every step that holds a secret or judges the IPA (checked against the staging delivery and against the frozen copy of the retired `ios-hosted-signing.yml`, which signed and uploaded `1.0.4+1000035` to internal TestFlight, authorization E, consumed). `tool/verify_ipa.py`, `tool/ipa_inspect.py`, `tool/validate_handover_archive.py`. The export is a normal App Store Connect distribution: `testFlightInternalTestingOnly` is false, and the options used are read back and kept in the evidence.
 | *Extend.* The signing, verification and upload steps are reusable as text. The trigger, the inputs and the authorization binding must change for a promotion (replace); the staging workflow's job structure (`authorize`, `inherit`, `build`, `sign`) is the pattern.
 | The production native-framework preflight and pin (`PRD-04`); production destination restrictions (`PRD-07`); the Apple deployment-target and SDK requirements of April 2027 (warnings 90725 and 90068).
 
@@ -132,7 +132,7 @@ ifndef::docsdir[:docsdir: ../]
 | The corrected workflow has not yet been exercised by an actual promotion into `staging` or `production`.
 
 | Replacement of the manual production delivery path (`PRD-16`)
-| `.github/workflows/ios-hosted-signing.yml`: `workflow_dispatch` only, present on `development` and `staging` and absent from `production`; it runs only from `development`, its environment `ios-hosted-signing` is restricted to `development`, and its record is `WITHDRAWN`.
+| `.github/workflows/ios-hosted-signing.yml`: `workflow_dispatch` only; **retired from `development` by package 5** (it remains on `staging`, absent from `production`, until a promotion removes it). It could run only from `development`, its environment `ios-hosted-signing` is restricted to `development`, and its record is `WITHDRAWN`.
 | *Replace.* It must not survive as an alternative that bypasses the new authorization (`PRD-16`). Reusable components (the sign, verify and upload steps, the verifiers) may be kept.
 | The replacement, the order of retiring the old path and changing the environment (<<prod-environment>>, which states a proposal), W4. Nothing exists yet that could replace it. **Prerequisite done (package 3, Issue #171):** the strict record parser no longer needs this workflow to exist, so deleting it breaks no parser consumer (the staging gate, the production gate, the credential tool); its own gate, tests and record binding are what retirement still has to handle.
 
@@ -211,8 +211,8 @@ The three kinds of verification are not interchangeable:
 | The CTO's reconfirmation of the production identities.
 
 | `PRD-04` native-framework pin
-| Only the staging pin. The `1.0.4` pin (`9a2d1d98...`) is historical.
-| CF: a production-flavor preflight without secrets, whose result is proposed to the reviewed authorization and not accepted from the artifact itself.
+| Only the staging pin. The `1.0.4` pin (`9a2d1d98...`) is historical. **Package 5:** the workflow `ios-production-archive-preflight.yml` (manual, on `development`, no secret) makes the production archive with the delivery's own build steps and reports the hash an authorization would name (`REPORTED`, `MATCH` or `DIFFERENT`); the delivery enforces the pin of the production record before any secret. It has not been run.
+| CF: a production-flavor preflight without secrets, whose result is proposed to the reviewed authorization and not accepted from the artifact itself: **done** (`tool/test_ios_production_preflight.sh`, 69 checks); the first real run is outstanding.
 | The pin equals the framework of the real archive.
 | `UNR-07` for provenance, not for the pin.
 
@@ -283,14 +283,14 @@ The three kinds of verification are not interchangeable:
 | Retention decisions for the AAB and the IPA.
 
 | `PRD-16` replacement of the manual path
-| `ios-hosted-signing.yml`, see the mechanism table.
-| CF: a static test that exactly one workflow can use the production signing environment and that none can be started by hand; the legacy workflow retired in the same reviewed change as its replacement is introduced.
+| `ios-hosted-signing.yml` was retired from `development` in package 5; the replacement is `ios-production-delivery.yml` (see the mechanism table). The retired file remains on `staging` until a promotion removes it.
+| CF: a static test that exactly one workflow can use the production signing environment and that none can be started by hand: **done** (`tool/test_ios_production_delivery.sh`); the frozen copy of the retired workflow keeps its blob identity and the staging test still compares against it.
 | None.
 | W4; <<prod-environment>>.
 
 | `PRD-17` version inheritance
-| Staging only.
-| CF: inheritance tests (an override is rejected, missing or inconsistent evidence refuses) and an independent extraction of the version from each finished artifact.
+| `tool/production_inheritance.py` (package 2) and the delivery workflow's `inherit` and `build` jobs (package 5): the inherited number is applied to the runner's `pubspec.yaml` only, and the same number is checked in the archive, in the signed IPA and in the upload. Staging only demonstrated live.
+| CF: inheritance tests (an override is rejected, missing or inconsistent evidence refuses) and an independent extraction of the version from each finished artifact: **done for the IPA** (V1 against the inherited version, the pre-check before the upload); the Android artifacts are a later package.
 | The finished real artifacts carry the inherited version.
 | `UNR-06` for what has been accepted.
 
@@ -312,6 +312,41 @@ The three kinds of verification are not interchangeable:
 | Real outcomes.
 | `UNR-09`, `FQ-11`.
 |===
+
+[[prod-ios-delivery]]
+== Automatic production iOS delivery: what exists, what was shown, what is missing (package 5 of P9)
+
+`.github/workflows/ios-production-delivery.yml` (Issues #54, #171) starts on a push to `production`, takes no input and has no manual start. Four jobs, as in the staging delivery: `authorize` (the production gate), `inherit` (`tool/production_inheritance.py`), `build` (one unsigned archive of the production flavor) and `sign` (the protected environment `ios-hosted-signing`: export and cloud-managed signing, verification V1 to V9 pinned on the recorded certificate and the production native-library pin, then the validation and the upload of the same IPA with `altool` to the application named in the production record, which the gate requires to be the production application). It allocates nothing, creates no tag or release, assigns no tester, submits nothing for App Review and releases nothing: the upload is where it ends. The export is a normal App Store Connect distribution (`testFlightInternalTestingOnly` false), the options actually used are read back and kept in the delivery evidence, and a build exported otherwise is refused before any verification.
+
+[cols="2,5",options="header"]
+|===
+| Category | Content
+
+| Implemented
+| The workflow; the production archive preflight (`ios-production-archive-preflight.yml`, PRD-04); the retirement of the manual `ios-hosted-signing.yml` from `development` (PRD-16); the export-options check and evidence; the production delivery record (`evidence/delivery-record.txt`); the registration of the new workflows with the credential tool's run detection.
+
+| Verified credential-free
+| Trigger, identity and authorization wiring (real git remotes, a copy of the gate without its policy refusal); every step that holds a secret or judges the IPA is the staging delivery's text and the retired workflow's text (`tool/test_ios_production_delivery.sh`); the signing, verification and upload steps run with synthetic credentials and stubs (`tool/test_ios_production_signing_behavior.sh`, the former hosted-signing tests moved over, with their 87 mutations); the preflight (`tool/test_ios_production_preflight.sh`); the export-options check on synthetic plists.
+
+| Demonstrated live, by other workflows
+| The signing, verification and upload steps, as text: the retired manual workflow signed and uploaded `1.0.4+1000035` (run `45221165334`); the staging delivery did so twice with an inherited version (`10005002`, `10005005`, the second with the order of `DEC-28`). The production build and archive steps: the manual workflow built the production archive of `1.0.4`.
+
+| Requires live verification (never run)
+| The workflow itself, on GitHub; the production archive's native-framework hash and its equality with the pin; Apple's acceptance of the export under the production application and its processing; **that the uploaded build is eligible for App Review** (it is exported as a normal distribution, but no build of this procedure has been shown in App Store Connect to be selectable for review or an external group, and the export-compliance answer (`X1`) is still asked per build because `Info.plist` has no `ITSAppUsesNonExemptEncryption`); the refusal of the workflow at its first push (`DP-01`).
+
+| Remaining activation and authorization prerequisites
+| The acceptance policy (`UNR-06`, recorded in the gate: `DEC-41`); the CTO's written, version-bound decision and the reviewed record pull request (P10), with the production native-library pin from the preflight, the recorded certificate and the blobs; an accepted staging delivery whose evidence is in the staging history that is promoted; the activation promotions (`DP-01`); the change of the deployment branch of `ios-hosted-signing` to `production` (`DP-06`, S5); the credential arrangement (`UNR-02`) and the provisioning before the merge (`DEC-28`); the consumption decisions of `UNR-09` for anything beyond Chapter 3's conservative default.
+|===
+
+[[prod-first-upload]]
+=== Before the first automatic production IPA upload
+
+. Merge the promotion `development` to `staging` (carries the workflow, its gate, the tools, the retirement of the legacy workflow and the delivery evidence). The staging delivery refuses at `authorize` while its record is `WITHDRAWN` (first live observation of that refusal).
+. Run `ios-production-archive-preflight.yml` on `development`; record the reported hash as the production pin in the authorizing pull request.
+. The CTO records the acceptance policy (`UNR-06`) in the gate in a reviewed change (`DEC-41`), and accepts one specific staging delivery in writing.
+. The CTO changes the deployment branch of `ios-hosted-signing` to `production` (`DP-06`) after the activation promotion `staging` to `production` (`DP-01`) has shown the refusal of the withdrawn record.
+. The reviewed record pull request (P10) sets the production record for one delivery: version, accepted staging commit, certificate, pin, blobs and the decision comment; it is promoted through `staging` to `production`; the CTO provisions the three credentials and verifies them before the final merge (`DEC-28`), approves the deployment and removes the credentials.
+. After the upload: App Store Connect processing, the export-compliance answer, and the person's own steps (tester assignment, App Review, release) that this workflow never takes.
 
 [[prod-distribution]]
 == Distribution and publication: four different operations
@@ -361,7 +396,7 @@ The documents use "release", "upload" and "publication" loosely. The specificati
 * A push to `staging` starts `ios-staging-delivery.yml`. If the record is not `AUTHORIZED`, its `authorize` job fails on purpose ("The iOS staging application was NOT delivered") and `inherit`, `build` and `sign` do not run; no secret is read and nothing is consumed, because consumption is defined only for a version that reached `staging` under an `AUTHORIZED` record (`tool/staging_inheritance.py`). This was designed and tested, but never observed live: all four earlier runs of that workflow had an `AUTHORIZED` record.
 * A push to `staging` also starts the Android and iOS validation builds, `build-variants` and the analysis workflow; none delivers anything.
 * A push to `production` today starts only `build-variants`, which compiles the three production variants, debug-signed and not distributable. `production` has no signing workflow, no Magic, no credential tool and none of the steps P2 to P6 (xref:{docsdir}70-state/as-built.adoc#sta-activation[the activation table of STA-01]).
-* The legacy signing workflow is on `development` and `staging`, runs only from `development`, and its environment `ios-hosted-signing` is restricted to `development`.
+* The legacy signing workflow `ios-hosted-signing.yml` was retired from `development` (package 5) and is still on `staging`; it can be started only from `development`, where it no longer exists, so it cannot run. Its environment `ios-hosted-signing` is restricted to `development`, which the replacement (a push to `production`) cannot use until the CTO changes that setting (S5, `DP-06`).
 * `development` and `staging` have identical application content (`lib`, `ios`, `android`, `flutter_plugin`, `pubspec.yaml`, `pubspec.lock`, `config/build`). `production` is `1.0.4+1000035` and 130 commits behind `staging`; a merge of `staging` into it is clean.
 * `staging` carries a copy of the staging record that says `AUTHORIZED` (history); a promotion from `development` replaces it with the `WITHDRAWN` file.
 
@@ -384,7 +419,7 @@ The documents use "release", "upload" and "publication" loosely. The specificati
 | Read-only. Repeated, not assumed.
 
 | S1
-| The W4 packages are merged into `development` by reviewed pull requests. The replacement production workflow and gate are added and the legacy `ios-hosted-signing.yml` is retired in the same reviewed change (no two signing paths, <<prod-environment>>); `production.record` is added as `WITHDRAWN` (done in package 1, together with its gate, which no workflow runs yet); shared bound tools are changed only with the staging bindings refreshed (the one shared change so far, the parser decoupling of package 3, is accounted for in `STA-01`).
+| The W4 packages are merged into `development` by reviewed pull requests. The replacement production workflow and gate are added and the legacy `ios-hosted-signing.yml` is retired (no two signing paths, <<prod-environment>>; the gate and record in package 1, the parser decoupling in package 3, the workflow and the retirement in package 5); `production.record` is added as `WITHDRAWN` (done in package 1, together with its gate, which no workflow runs yet); shared bound tools are changed only with the staging bindings refreshed (the one shared change so far, the parser decoupling of package 3, is accounted for in `STA-01`).
 | CTO: review and merge of each pull request. The staging record stays `WITHDRAWN`.
 
 | S2

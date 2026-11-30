@@ -63,7 +63,8 @@ STAGING_RECORD = "config/release/authorization/staging.record"
 STAGING_GATE = "tool/check_staging_authorization.sh"
 # Declared here only until WP-A2 provides the infrastructure declaration (INF-01): the one deployment branch each signing environment accepts.
 ENV_BRANCH = {"staging": "staging", "production": "development"}
-SIGNING_WORKFLOWS = (".github/workflows/ios-staging-delivery.yml", ".github/workflows/ios-hosted-signing.yml")
+# The retired manual hosted-signing workflow stays listed: a run of it may still be in flight, and it still exists on `staging` until a promotion removes it.
+SIGNING_WORKFLOWS = (".github/workflows/ios-staging-delivery.yml", ".github/workflows/ios-production-delivery.yml", ".github/workflows/ios-hosted-signing.yml")
 
 EX_OK, EX_USAGE, EX_READINESS, EX_STATE, EX_PERMISSION, EX_TARGET, EX_PROVISION, EX_CLEANUP, EX_INTERNAL = 0, 2, 10, 11, 12, 13, 14, 15, 70
 
