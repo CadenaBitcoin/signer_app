@@ -7,9 +7,11 @@
 # WHAT STARTS IT. A push to `production`, which is what a merged pull request produces (the branch rules allow a pull request with a Maintainers review and a merge commit
 # only). Nobody dispatches anything and nothing is typed: the merge starts the run, and the credential-free jobs (authorize, inherit, build) run by themselves. There is NO
 # manual trigger and no input: a manual path would be a way to deliver something that was not promoted, and a typed version would be a way to allocate one. A failed delivery
-# is repaired by a new Magic build, a new staging delivery, a new acceptance, a new written decision and a reviewed record pull request, never by GitHub's Re-run (which the
-# gate refuses as soon as `production` has moved, and which could upload twice). UNR-09 (partial delivery and recovery) is NOT decided by this workflow; Chapter 3's
-# conservative default applies unchanged.
+# is never repaired by GitHub's Re-run (which the gate refuses as soon as `production` has moved, and which could upload twice). A version and a build number identify an
+# accepted RELEASE, not a build attempt (UNR-09, DEC-45): an operational failure that needs no change of the accepted application content (a lost connection, a runner
+# failure, a missing credential or authorization) is recovered by a freshly authorized promotion of the SAME version and build number, after the CTO's written statement that
+# the earlier attempt did not deliver and has been reconciled against App Store Connect (tool/production_inheritance.py judges it; a delivered version is never replaced, an
+# unresolved attempt blocks). A change of the accepted application content starts again at development (DEC-40): a new Magic build, a new staging delivery, a new acceptance.
 #
 # THE APPROVAL AND THE CREDENTIAL (DEC-28). The `sign` job waits for the approval of the protected environment `ios-hosted-signing` (required reviewers; its deployment
 # branch must be `production`, a GitHub setting of the release authority, DP-06). The three Apple secrets are NOT stored: the CTO provisions them by hand and verifies them
@@ -28,8 +30,9 @@
 # staging delivery and the version, the production bundle ID and Apple application, the Apple team, the recorded signing certificate, the PRODUCTION native-library pin
 # (PRD-04; the staging pin is not used) and the blobs of this workflow, of the gate and of the tools. What cannot be known (the merge commit) is checked structurally by
 # tool/check_production_authorization.sh: the commit is the CURRENT tip of `production`, a two-parent merge of the CURRENT `staging`, and its application content is IDENTICAL
-# to the accepted staging delivery. The same record on the CURRENT `development` must still say AUTHORIZED, so a withdrawal there stops every later delivery. The gate also
-# fails closed until the acceptance policy of the staging delivery (UNR-06) is established (DEC-41): this workflow cannot deliver before that is recorded in the gate.
+# to the accepted staging delivery. The same record on the CURRENT `development` must still say AUTHORIZED, so a withdrawal there stops every later delivery. The record must
+# also cite the CTO's separate, written ACCEPTANCE of that staging delivery (UNR-06, DEC-44), a decision apart from this authorization: the gate refuses a record without it,
+# and tool/production_inheritance.py verifies that it is authentic and applies to this very delivery (never that the testing was adequate).
 # Anything else, or a gate that cannot run, refuses: the run goes red and nothing is signed. The record is WITHDRAWN until the CTO's written, version-bound decision (P10).
 #
 # WHAT IT DOES (four jobs; the same structure as ios-staging-delivery.yml and, for the steps that hold secrets or judge the IPA, the same text; tool/test_ios_production_delivery.sh

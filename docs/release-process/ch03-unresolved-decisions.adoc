@@ -68,7 +68,7 @@ Platform compatibility and the persistent storage mechanism require technical ve
 
 | UNR-06
 | Staging validation evidence required for production
-| Partially resolved
+| Resolved (DEC-44)
 | Possible application source discrepancies between the staging APK and IPA are explicitly accepted.
 
 The consequences of such discrepancies for production authorization remain open.
@@ -85,14 +85,14 @@ The required provenance and reproducibility guarantees remain open.
 | Deferred
 | Production pipeline readiness and authorization of an actual production release are separate objectives.
 
-The substantive acceptance criteria remain to be established.
+The substantive acceptance is the CTO's explicit, written decision on a specific staging delivery, verified for authenticity and applicability only (DEC-44).
 
 | UNR-09
 | Partial production delivery and recovery
-| Open
+| Partly resolved (DEC-45)
 | Production generates three artifacts with identical inherited version information.
 
-Recovery from a partially successful production delivery requires a defined operational policy.
+Recovery of an operational failure of the iOS delivery is decided (DEC-45); a comprehensive cross-platform recovery is not.
 |===
 
 == Decisions resolved by the architectural reconciliation
@@ -281,6 +281,8 @@ Credential-free production pipeline development and verification may proceed ind
 
 === UNR-06: Staging validation evidence required for production authorization
 
+*Decided (DEC-44, 2026-11-30):* functional acceptance is the CTO's explicit, written decision on one specific staging delivery, separate from the production delivery authorization; the infrastructure verifies its authenticity and applicability, not the adequacy of the testing. The text below is the history of the question.
+
 Validation using the staging applications and Bitcoin Signet must precede production release authorization (DEC-26).
 
 The CTO has explicitly accepted that the staging APK and IPA may originate from different application source revisions.
@@ -407,6 +409,8 @@ The final acceptance criteria must distinguish between:
 This decision does not prevent implementation and credential-free verification of the production pipeline.
 
 === UNR-09: Partial production delivery and recovery
+
+*Decided in part (DEC-45, 2026-11-30):* a version and build number identify an accepted release, not a build attempt; operational failures that need no change of the accepted content are recovered with the same version and number by a freshly authorized promotion, a delivered artifact is never replaced, and an unresolved outcome blocks a retry. This is implemented for the iOS delivery. The comprehensive, cross-platform recovery management below is not decided. The text below is the history of the question.
 
 Production delivery generates three artifacts carrying identical inherited version information:
 

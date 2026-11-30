@@ -8,9 +8,8 @@
 # authorization data), and a promotion merge of `staging` into `production`; then it runs the gate exactly as a workflow would (--remote). Nothing here
 # contacts Apple or GitHub and nothing needs a credential. Every identifier, version and hash below is synthetic.
 #
-# The real gate cannot authorize anything yet (the acceptance policy is not established:
-# DP-03, option B). So the AUTHORIZED path is exercised only on a COPY of the gate, in which exactly one line (the policy constant) is
-# changed; the REAL gate is then shown to refuse the very same fully valid fixtures. Exit 0 only if every check passes.
+# The gate runs as it is committed (since DEC-44 the acceptance policy is established: a record must cite the CTO's separate written acceptance; there is no copy
+# with a refusal removed any more). Exit 0 only if every check passes.
 set -uo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -36,18 +35,17 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 
 # ---------------------------------------------------------------- the tool trees
 # A tool tree holds what the gate reads: the older production gate (the strict parser; it no longer needs the legacy workflow, which these trees deliberately
-# do not contain), the tools the delivery will bind, and this gate. STUBBED trees add the two components that do not exist yet; PATCHED removes the acceptance policy refusal from the COPY of the gate.
-mk_tools() { # DIR STUBS(0|1) PATCH(0|1)
+# do not contain), the tools the delivery will bind, and this gate. STUBBED trees add the workflow it binds; nothing is patched.
+mk_tools() { # DIR STUBS(0|1)
   local d="$1" f
   rm -rf "$d"; mkdir -p "$d/tool" "$d/.github/workflows"
   for f in build_manifest.py check_signing_authorization.sh ipa_inspect.py magic.py production_inheritance.py staging_inheritance.py validate_handover_archive.py verify_artifact.sh verify_build_config.sh verify_ipa.py check_production_authorization.sh; do
     cp "$root/tool/$f" "$d/tool/$f"
   done
   if [ "$2" = 1 ]; then cp "$root/.github/workflows/ios-production-delivery.yml" "$d/.github/workflows/"; fi
-  if [ "$3" = 1 ]; then sed -i 's/^ACCEPTANCE_POLICY="UNDEFINED"$/ACCEPTANCE_POLICY="ESTABLISHED"/' "$d/tool/check_production_authorization.sh"; fi
 }
-mk_tools "$tmp/tT" 1 1   # complete and patched: the only tree in which a fixture can be AUTHORIZED
-mk_tools "$tmp/tU" 1 0   # complete, the REAL gate
+mk_tools "$tmp/tT" 1   # complete: copies of the gate, the tools and the workflow
+mk_tools "$tmp/tU" 1   # a second, identical tree (the bypass tests use it)
 use_tools() { # DIR -> TOOLS, GATE, expected
   TOOLS="$1"; GATE="$1/tool/check_production_authorization.sh"
   expected="$(bash "$GATE" --print-expected --tools-root "$TOOLS")"
@@ -61,12 +59,13 @@ record() {
     [STATUS]=AUTHORIZED [OPERATION]=sign-verify-and-upload [VERSION]="$VERSION" [ACCEPTED-STAGING-COMMIT]="@A@" [BUNDLE-ID]="$BUNDLE" [TEAM-ID]="$TEAM"
     [APP-APPLE-ID]="$PROD_APPLE_ID" [CERT-SHA256]="$SHA64a" [DLC-WALLET-SHA256]="$SHA64b"
     [AUTHORIZATION]="https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-123456789"
+    [ACCEPTANCE]="https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-123456700" [RECOVERY]="-"
   )
   local kv k
   for kv in "$@"; do k="${kv%%=*}"; v[$k]="${kv#*=}"; done
   echo "# Production authorization (test, synthetic)"
   echo
-  for k in STATUS OPERATION VERSION ACCEPTED-STAGING-COMMIT BUNDLE-ID TEAM-ID APP-APPLE-ID CERT-SHA256 DLC-WALLET-SHA256 AUTHORIZATION; do
+  for k in STATUS OPERATION VERSION ACCEPTED-STAGING-COMMIT BUNDLE-ID TEAM-ID APP-APPLE-ID CERT-SHA256 DLC-WALLET-SHA256 AUTHORIZATION ACCEPTANCE RECOVERY; do
     [ "${v[$k]}" = "-" ] || echo "G2S-PRODUCTION-$k: ${v[$k]}"
   done
   line_of G2S-PRODUCTION-WORKFLOW-BLOB; line_of G2S-PRODUCTION-GATE-BLOB; line_of G2S-PRODUCTION-TOOL-BLOBS
@@ -148,7 +147,7 @@ never_authorized() { printf '%s\n' "$OUT" | grep -E '^AUTHORIZED:' >/dev/null; [
 
 use_tools "$tmp/tT"
 
-echo "== the happy path (a COPY of the gate without the acceptance-policy refusal, in a tool tree of copies)"
+echo "== the happy path (the real gate, in a tool tree of copies)"
 reset_env; scenario "$tmp/s1"; authorized
 [ "$RC" -eq 0 ]; chk "a valid record on a reviewed merge of staging, identical to the accepted staging delivery, at the current tip, is AUTHORIZED" $? "$OUT"
 printf '%s\n' "$OUT" | grep -F "AUTHORIZED: automatic iOS production delivery of $VERSION (inherited from the accepted staging delivery $A_SHA)" >/dev/null; chk "and says exactly what it authorizes, and from which staging delivery" $?
@@ -158,21 +157,44 @@ changed="$(git -C "$REPO" diff --name-only "$A_SHA" "$HEAD_SHA" | cut -d/ -f1-2 
 # shellcheck disable=SC2086
 git -C "$REPO" diff --quiet "$A_SHA" "$HEAD_SHA" -- lib ios flutter_plugin pubspec.yaml pubspec.lock config/build android assets; chk "NO CIRCULARITY: recording the acceptance, the evidence and the authorization changes no compared application content (pubspec.yaml included)" $?
 
-echo "== the REAL gate refuses the same fully valid fixtures (DP-03, option B: fail closed until the acceptance policy is established)"
-use_tools "$tmp/tU"
-reset_env; scenario "$tmp/s1u"; authorized
-expect_refused "refused: a complete, valid, identical-content promotion is NOT authorized by the real gate, because the acceptance policy is not established" "acceptance policy of the production gate is not established"
-printf '%s\n' "$OUT" | grep -c '^NOT AUTHORIZED' | grep -qx 1; chk "and that is the ONLY reason (every other check passed: ok lines for identity, record, version, source and accepted delivery)" $? "$OUT"
-never_authorized; chk "the real gate never prints an authorization" $?
-use_tools "$tmp/tT"
+echo "== the acceptance (UNR-06, DEC-44) and the recovery statement (UNR-09, DEC-45) of the record"
+for case in \
+  "ACCEPTANCE=-|G2S-PRODUCTION-ACCEPTANCE must appear exactly once" \
+  "ACCEPTANCE=https://example.com/x|G2S-PRODUCTION-ACCEPTANCE must be a comment on Issue #54 or #71" \
+  "ACCEPTANCE=https://github.com/CadenaBitcoin/signer_app/issues/99#issuecomment-1|G2S-PRODUCTION-ACCEPTANCE must be a comment on Issue #54 or #71" \
+  "ACCEPTANCE=https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-123456789|cite the same comment: the functional acceptance and the production delivery authorization are separate decisions" \
+  "RECOVERY=https://example.com/x|G2S-PRODUCTION-RECOVERY must be a comment on Issue #54 or #71" \
+  "RECOVERY=https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-123456789|G2S-PRODUCTION-RECOVERY cites the same comment as the acceptance or the authorization" \
+  "RECOVERY=https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-123456700|G2S-PRODUCTION-RECOVERY cites the same comment as the acceptance or the authorization" \
+  ; do
+  ov="${case%%|*}"; why="${case#*|}"
+  reset_env; with_record "$(record "$ov")"; scenario "$tmp/sa"; authorized
+  expect_refused "refused: $ov" "$why"
+done
+reset_env; with_record "$(record RECOVERY=https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-123456711)"; scenario "$tmp/sa"; authorized
+[ "$RC" -eq 0 ]; chk "an optional recovery line that cites a third, distinct comment is accepted (its content is judged by the inheritance tool)" $? "$OUT"
+r0="$(record)"
+reset_env; PROD_REC="$(printf '%s\nG2S-PRODUCTION-RECOVERY: https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-1\nG2S-PRODUCTION-RECOVERY: https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-2\n' "$r0")"; DEV_REC="$r0"; scenario "$tmp/sa"; authorized
+expect_refused "refused: a repeated recovery line is not resolved by order" "G2S-PRODUCTION-RECOVERY must appear exactly once"
+reset_env; PROD_REC="$(printf '%s\n\n```\nG2S-PRODUCTION-RECOVERY: https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-1\n```\n' "$r0")"; DEV_REC="$r0"; scenario "$tmp/sa"; authorized
+expect_refused "refused: a recovery line hidden in a code block is not ignored" "G2S-PRODUCTION-RECOVERY must appear exactly once"
+reset_env; PROD_REC="$(printf '%s\nG2S-PRODUCTION-ACCEPTANCE: https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-5\n' "$r0")"; DEV_REC="$r0"; scenario "$tmp/sa"; authorized
+expect_refused "refused: two acceptance lines are not resolved by order" "G2S-PRODUCTION-ACCEPTANCE must appear exactly once"
+reset_env; PROD_REC="$(printf '%s\n' "$r0" | sed 's/^G2S-PRODUCTION-STATUS: AUTHORIZED$/G2S-PRODUCTION-STATUS: WITHDRAWN/')"; DEV_REC="$r0"; scenario "$tmp/sa"; authorized
+expect_refused "refused: a WITHDRAWN record with a complete acceptance still authorizes nothing" "G2S-PRODUCTION-STATUS is 'WITHDRAWN'"
+never_authorized; chk "and no authorization is printed" $?
+reset_env; scenario "$tmp/sa"; authorized
+[ "$RC" -eq 0 ] && [ "$(printf '%s\n' "$OUT" | grep -c '^NOT AUTHORIZED' || true)" = 0 ]; chk "the one reason that used to refuse every fully valid fixture is gone: a complete record with a cited acceptance is authorized by the REAL gate" $? "$OUT"
+printf '%s\n' "$OUT" | grep -F 'the acceptance and the authorization cite different comments (separate decisions)' >/dev/null; chk "and the gate says that the two decisions are separate" $?
 
-echo "== the real repository tree: the workflow and the inheritance tool exist and are bound; only the acceptance policy refuses"
+echo "== the real repository tree: the workflow and the inheritance tool exist and are bound; the real gate authorizes a complete record"
 use_tools "$root"
 reset_env; scenario "$tmp/s1r"; authorized
-expect_refused "refused: the real gate on the real tree, with a complete record that binds the real workflow and tools, is refused for the acceptance policy" "acceptance policy of the production gate is not established"
-printf '%s\n' "$OUT" | grep -c '^NOT AUTHORIZED' | grep -qx 1; chk "and that is the ONLY reason (the workflow, the inheritance tool and every blob are present and bound)" $? "$OUT"
+[ "$RC" -eq 0 ]; chk "a complete record that binds the real workflow and tools is authorized by the real gate on the real tree" $? "$OUT"
 printf '%s\n' "$OUT" | grep -F 'does not exist' >/dev/null; [ $? -ne 0 ]; chk "nothing bound is missing" $?
-never_authorized; chk "the real gate on the real tree never prints an authorization" $?
+reset_env; with_record "$(record ACCEPTANCE=-)"; scenario "$tmp/s1r"; authorized
+expect_refused "the real gate on the real tree refuses a record without a cited acceptance (fail closed in the absence of a valid acceptance)" "G2S-PRODUCTION-ACCEPTANCE must appear exactly once"
+never_authorized; chk "and prints no authorization" $?
 use_tools "$tmp/tT"
 
 echo "== the record"
@@ -298,33 +320,32 @@ expect_refused "refused: a record that names the staging bundle and application 
 OUT="$(bash "$GATE" --record "$RECFILE" --head "$HEAD_SHA" --remote "$REMOTE" --bundle-id "$BUNDLE" --team-id ZZZZZZZZZZ --tools-root "$TOOLS" --repo "$REPO" 2>&1)"; RC=$?
 expect_refused "refused: a team the record does not name" "G2S-PRODUCTION-TEAM-ID is"
 
-echo "== attempts to bypass the production gate (against the REAL gate)"
+echo "== attempts to bypass the production gate"
 use_tools "$tmp/tU"
-reset_env; scenario "$tmp/b1"
-ACCEPTANCE_POLICY=ESTABLISHED OUT="$(ACCEPTANCE_POLICY=ESTABLISHED bash "$GATE" --record "$RECFILE" --head "$HEAD_SHA" --remote "$REMOTE" --bundle-id "$BUNDLE" --team-id "$TEAM" --tools-root "$TOOLS" --repo "$REPO" 2>&1)"; RC=$?
-expect_refused "an exported ACCEPTANCE_POLICY=ESTABLISHED does not change the verdict (the policy is a constant of the file)" "acceptance policy of the production gate is not established"
-reset_env; PROD_REC="$(printf '%s\nG2S-PRODUCTION-ACCEPTANCE-POLICY: ESTABLISHED\nG2S-PRODUCTION-ACCEPTANCE: https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-1\n' "$(record)")"; DEV_REC="$PROD_REC"; scenario "$tmp/b2"; authorized
-expect_refused "policy or acceptance lines written into the record do not establish the policy" "acceptance policy of the production gate is not established"
-for a in "--acceptance-policy ESTABLISHED" "--skip-policy" "--force" "--allow-unaccepted"; do
+reset_env; with_record "$(record ACCEPTANCE=-)"; scenario "$tmp/b1"
+OUT="$(ACCEPTANCE=https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-1 ACCEPTANCE_POLICY=ESTABLISHED bash "$GATE" --record "$RECFILE" --head "$HEAD_SHA" --remote "$REMOTE" --bundle-id "$BUNDLE" --team-id "$TEAM" --tools-root "$TOOLS" --repo "$REPO" 2>&1)"; RC=$?
+expect_refused "an exported ACCEPTANCE or ACCEPTANCE_POLICY does not stand in for the acceptance line of the record" "G2S-PRODUCTION-ACCEPTANCE must appear exactly once"
+for a in "--acceptance-policy ESTABLISHED" "--acceptance https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-1" "--skip-policy" "--force" "--allow-unaccepted"; do
   OUT="$(bash "$GATE" --record "$RECFILE" --head "$HEAD_SHA" --remote "$REMOTE" --bundle-id "$BUNDLE" --team-id "$TEAM" --tools-root "$TOOLS" --repo "$REPO" $a 2>&1)"; RC=$?
   [ "$RC" -eq 2 ]; chk "an option that would bypass the gate ('$a') is a usage error (exit 2), not an authorization" $?
 done
-# A tree in which only the policy line is patched but the workflow it binds is gone cannot run at all: a usage error (exit 2), never an authorization.
-mk_tools "$tmp/tP" 0 1; use_tools "$tmp/tP"
+# A tree without the workflow it binds cannot run at all: a usage error (exit 2), never an authorization.
+mk_tools "$tmp/tP" 0; use_tools "$tmp/tP"
 reset_env; scenario "$tmp/b3"; OUT="$(bash "$GATE" --record "$RECFILE" --head "$HEAD_SHA" --remote "$REMOTE" --bundle-id "$BUNDLE" --team-id "$TEAM" --tools-root "$TOOLS" --repo "$REPO" 2>&1)"; RC=$?
-[ "$RC" -eq 2 ] && printf '%s\n' "$OUT" | grep -F 'ios-production-delivery.yml is not readable' >/dev/null; chk "the patched copy WITHOUT the workflow it binds is a usage error (exit 2): removing the policy refusal alone, or the workflow alone, authorizes nothing" $?
+[ "$RC" -eq 2 ] && printf '%s\n' "$OUT" | grep -F 'ios-production-delivery.yml is not readable' >/dev/null; chk "a tree WITHOUT the workflow it binds is a usage error (exit 2): removing the workflow alone authorizes nothing" $?
 never_authorized; chk "and prints no authorization" $?
 use_tools "$tmp/tT"
 reset_env; scenario "$tmp/b4"
 sed -i '/^G2S-PRODUCTION-TOOL-BLOBS:/d' "$RECFILE"; authorized
 expect_refused "a record edited after the fact to drop the binding is refused" "G2S-PRODUCTION-TOOL-BLOBS must appear exactly once"
-# The patched copy differs from the real gate in exactly ONE line, so what the tests prove about it holds for the real gate.
-{ diff "$realgate" "$tmp/tT/tool/check_production_authorization.sh" || true; } | grep -c '^[<>]' | grep -qx 2; chk "the patched copy differs from the real gate in exactly one line (the policy constant)" $?
+reset_env; scenario "$tmp/b5"
+sed -i '/^G2S-PRODUCTION-ACCEPTANCE:/d' "$RECFILE"; authorized
+expect_refused "a record edited after the fact to drop the acceptance is refused" "G2S-PRODUCTION-ACCEPTANCE must appear exactly once"
 ps="$(sed -n 's/^CONTENT_PATHS="\(.*\)"$/\1/p' "$realgate")"; ss="$(sed -n 's/^CONTENT_PATHS="\(.*\)"$/\1/p' "$root/tool/check_staging_authorization.sh")"
 [ "$ps" = "$ss assets" ]; chk "STATIC: the compared paths are the staging gate's list plus assets (the staging gate and the legacy workflow are unchanged: FQ-07 records the difference)" $? "production '$ps', staging '$ss'"
-grep -qx 'ACCEPTANCE_POLICY="UNDEFINED"' "$realgate"; chk "STATIC: the real gate says ACCEPTANCE_POLICY=\"UNDEFINED\" (DP-03, option B)" $?
-[ "$(grep -c 'ACCEPTANCE_POLICY' <(grep -vE '^[[:space:]]*#' "$realgate"))" -eq 2 ]; chk "STATIC: in executable lines the policy is assigned once and compared once (no read from an argument, a record line or the environment)" $?
-! grep -vE '^[[:space:]]*#' "$realgate" | grep -E '\$\{?(ACCEPTANCE|SKIP|FORCE|ALLOW|BYPASS)[A-Z_]*:-' >/dev/null; chk "STATIC: no executable line takes a default from the environment for a policy or a bypass" $?
+! grep -q 'ACCEPTANCE_POLICY' "$realgate"; chk "STATIC: the gate has no policy switch any more (the acceptance is a required line of the record, not a constant)" $?
+! grep -vE '^[[:space:]]*#' "$realgate" | grep -E '\$\{?(ACCEPTANCE|RECOVERY|SKIP|FORCE|ALLOW|BYPASS)[A-Z_]*:-' >/dev/null; chk "STATIC: no executable line takes a default for the acceptance, the recovery or a bypass from the environment" $?
+grep -vE '^[[:space:]]*#' "$realgate" | grep -E 'ACC="\$\(field_of "\$record" G2S-PRODUCTION-ACCEPTANCE\)"' >/dev/null; chk "STATIC: the acceptance is read from the record by the strict parser only" $?
 
 echo "== usage and the helper modes"
 use_tools "$tmp/tT"
@@ -347,7 +368,7 @@ use_tools "$tmp/tT"
 reset_env; PROD_REC="$(cat "$committed")"; DEV_REC="$PROD_REC"; scenario "$tmp/c1"; authorized
 if [ "$st" = "WITHDRAWN" ]; then
   expect_refused "RUNTIME: the gate refuses the committed data file because it is WITHDRAWN (the resting state)" "G2S-PRODUCTION-STATUS is 'WITHDRAWN'"
-  for k in VERSION ACCEPTED-STAGING-COMMIT CERT-SHA256 DLC-WALLET-SHA256 AUTHORIZATION WORKFLOW-BLOB GATE-BLOB TOOL-BLOBS; do
+  for k in VERSION ACCEPTED-STAGING-COMMIT CERT-SHA256 DLC-WALLET-SHA256 AUTHORIZATION ACCEPTANCE RECOVERY WORKFLOW-BLOB GATE-BLOB TOOL-BLOBS; do
     ! grep -qE "^G2S-PRODUCTION-$k:" "$committed"; chk "SCHEMA: the withdrawn record carries no invented $k (nothing is authorized, accepted or recorded)" $?
   done
 elif [ "$st" = "AUTHORIZED" ]; then
@@ -358,8 +379,8 @@ elif [ "$st" = "AUTHORIZED" ]; then
 else
   bad "the committed data file has an unknown status '${st:-none}'"
 fi
-KEYS="STATUS OPERATION VERSION ACCEPTED-STAGING-COMMIT BUNDLE-ID TEAM-ID APP-APPLE-ID CERT-SHA256 DLC-WALLET-SHA256 WORKFLOW-BLOB GATE-BLOB TOOL-BLOBS AUTHORIZATION"
-! grep -E '^G2S-' "$committed" | grep -vE "^G2S-PRODUCTION-($(printf '%s' "$KEYS" | tr ' ' '|')): " >/dev/null; chk "SCHEMA: no other G2S line, and no key outside the 13 of the format" $?
+KEYS="STATUS OPERATION VERSION ACCEPTED-STAGING-COMMIT BUNDLE-ID TEAM-ID APP-APPLE-ID CERT-SHA256 DLC-WALLET-SHA256 WORKFLOW-BLOB GATE-BLOB TOOL-BLOBS AUTHORIZATION ACCEPTANCE RECOVERY"
+! grep -E '^G2S-' "$committed" | grep -vE "^G2S-PRODUCTION-($(printf '%s' "$KEYS" | tr ' ' '|')): " >/dev/null; chk "SCHEMA: no other G2S line, and no key outside the 14 of the format (the recovery line is optional)" $?
 ! grep -vE -e '^#' -e '^G2S-PRODUCTION-[A-Z0-9-]+: .+$' -e '^$' "$committed" >/dev/null; chk "SCHEMA: the file holds only comment lines, blank lines and key lines (no prose to parse)" $?
 for k in STATUS OPERATION BUNDLE-ID TEAM-ID APP-APPLE-ID; do bash "$realgate" --print-field "G2S-PRODUCTION-$k" --record "$committed" --tools-root "$root" >/dev/null 2>&1; chk "SCHEMA: $k is present exactly once for the strict parser" $?; done
 [ "$(bash "$realgate" --print-field G2S-PRODUCTION-BUNDLE-ID --record "$committed" --tools-root "$root")" = "$BUNDLE" ] && [ "$(bash "$realgate" --print-field G2S-PRODUCTION-APP-APPLE-ID --record "$committed" --tools-root "$root")" = "$PROD_APPLE_ID" ] && [ "$(bash "$realgate" --print-field G2S-PRODUCTION-TEAM-ID --record "$committed" --tools-root "$root")" = "$TEAM" ]; chk "SCHEMA: the identity lines are the production application's (bundle, Apple ID, team), not the staging one" $?

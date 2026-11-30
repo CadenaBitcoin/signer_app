@@ -60,8 +60,8 @@ ifndef::docsdir[:docsdir: ../]
 | #54. NEITHER, the verified range is sufficient for current operation.
 
 | `UNR-06`: staging validation evidence required for production
-| Open. The delivery evidence exists (`staging-delivery-1.0.5-10005005.adoc`) but nothing defines which evidence makes a staging delivery acceptable for production (including the consequence of a source discrepancy between Android and iOS staging builds).
-| Final enforcement only
+| **Resolved (`DEC-44`, CTO, 2026-11-30):** the CTO's explicit, written acceptance of one specific staging delivery, a decision apart from the production authorization, citing the functional testing; the infrastructure verifies authenticity and applicability, never adequacy; no checklist or test framework. The delivery evidence exists (`staging-delivery-1.0.5-10005005.adoc`); **no staging delivery has been accepted**.
+| No (implemented: the gate requires the cited acceptance, the inheritance tool verifies it)
 | **Yes**
 | #54. Ch. 3: before final production authorization enforcement.
 
@@ -78,7 +78,7 @@ ifndef::docsdir[:docsdir: ../]
 | #22, #35, #136 (see <<out-app>>). Ch. 3: before authorization of an actual production release.
 
 | `UNR-09`: partial production delivery and recovery
-| Open. Staging recovery (consume the number, a new Magic build, a new decision, a new reviewed promotion) is DEMONSTRATED twice; production adds three artifacts and several channels.
+| **Partly resolved (`DEC-45`, CTO, 2026-11-30):** a version and build number identify an accepted release, not a build attempt; an operational failure without a change of accepted content is recovered with the same number by a freshly authorized promotion after the CTO's written, reconciled NOT-DELIVERED statement; a delivered artifact is never replaced; an unresolved outcome blocks a retry; no production-side allocation. Implemented for the iOS delivery. The comprehensive cross-platform recovery is not decided (it is the future architecture of Chapter 2). Staging recovery (consume the number, a new Magic build, a new decision, a new reviewed promotion) is DEMONSTRATED twice.
 | **Yes** (recovery and consumption mechanism, `PRD-09`, `PRD-12`)
 | **Yes**
 | #54. Ch. 3: before operational production delivery.
@@ -182,10 +182,10 @@ These are the points at which the implementation of the production infrastructur
 | ID | Question | What the specification decides | Alternatives | Needed before
 
 | `DP-01`
-| May a promotion from `staging` into `production` be merged while the production authorization is `WITHDRAWN`, only to bring the production infrastructure onto the branch (the activation promotion), although `production` is the Mainnet release branch?
+| **Decided (CTO, 2026-11-30): option A, `DEC-46`.** May a promotion from `staging` into `production` be merged while the production authorization is `WITHDRAWN`, only to bring the production infrastructure onto the branch (the activation promotion), although `production` is the Mainnet release branch?
 | `DEC-34`: an "authorized" merge starts the delivery. Chapter 9, W4: the authorization stays withdrawn during implementation and the existing production restrictions stay effective. `PRD-00`: the gates must be shown to refuse. Silent on a promotion without authorization and on whether `production` must always equal the released source.
 | A (proposed): permit it as an activation promotion that delivers nothing, is not an "authorized merge", consumes no number, and whose refusal at `authorize` is the evidence required by `PRD-00`. B: forbid it, so that the first production promotion carrying the workflow is already an authorized delivery (there is then no earlier refusal evidence). C: activate by another trigger (it contradicts `DEC-34` and `DEC-36`).
-| The activation promotion (S4 of the cutover in STA-02).
+| The activation promotion (S4 of the cutover in STA-02). Decided: the activation delivers nothing, both records stay `WITHDRAWN`, no credential is provisioned and nothing is allocated or consumed; the first delivery is authorized separately (`docs/60-operations/production-first-delivery.adoc`).
 
 | `DP-02`
 | **Decided (CTO, 2026-11-30): option A, `DEC-40`.** `PRD-01` requires the promoted production application content to correspond to the source of the accepted staging iOS delivery, "subject to explicitly permitted environment-specific differences". Which differences of the compared application source content are permitted?
@@ -194,7 +194,7 @@ These are the points at which the implementation of the production infrastructur
 | The production gate (done in package 1 of P9).
 
 | `DP-03`
-| **Decided (CTO, 2026-11-30): option B, `DEC-41`.** How does the production gate behave before `UNR-06` defines the acceptance evidence?
+| **Decided (CTO, 2026-11-30): option B, `DEC-41`; superseded by `DEC-44`.** How does the production gate behave before `UNR-06` defines the acceptance evidence?
 | `PRD-02`: the gate verifies the evidence "once its normative definition has been established". Chapters 7 and 11: missing or unverifiable evidence refuses.
 | A: accept an acceptance reference that is the CTO's authentic written decision naming the exact delivery, with no further criteria. That is in effect the policy "explicit CTO acceptance" of Chapter 3, so it is a decision on `UNR-06`. B (decided): the gate cannot reach `AUTHORIZED` until the policy is recorded; recording it is then a reviewed change of a bound file in a further controlled-change window. `UNR-06` stays open. Implemented as the constant `ACCEPTANCE_POLICY="UNDEFINED"` of the gate: not an input, a record line or an environment variable.
 | The production gate is merged (done in package 1 of P9).
@@ -245,14 +245,14 @@ Read from the issues on 2026-11-29. #54 is the umbrella; its children relevant h
 | What validation evidence makes a staging delivery acceptable for production, including the Android source discrepancy; the acceptance of a specific delivery.
 | The acceptance-record mechanism and the identity validation (xref:{docsdir}70-state/production-baseline.adoc#prod-acceptance[STA-02]).
 | The final enforcement of the criteria; the acceptance record of any delivery.
-| P9: the final gate stays incomplete: it fails closed (`DEC-41`) and `DP-04` is open. P10: **yes**.
+| Decided and implemented (`DEC-44`). P10: the CTO's actual acceptance of a specific delivery is still to be given.
 
 | `UNR-09`: partial production delivery and recovery (`PRD-09`, `PRD-12`, `PRD-18`, `PRD-19`, `PRD-20`)
 | #54; the P9 child issue.
 | The meaning of success and of partial delivery; when a number is consumed per channel; whether an incomplete delivery may be completed without a rebuild; how an indeterminate upload is resolved; how the stable public download behaves meanwhile.
 | The outcome model that records every state apart per artifact; the evidence; documentation of the conservative default (a new allocation, staging cycle, authorization and promotion).
 | Any targeted recovery or completion procedure and any retry.
-| P9: the recovery mechanism stays unimplemented and is reported as incomplete (`DP-04`). P10: **yes**.
+| iOS recovery decided and implemented (`DEC-45`). Not implemented: the cross-platform recovery and the outcome model per artifact (the future architecture); they are not needed for the first iOS delivery.
 |===
 
 The authorization blockers that do not prevent independent infrastructure work stay as they are:
@@ -324,7 +324,7 @@ Recorded under Chapter 10, "Framework defects", without a separate tracking syst
 | The specification does not define the stages of the production work (ready, in progress, accepted, complete), the behavior of the gate before `UNR-06`, the activation of the production branch or the environment-specific differences.
 | None: these are `DP-01` to `DP-05` (`DP-02` and `DP-03` decided on 2026-11-30).
 | STA-02 states proposals, STA-03 the decisions; `DEC-40` and `DEC-41` record the two that were taken.
-| Partly resolved: the behavior of the gate before `UNR-06` (`DEC-41`) and the permitted source differences (`DEC-40`) are decided and recorded in Chapters 2 and 10. The stages of the production work and the activation of the production branch (`DP-01`, `DP-04`) are open. Needs the CTO.
+| Partly resolved: the permitted source differences (`DEC-40`), the acceptance (`DEC-44`, which replaced `DEC-41`) and the activation of the production branch (`DEC-46`) are decided and recorded in Chapters 2 and 10. `DP-04` (whether P9 may complete with a mandatory requirement unimplemented) is open. Needs the CTO.
 
 | `FW-DEFECT-07`
 | The requirement register of Chapter 10 maps requirements to mechanisms but has no columns for status, evidence and open investigation, and the enforcement register of Chapter 5 covers only some `PRD` requirements.

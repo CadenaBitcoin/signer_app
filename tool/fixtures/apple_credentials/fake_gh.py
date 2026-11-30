@@ -157,7 +157,7 @@ def api(st, faults, repo, path):
         return
     if rest.startswith("actions/runs"):
         status = q.get("status")
-        runs = [r for r in st["runs"] if r["status"] == status]
+        runs = [r for r in st["runs"] if r["status"] == status] if status else [r for r in st["runs"] if r.get("head_sha") == q.get("head_sha")]
         print(json.dumps({"total_count": len(runs), "workflow_runs": runs}))
         return
     fail(404, "Not Found")

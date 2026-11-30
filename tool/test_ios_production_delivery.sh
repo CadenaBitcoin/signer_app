@@ -268,7 +268,7 @@ grep -E '^G2S-STATUS: WITHDRAWN$' "$root/docs/release-records/ios-1.0.4-1000035.
 mg="$(grep -vE '^[[:space:]]*#' "$root/.github/workflows/magic.yml")"
 [ "$(printf '%s\n' "$mg" | sed -n '/^on:/,/^permissions:/p' | grep -E '^  [a-z_]+:' | tr -d ' :' | tr '\n' ' ')" = "workflow_dispatch " ]; chk "Magic remains manual-only (workflow_dispatch), the one allocation mechanism" $?
 st="$(grep -E '^G2S-PRODUCTION-STATUS: ' "$root/config/release/authorization/production.record" | sed 's/^[^:]*: //')"
-[ "$st" = "WITHDRAWN" ]; chk "the production record is WITHDRAWN: this workflow cannot deliver (and the gate also fails closed on the acceptance policy)" $?
+[ "$st" = "WITHDRAWN" ]; chk "the production record is WITHDRAWN: this workflow cannot deliver (and a record without a cited acceptance is refused as well)" $?
 
 echo
 echo "ios-production-delivery: $pass passed, $failed failed"

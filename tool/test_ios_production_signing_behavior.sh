@@ -244,31 +244,30 @@ done
 # 3. The authorization gate AS WIRED in the workflow: the authorize step and the re-check in the signing job
 # ============================================================================================================================
 # A real git remote with development, staging and production; the accepted staging delivery; a promotion merge of staging into production; the workspace is a
-# clone at the promoted commit with a tools overlay: the production gate of THIS checkout, in a COPY in which the acceptance-policy refusal (DEC-41) is removed (the
-# real gate would refuse every one of these fixtures, which tool/test_check_production_authorization.sh shows), the tools it binds, and the WORKFLOW UNDER TEST.
-mkoverlay() { # DIR REAL(0|1)
+# clone at the promoted commit with a tools overlay: the production gate of THIS checkout, as it is (since DEC-44 it authorizes a complete record that cites the CTO's
+# acceptance, which tool/test_check_production_authorization.sh shows), the tools it binds, and the WORKFLOW UNDER TEST.
+mkoverlay() { # DIR
   rm -rf "$1"; mkdir -p "$1/tool" "$1/.github/workflows"
   cp "$root"/tool/{check_production_authorization.sh,check_signing_authorization.sh,build_manifest.py,ipa_inspect.py,magic.py,production_inheritance.py,staging_inheritance.py,validate_handover_archive.py,verify_artifact.sh,verify_build_config.sh,verify_ipa.py} "$1/tool/"
   cp "$wf" "$1/.github/workflows/ios-production-delivery.yml"
-  [ "${2:-0}" = 1 ] || sed -i 's/^ACCEPTANCE_POLICY="UNDEFINED"$/ACCEPTANCE_POLICY="ESTABLISHED"/' "$1/tool/check_production_authorization.sh"
 }
 FXN=0
 CERT_OK="$(printf 'a%.0s' $(seq 1 64))"
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.invalid GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.invalid GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 # fixture: builds the scenario from the FIX_* variables (all optional):
-#   FIX_REAL=1       the REAL gate (the acceptance policy is not established) instead of the copy without that refusal
 #   FIX_OP=...       the record's operation        FIX_RECSED='sed -E expression'   edits the record carried by the promotion (and development)
 #   FIX_DEVSTATUS=WITHDRAWN   the record on the CURRENT tip of development      FIX_NEWER=1   another commit lands on production after the promotion
 # sets FX_WS (the workspace: a clone at the promoted commit plus the overlay), FX_HEAD, FX_BASE (the directory that holds remote.git), FX_A (the accepted commit)
 fixture() {
   local d="$tmp/fx$((++FXN))" ov exp rec A H
-  rm -rf "$d"; mkdir -p "$d"; ov="$d/overlay"; mkoverlay "$ov" "${FIX_REAL:-0}"
+  rm -rf "$d"; mkdir -p "$d"; ov="$d/overlay"; mkoverlay "$ov"
   exp="$(bash "$ov/tool/check_production_authorization.sh" --print-expected --tools-root "$ov")"
   git init -q --bare "$d/remote.git"; git init -q "$d/w"
   mkrec() { # STATUS ACCEPTED -> the production record
     printf '%s\n' "G2S-PRODUCTION-STATUS: $1" "G2S-PRODUCTION-OPERATION: ${FIX_OP:-sign-verify-and-upload}" "G2S-PRODUCTION-VERSION: $VER" "G2S-PRODUCTION-ACCEPTED-STAGING-COMMIT: $2" \
       "G2S-PRODUCTION-BUNDLE-ID: $BID" "G2S-PRODUCTION-TEAM-ID: $TEAM" "G2S-PRODUCTION-APP-APPLE-ID: 6753348211" "G2S-PRODUCTION-CERT-SHA256: $CERT_OK" "G2S-PRODUCTION-DLC-WALLET-SHA256: $DLC_OK" \
-      "G2S-PRODUCTION-AUTHORIZATION: https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-123456789"
+      "G2S-PRODUCTION-AUTHORIZATION: https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-123456789" \
+      "G2S-PRODUCTION-ACCEPTANCE: https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-123456700"
     printf '%s\n' "$exp" | sed 's/^G2S-PRODUCTION-/G2S-PRODUCTION-/'
   }
   ( cd "$d/w" || exit 1
@@ -297,7 +296,7 @@ fixture() {
   FX_A="$(cat "$d/A")"; FX_HEAD="$(cat "$d/H")"; FX_BASE="$d"
   git clone -q "$d/remote.git" "$d/ws" 2>/dev/null; git -C "$d/ws" checkout -q "$FX_HEAD" 2>/dev/null
   cp -r "$ov/." "$d/ws/"; FX_WS="$d/ws"
-  unset FIX_REAL FIX_OP FIX_RECSED FIX_DEVSTATUS FIX_NEWER
+  unset FIX_OP FIX_RECSED FIX_DEVSTATUS FIX_NEWER
 }
 GATE_RC=0; GATE_AUTH=""; GATE_UP=""; GATE_VER=""
 run_authorize() { # WS HEAD [VAR=value ...]   (the authorize job's gate step, in WS as the workspace)
@@ -334,7 +333,7 @@ fxrefused() { # NAME   (FIX_* set by the caller; the fixture is built here, the 
 fixture; UPWS="$FX_WS"; UPHEAD="$FX_HEAD"
 run_authorize "$UPWS" "$UPHEAD"; [ "$GATE_RC" -eq 0 ] && [ "$GATE_AUTH" = true ] && [ "$GATE_UP" = true ] && [ "$GATE_VER" = "$VER" ]; chk "authorize job: a complete, matching, current promotion -> authorized=true, upload_authorized=true, version=$VER (the record's)" $? "rc=$GATE_RC auth='$GATE_AUTH' up='$GATE_UP' ver='$GATE_VER'"
 run_recheck "$UPWS" "$UPHEAD"; [ "$RECHECK_RC" -eq 0 ] && grep -qx "EXPECTED_CERT_SHA256=$CERT_OK" "$RECHECK_ENV"; chk "signing job re-check: the same promotion passes and hands on the RECORDED certificate pin (never a discovered one)" $? "rc=$RECHECK_RC"
-FIX_REAL=1 fxrefused "the REAL gate (the acceptance policy is not established, DEC-41) refuses a complete, valid promotion"
+FIX_RECSED='/^G2S-PRODUCTION-ACCEPTANCE: /d' fxrefused "the record cites no acceptance: a successful staging delivery alone is no functional acceptance (DEC-44), so a complete, valid promotion is refused by the REAL gate"
 FIX_NEWER=1 fxrefused "a newer commit on production (a re-run of an old run, or a newer promotion)"
 FIX_DEVSTATUS=WITHDRAWN fxrefused "the authorization was withdrawn on the current tip of development"
 FIX_RECSED='s/^G2S-PRODUCTION-STATUS: AUTHORIZED$/G2S-PRODUCTION-STATUS: WITHDRAWN/' fxrefused "the record carried by the promotion says WITHDRAWN"

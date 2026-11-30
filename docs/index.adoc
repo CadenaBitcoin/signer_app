@@ -115,7 +115,7 @@ The roles are:
 | Operational and implementation
 | The authoritative procedure and design of the staging iOS delivery (section 1: the whole procedure).
 
-| xref:60-operations/apple-credential-runbook.adoc#cred-runbook[Apple credential runbook], xref:60-operations/magic-runbook.adoc#magic-runbook[Magic runbook]
+| xref:60-operations/apple-credential-runbook.adoc#cred-runbook[Apple credential runbook], xref:60-operations/magic-runbook.adoc#magic-runbook[Magic runbook], xref:60-operations/production-first-delivery.adoc#prod-first-delivery[Production activation and first delivery]
 | Operational
 | The operator's procedure for the temporary credentials; running and selecting Magic builds.
 
@@ -182,6 +182,7 @@ The roles are:
 == Operational procedures
 
 * xref:60-operations/apple-credential-runbook.adoc#cred-runbook[Apple credential runbook]: the operator's procedure and emergency actions around a staging delivery.
+* xref:60-operations/production-first-delivery.adoc#prod-first-delivery[Production activation and first delivery]: the ordered procedure from the merged infrastructure to the first automatic production IPA upload, and the recovery of an operational failure.
 * xref:60-operations/magic-runbook.adoc#magic-runbook[Magic runbook]: the manual staging APK build, its build-number allocation and its GitHub pre-releases.
 
 == Record templates
