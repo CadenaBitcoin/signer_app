@@ -38,8 +38,8 @@ Signing identities, key custody, staging access and distribution details remain 
 
 | UNR-02
 | Apple credential custody, continuity and revocation
-| Deferred
-| Temporary credential provisioning and removal are established.
+| Partly resolved (DEC-42)
+| Temporary credential provisioning and removal are established. Custody and the provisioning authority of the production credentials rest with the CTO alone (DEC-42); backup, rotation, revocation, privileges and shared credentials remain open.
 
 Long-term custody, privileges, backup, recovery, rotation and revocation remain open.
 
@@ -256,9 +256,11 @@ The existing delivery procedure uses an Admin-role App Store Connect team API ke
 
 Permanent storage of the temporary delivery credentials in GitHub is prohibited.
 
+*Decided (DEC-42, 2026-11-30):* the production credentials are provisioned temporarily, for an authorized delivery, by the CTO alone; custody and provisioning authority stay exclusively with the CTO; removal and the independent verification of absence are mandatory; delegation to designated members is envisioned and not implemented.
+
 The outstanding decisions concern:
 
-* Ownership and long-term custody of the original credential.
+* Ownership and long-term custody of the original credential (the temporary use is the CTO's, DEC-42; long-term custody is open).
 * Authorized access to the credential.
 * Backup and recovery arrangements.
 * Continuity if the current credential holder becomes unavailable.

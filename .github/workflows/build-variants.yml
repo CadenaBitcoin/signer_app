@@ -182,6 +182,9 @@ jobs:
       - name: Test the Apple credential operator tool
         run: tool/test_apple_credentials.sh
 
+      - name: Test the Apple credential operator tool, production side
+        run: tool/test_apple_credentials_production.sh
+
       # The Android release signing and verification (Issue #72), credential-free: the static
       # checks of android/app/build.gradle.kts and the ledgers, the verifier's ELF and fingerprint
       # code, the release driver's refusals and the credential-free state of the workflows. No

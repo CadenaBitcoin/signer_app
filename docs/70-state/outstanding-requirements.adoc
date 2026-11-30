@@ -42,7 +42,7 @@ ifndef::docsdir[:docsdir: ../]
 | #72, #66.
 
 | `UNR-02`: Apple credential custody, continuity and revocation
-| Deferred. Temporary provisioning and removal are established and DEMONSTRATED for staging; the Admin API key itself is held offline by the CTO and was never revoked by any of the deliveries. Long-term custody, privileges, backup, recovery, rotation and revocation are open.
+| **Partly resolved (`DEC-42`, CTO, 2026-11-30):** the production credentials are provisioned temporarily, for an authorized delivery, by the CTO alone; custody and provisioning authority stay with the CTO; removal and independent verification of absence are mandatory; delegation is envisioned and not implemented. Temporary provisioning and removal are DEMONSTRATED for staging; the Admin API key itself is held offline by the CTO and was never revoked by any of the deliveries. Long-term custody, the key's privileges, backup, recovery, rotation, revocation and whether the environments share a credential are open.
 | **Yes** (production credential mechanism, `PRD-06`)
 | **Yes**
 | #71. No issue is specific to custody and rotation.
@@ -175,7 +175,7 @@ NEITHER as classified by the specification, but part of the same migration (xref
 [[out-boundaries]]
 == Boundaries that the specification does not decide (WP-C5)
 
-These are the points at which the implementation of the production infrastructure meets a question that the adopted specification does not answer. Each says what the specification already decides, where it is silent, and the alternatives. The alternative marked "proposed" is the implementer's suggestion for the CTO's review; **nothing here is adopted** except where a row says that the CTO decided it (`DP-02` and `DP-03`, 2026-11-30, `DEC-40` and `DEC-41`), and none of the open questions may be resolved as an incidental implementation detail (Chapter 10, "Requirement-driven implementation"). The facts behind them are in xref:{docsdir}70-state/production-baseline.adoc#sta-production-baseline[STA-02].
+These are the points at which the implementation of the production infrastructure meets a question that the adopted specification does not answer. Each says what the specification already decides, where it is silent, and the alternatives. The alternative marked "proposed" is the implementer's suggestion for the CTO's review; **nothing here is adopted** except where a row says that the CTO decided it (`DP-02` and `DP-03`, 2026-11-30, `DEC-40` and `DEC-41`; the environment branches of `DP-06`, `DEC-43`; and `UNR-02` in part, `DEC-42`), and none of the open questions may be resolved as an incidental implementation detail (Chapter 10, "Requirement-driven implementation"). The facts behind them are in xref:{docsdir}70-state/production-baseline.adoc#sta-production-baseline[STA-02].
 
 [cols="1,4,4,5,2",options="header"]
 |===
@@ -214,7 +214,7 @@ These are the points at which the implementation of the production infrastructur
 | `DP-06`
 | Which GitHub settings change, and who changes them?
 | `PRD-05`: the environment policy must correspond to the promotion mechanism. `PRD-10`, `FQ-10`: release and tag protection to be investigated. `UNR-01` (c): possibly a signing environment.
-| Each is an action of the release authority or an administrator, never of this work: the deployment branch of `ios-hosted-signing` from `development` to `production` (S5); protection of the production release tags, if releases use tags; any new environment for Android signing.
+| Each is an action of the release authority or an administrator, never of this work: the deployment branch of `ios-hosted-signing` from `development` to `production` (S5; **decided, `DEC-43`**: production only for `ios-hosted-signing`, staging only for `ios-hosted-signing-stg`; the change itself is not yet made and the credential tool refuses production readiness until it is); protection of the production release tags, if releases use tags; any new environment for Android signing.
 | The step that needs it.
 |===
 
@@ -368,7 +368,7 @@ Recorded under Chapter 10, "Framework defects", without a separate tracking syst
 
 | Apple credential custody and rotation (`UNR-02`)
 | #71 (partly)
-| A decision record is needed before an issue is useful; open one with the CTO's decision when it is taken.
+| The custody decision is recorded (`DEC-42`); the remaining questions (backup, rotation, revocation, privileges) need a decision record before an issue is useful.
 
 | Firebase and push notifications
 | #138, #110, #27, #28, #30

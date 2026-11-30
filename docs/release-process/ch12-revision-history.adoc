@@ -35,6 +35,10 @@ The first merge-triggered staging delivery (run 46005605593, `staging` `f31e598`
 | 5
 | 2026-11-30
 | Records two CTO decisions of the production authorization gate (step P9, Issue #171): the identical application content of the promoted production commit and the accepted staging delivery (DEC-40, resolving `DP-02`) and the fail-closed gate until the acceptance policy is established (DEC-41, resolving `DP-03`). No other decision, requirement or classification changes; `UNR-06` stays open.
+
+| 6
+| 2026-11-30
+| Records two CTO decisions on the production credentials and signing environments (step P9, Issue #171): the temporary, CTO-only custody and provisioning of the production Apple credentials (DEC-42, resolving `UNR-02` in part) and the exclusive deployment branches of the two signing environments (DEC-43, resolving part of `DP-06`). Nothing else changes; `UNR-06`, `UNR-09` and the remaining parts of `UNR-02` and `DP-06` stay open.
 |===
 
 == Errata to revision 4

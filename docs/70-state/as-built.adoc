@@ -74,7 +74,7 @@ Four words state how far a requirement has come. They are used by this page, by 
 
 | Temporary Apple credential provisioning and independent presence verification
 | `tool/apple_credentials.py provision` and `verify --expect present` (operator audit lines, 15:18:36Z and 15:19:39Z), the delivery record
-| Staging environment only; the tool refuses production
+| Demonstrated for the staging environment only. The tool supports production since package 6 of step P9 (Issue #171): tested with synthetic credentials, never used
 
 | AUT-01 verification with the GitHub Actions token
 | The `inherit` job of run `46277878157` accepted the comment read as `COLLABORATOR`

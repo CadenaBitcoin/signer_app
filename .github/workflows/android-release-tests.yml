@@ -191,3 +191,8 @@ jobs:
       # build-variants.yml on a push to staging; running it here too means a defect or a stale fixture is found BEFORE the promotion (run 46277878159 was found only after it).
       - name: Test the Apple credential operator tool (readiness, provisioning, interruption, rollback, cleanup; credential-free)
         run: tool/test_apple_credentials.sh
+
+      # The production side of the same tool (CTO decisions DEC-42 and DEC-43): readiness with the delivery's own inheritance check, CTO-only provisioning, removal and verified
+      # absence. Credential-free: the same stand-in for `gh`, synthetic values and throwaway repositories carrying a synthetic staging delivery.
+      - name: Test the Apple credential operator tool, production side (credential-free)
+        run: tool/test_apple_credentials_production.sh

@@ -2,16 +2,19 @@
 """Local operator tool for the three temporary Apple delivery credentials (WP-A1, CRD-05; docs/release-process/ch08-operator-credential-tool.adoc).
 
     tool/apple_credentials.py status
-    tool/apple_credentials.py check-promotion --env staging --pr N
-    tool/apple_credentials.py provision --env staging --repo OWNER/NAME --pr N --source SHA --target SHA --p8-file FILE [--dry-run]
-    tool/apple_credentials.py verify    --env staging --expect present [--pr N --source SHA --target SHA]
+    tool/apple_credentials.py check-promotion --env staging|production --pr N
+    tool/apple_credentials.py provision --env staging|production --repo OWNER/NAME --pr N --source SHA --target SHA --p8-file FILE [--dry-run]
+    tool/apple_credentials.py verify    --env staging|production --expect present [--pr N --source SHA --target SHA]
     tool/apple_credentials.py verify    --expect absent
-    tool/apple_credentials.py cleanup   --env staging --repo OWNER/NAME [--dry-run]
+    tool/apple_credentials.py cleanup   --env staging|production --repo OWNER/NAME [--dry-run]
 
 It supports steps 1 to 3, 7 and 8 of the sole credential-management sequence (DEC-28). It is NOT a release authority: it never merges, never
 approves a signing job, never cancels a workflow run, never decides whether a failed delivery may be retried, and never creates or rotates an
 Apple credential. It runs locally, by a person, on a trusted computer, and never as a GitHub Actions job. It keeps no state of its own: the
 GitHub secret metadata (name, updated_at) is the only record of the exposure period, and any authorized operator can finish the work from any machine.
+Production (DEC-42, UNR-02): the same sequence for the signing environment ios-hosted-signing and a promotion of `staging` into `production`; custody and the provisioning
+authority stay with the CTO account alone (OPERATOR_LOGINS), the credentials are temporary, and their removal and verified absence are mandatory. Delegation to other
+members is envisioned and NOT implemented: adding an operator is a reviewed change of OPERATOR_LOGINS.
 
 What it touches, and nothing else: the secrets APPLE_API_KEY_P8, APPLE_API_KEY_ID and APPLE_API_ISSUER_ID of ONE of the two signing environments
 (ios-hosted-signing-stg, ios-hosted-signing) of ONE repository. Values travel only on the standard input of `gh secret set`; they are never put in
@@ -33,6 +36,7 @@ import concurrent.futures  # noqa: E402
 import datetime  # noqa: E402
 import json  # noqa: E402
 import re  # noqa: E402
+import shutil  # noqa: E402
 import signal  # noqa: E402
 import stat  # noqa: E402
 import subprocess  # noqa: E402
@@ -56,13 +60,43 @@ GH_READ_TIMEOUT = 60
 SETTLE_SECONDS = 3  # after an ambiguous upload, GitHub may list the secret late: look again before calling it absent
 DELETE_ATTEMPTS = 3
 
+STAGING_WORKFLOW_FILE = ".github/workflows/ios-staging-delivery.yml"
+PRODUCTION_WORKFLOW_FILE = ".github/workflows/ios-production-delivery.yml"
 STAGING_BUNDLE_ID = "com.app.cadenabitcoin.staging"
 STAGING_BASE = "staging"
 STAGING_SOURCE_BRANCH = "development"
 STAGING_RECORD = "config/release/authorization/staging.record"
 STAGING_GATE = "tool/check_staging_authorization.sh"
-# Declared here only until WP-A2 provides the infrastructure declaration (INF-01): the one deployment branch each signing environment accepts.
-ENV_BRANCH = {"staging": "staging", "production": "development"}
+PRODUCTION_BUNDLE_ID = "com.app.cadenabitcoin"
+PRODUCTION_APP_APPLE_ID = "6753348211"
+PRODUCTION_BASE = "production"
+PRODUCTION_SOURCE_BRANCH = "staging"
+PRODUCTION_RECORD = "config/release/authorization/production.record"
+PRODUCTION_GATE = "tool/check_production_authorization.sh"
+# Declared here only until WP-A2 provides the infrastructure declaration (INF-01): the one deployment branch each signing environment accepts. CTO decision DP-06
+# (DEC-43): the production signing environment permits ONLY `production`, the staging one ONLY `staging`. The GitHub setting of ios-hosted-signing still says `development`
+# until the CTO changes it (an administrative action this tool never takes): until then `status` reports the difference and production readiness is refused.
+ENV_BRANCH = {"staging": "staging", "production": "production"}
+# What differs between the two promotions; everything else (the pull request checks, the environment protection, the in-flight runs, the credential handling) is shared.
+PROFILES = {
+    "staging": {
+        "base": STAGING_BASE, "source": STAGING_SOURCE_BRANCH, "record": STAGING_RECORD, "gate": STAGING_GATE, "workflow": STAGING_WORKFLOW_FILE, "prefix": "G2S-STAGING-", "bundle": STAGING_BUNDLE_ID,
+        "keys": ("STATUS", "OPERATION", "BUNDLE-ID", "VERSION", "MAGIC-TAG", "MAGIC-COMMIT", "MAGIC-APK-SHA256", "WORKFLOW-BLOB", "GATE-BLOB", "TOOL-BLOBS", "TEAM-ID", "APP-APPLE-ID",
+                 "CERT-SHA256", "DLC-WALLET-SHA256", "AUTHORIZATION", "DECISION-S1", "DECISION-S2", "DECISION-S3", "DECISION-S4"),
+        "required": ("TEAM-ID", "APP-APPLE-ID", "CERT-SHA256", "DLC-WALLET-SHA256", "AUTHORIZATION", "DECISION-S1", "DECISION-S2", "DECISION-S3", "DECISION-S4"),
+        "identical": ("tool/check_staging_authorization.sh", "tool/check_signing_authorization.sh"),
+    },
+    "production": {
+        "base": PRODUCTION_BASE, "source": PRODUCTION_SOURCE_BRANCH, "record": PRODUCTION_RECORD, "gate": PRODUCTION_GATE, "workflow": PRODUCTION_WORKFLOW_FILE, "prefix": "G2S-PRODUCTION-",
+        "bundle": PRODUCTION_BUNDLE_ID,
+        "keys": ("STATUS", "OPERATION", "BUNDLE-ID", "VERSION", "ACCEPTED-STAGING-COMMIT", "WORKFLOW-BLOB", "GATE-BLOB", "TOOL-BLOBS", "TEAM-ID", "APP-APPLE-ID", "CERT-SHA256",
+                 "DLC-WALLET-SHA256", "AUTHORIZATION"),
+        "required": ("ACCEPTED-STAGING-COMMIT", "TEAM-ID", "APP-APPLE-ID", "CERT-SHA256", "DLC-WALLET-SHA256", "AUTHORIZATION"),
+        # What runs here, and must be byte-identical to the candidate's: the gate, the record parser, and the tools of the inheritance check that readiness runs (see inheritance_facts).
+        "identical": ("tool/check_production_authorization.sh", "tool/check_signing_authorization.sh", "tool/production_inheritance.py", "tool/staging_inheritance.py", "tool/magic.py",
+                      "tool/build_manifest.py"),
+    },
+}
 # The retired manual hosted-signing workflow stays listed: a run of it may still be in flight, and it still exists on `staging` until a promotion removes it.
 SIGNING_WORKFLOWS = (".github/workflows/ios-staging-delivery.yml", ".github/workflows/ios-production-delivery.yml", ".github/workflows/ios-hosted-signing.yml")
 
@@ -74,12 +108,23 @@ RE_ISSUER = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-
 RE_AUTH_URL = re.compile(r"^https://github\.com/CadenaBitcoin/signer_app/issues/(54|71)#issuecomment-([0-9]+)$")
 RE_P8_BODY = re.compile(r"^[A-Za-z0-9+/=]+$")
 
-MANUAL_PREREQUISITES = (
-    "The written authorization comment shown above was written by the CTO and names exactly this version and build.",
-    "App Store Connect: the staging application exists, this version and build number are not consumed (FQ-06), and the tester-group or "
-    "distribution prerequisites hold. (These need the Apple key, so they cannot be checked while it is absent.)",
-    "The Maintainer who will merge, and the environment reviewer who will approve, are present and know the 4-hour exposure limit.",
-)
+MANUAL_PREREQUISITES = {
+    "staging": (
+        "The written authorization comment shown above was written by the CTO and names exactly this version and build.",
+        "App Store Connect: the staging application exists, this version and build number are not consumed (FQ-06), and the tester-group or "
+        "distribution prerequisites hold. (These need the Apple key, so they cannot be checked while it is absent.)",
+        "The Maintainer who will merge, and the environment reviewer who will approve, are present and know the 4-hour exposure limit.",
+    ),
+    "production": (
+        "The written authorization comment shown above was written by the CTO and names exactly this version, build and accepted staging delivery, and the CTO has accepted that "
+        "delivery in writing (UNR-06).",
+        "App Store Connect: the PRODUCTION application exists, this version and build number have not been uploaded to it (PRD-09, FQ-06), and no earlier attempt is unresolved "
+        "(UNR-09). (These need the Apple key, so they cannot be checked while it is absent.)",
+        "The Maintainer who will merge, and the environment reviewer who will approve, are present and know the 4-hour exposure limit; the credentials are the CTO's to provision "
+        "and to remove (DEC-42), and the removal and the verification of absence follow the run whatever its result.",
+        "The deployment branch of ios-hosted-signing is `production` (DP-06, DEC-43): a GitHub setting that only the CTO changes. This tool observes it and refuses readiness while it differs.",
+    ),
+}
 
 
 class Fatal(Exception):
@@ -409,7 +454,7 @@ def run_checks_ok(check):
 # Before anything is executed, the gate and the parser of this checkout must be BYTE-IDENTICAL to those at the candidate commit. If they differ the tool refuses:
 # it never falls back to running the candidate's copy.
 TOOL_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-STAGING_WORKFLOW = ".github/workflows/ios-staging-delivery.yml"
+STAGING_WORKFLOW = STAGING_WORKFLOW_FILE
 PARSER_GATE = "tool/check_signing_authorization.sh"
 
 
@@ -431,23 +476,26 @@ def local_blob(path):
     return out if r.returncode == 0 and RE_SHA.match(out) else None
 
 
-def gate_facts(rep, source, repo):
-    """Reuse tool/check_staging_authorization.sh (--print-expected, --print-field) of THIS checkout on the record and identities of the candidate commit."""
+def gate_facts(rep, source, repo, envkey="staging"):
+    """Reuse the gate of the environment (tool/check_staging_authorization.sh or tool/check_production_authorization.sh: --print-expected, --print-field) of THIS checkout on the
+    record and identities of the candidate commit."""
+    prof = PROFILES[envkey]
+    gate_path, record_path, workflow_path, prefix, bundle_id = prof["gate"], prof["record"], prof["workflow"], prof["prefix"], prof["bundle"]
     if git_local("cat-file", "-e", source + "^{commit}").returncode != 0:
         rep.unverified("the source commit %s is not in the checkout this tool runs from (%s): run `git fetch origin` there and repeat" % (source, TOOL_ROOT))
         return
-    for path in (STAGING_GATE, PARSER_GATE):
+    for path in prof["identical"]:
         cand, mine = blob_at(source, path), local_blob(path)
         if cand is None or mine is None or cand != mine:
             rep.fail("%s of this checkout is not byte-identical to the one at the candidate commit: the tool will NOT execute the candidate's code. "
                      "Update this checkout (git switch development && git pull --ff-only) and repeat" % path)
             return
     rep.ok("the gate and its record parser that run here are those of this checkout, byte-identical to the ones at the candidate commit; no candidate file is executed")
-    gate = os.path.join(TOOL_ROOT, STAGING_GATE)
-    rec_blob = blob_at(source, STAGING_RECORD)
+    gate = os.path.join(TOOL_ROOT, gate_path)
+    rec_blob = blob_at(source, record_path)
     rec = git_local("cat-file", "blob", rec_blob) if rec_blob else None
     if rec is None or rec.returncode != 0:
-        rep.fail("%s does not exist at %s" % (STAGING_RECORD, source))
+        rep.fail("%s does not exist at %s" % (record_path, source))
         return
     pub_raw = git_local("show", "%s:pubspec.yaml" % source)
     pub = ""
@@ -468,11 +516,10 @@ def gate_facts(rep, source, repo):
                 return None
 
         def field_of(key):
-            r = bash("--print-field", "G2S-STAGING-" + key, "--record", record, "--tools-root", TOOL_ROOT)
+            r = bash("--print-field", prefix + key, "--record", record, "--tools-root", TOOL_ROOT)
             return r.stdout.decode("utf-8", "replace").strip() if r is not None and r.returncode == 0 else None
 
-        keys = ("STATUS", "OPERATION", "BUNDLE-ID", "VERSION", "MAGIC-TAG", "MAGIC-COMMIT", "MAGIC-APK-SHA256", "WORKFLOW-BLOB", "GATE-BLOB", "TOOL-BLOBS", "TEAM-ID", "APP-APPLE-ID", "CERT-SHA256",
-                "DLC-WALLET-SHA256", "AUTHORIZATION", "DECISION-S1", "DECISION-S2", "DECISION-S3", "DECISION-S4")
+        keys = prof["keys"]
         with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:  # independent read-only calls of the gate: run side by side
             exp_future = pool.submit(bash, "--print-expected", "--tools-root", TOOL_ROOT)
             fields = {k: pool.submit(field_of, k) for k in keys}
@@ -491,12 +538,12 @@ def gate_facts(rep, source, repo):
         k, _, v = line.partition(": ")
         expected[k] = v
     # What the record must name, computed from the CANDIDATE's git objects: the gate (this checkout's, identical to the candidate's) says WHICH files are bound.
-    if expected.get("G2S-STAGING-WORKFLOW-BLOB") != local_blob(STAGING_WORKFLOW):
-        rep.unverified("this tool's idea of the bound workflow file (%s) no longer matches the gate's: the tool needs a reviewed update" % STAGING_WORKFLOW)
+    if expected.get(prefix + "WORKFLOW-BLOB") != local_blob(workflow_path):
+        rep.unverified("this tool's idea of the bound workflow file (%s) no longer matches the gate's: the tool needs a reviewed update" % workflow_path)
         return
-    paths = [kv.split("=", 1)[0] for kv in expected.get("G2S-STAGING-TOOL-BLOBS", "").split(",") if "=" in kv]
+    paths = [kv.split("=", 1)[0] for kv in expected.get(prefix + "TOOL-BLOBS", "").split(",") if "=" in kv]
     tool_blobs = [(pth, blob_at(source, pth)) for pth in paths]
-    want = {"WORKFLOW-BLOB": blob_at(source, STAGING_WORKFLOW), "GATE-BLOB": blob_at(source, STAGING_GATE),
+    want = {"WORKFLOW-BLOB": blob_at(source, workflow_path), "GATE-BLOB": blob_at(source, gate_path),
             "TOOL-BLOBS": ",".join("%s=%s" % (pth, b) for pth, b in tool_blobs) if paths and all(b for _p, b in tool_blobs) else None}
 
     status = values["STATUS"]
@@ -507,9 +554,9 @@ def gate_facts(rep, source, repo):
     op = values["OPERATION"]
     (rep.ok if op == "sign-verify-and-upload" else rep.fail)("record operation is %r (expected 'sign-verify-and-upload')" % op)
     bundle = values["BUNDLE-ID"]
-    (rep.ok if bundle == STAGING_BUNDLE_ID else rep.fail)("record bundle ID is %r (expected %s)" % (bundle, STAGING_BUNDLE_ID))
+    (rep.ok if bundle == bundle_id else rep.fail)("record bundle ID is %r (expected %s)" % (bundle, bundle_id))
     version = values["VERSION"]
-    # The version is INHERITED from one named Magic build (M5): pubspec.yaml keeps only the floor of the sequence (the same X.Y.Z, a build number not above the
+    # The version is INHERITED (from one named Magic build for staging, from one accepted staging delivery for production): pubspec.yaml keeps only the floor of the sequence (the same X.Y.Z, a build number not above the
     # inherited one). The same relation the gate enforces after the merge (tool/check_staging_authorization.sh); equality would refuse every inherited build.
     mv, mp = RE_VERSION.match(version or ""), RE_VERSION.match(pub or "")
     if not mv:
@@ -521,16 +568,24 @@ def gate_facts(rep, source, repo):
     elif int(mp.group(2)) > int(mv.group(2)):
         rep.fail("pubspec.yaml (%s) declares a build number above the inherited %s: the numbers of a version are never lowered" % (pub, version))
     else:
-        rep.ok("record version %s is INHERITED from the Magic build named in the record; pubspec.yaml at the source commit (%s) is its floor (same version name, build number not above)" % (version, pub))
-    magic_facts(rep, source, repo, values, version, mv is not None)
+        rep.ok("record version %s is INHERITED from the %s named in the record; pubspec.yaml at the source commit (%s) is its floor (same version name, build number not above)" % (
+            version, "Magic build" if envkey == "staging" else "accepted staging delivery", pub))
+    if envkey == "staging":
+        magic_facts(rep, source, repo, values, version, mv is not None)
+    else:
+        app = values["APP-APPLE-ID"]
+        (rep.ok if app == PRODUCTION_APP_APPLE_ID else rep.fail)("record Apple application is %r (expected the production application %s; the staging application can never be named)" % (app, PRODUCTION_APP_APPLE_ID))
+        inheritance_facts(rep, source, repo, values, version, mv is not None)
     for key in ("WORKFLOW-BLOB", "GATE-BLOB", "TOOL-BLOBS"):
         got = values[key]
         if got and want[key] and got == want[key]:
             rep.ok("bound implementation identity %s matches the files at the source commit" % key)
         else:
             rep.fail("bound implementation identity %s does NOT match the files at the source commit: the authorization was given for a different implementation" % key)
-    missing = [k for k in ("TEAM-ID", "APP-APPLE-ID", "CERT-SHA256", "DLC-WALLET-SHA256", "AUTHORIZATION", "DECISION-S1", "DECISION-S2", "DECISION-S3", "DECISION-S4") if not values[k]]
-    (rep.fail if missing else rep.ok)("record lines %s" % (("missing or unreadable: " + ", ".join(missing)) if missing else "TEAM-ID, APP-APPLE-ID, CERT-SHA256, DLC-WALLET-SHA256, AUTHORIZATION, DECISION-S1..S4 are each present exactly once"))
+    missing = [k for k in prof["required"] if not values[k]]
+    (rep.fail if missing else rep.ok)("record lines %s" % (("missing or unreadable: " + ", ".join(missing)) if missing else (
+        "TEAM-ID, APP-APPLE-ID, CERT-SHA256, DLC-WALLET-SHA256, AUTHORIZATION, DECISION-S1..S4 are each present exactly once" if envkey == "staging" else
+        "ACCEPTED-STAGING-COMMIT, TEAM-ID, APP-APPLE-ID, CERT-SHA256, DLC-WALLET-SHA256, AUTHORIZATION are each present exactly once")))
     m = RE_AUTH_URL.match(values["AUTHORIZATION"] or "")
     if not m:
         rep.fail("the record's authorization comment link is not a comment on Issue #54 or #71")
@@ -547,10 +602,10 @@ RE_AUTH_STATUS = re.compile(r"^G2S-STAGING-STATUS: (.*)$", re.M)
 RE_AUTH_VERSION = re.compile(r"^G2S-STAGING-VERSION: (.*)$", re.M)
 
 
-def content_paths():
-    """The application content that `staging` must carry (the gate's CONTENT_PATHS of THIS checkout, byte-identical to the candidate's): never a second copy of the list."""
+def content_paths(gate=STAGING_GATE):
+    """The application content that the promoted branch must carry (the gate's CONTENT_PATHS of THIS checkout, byte-identical to the candidate's): never a second copy of the list."""
     try:
-        with open(os.path.join(TOOL_ROOT, STAGING_GATE), encoding="utf-8") as f:
+        with open(os.path.join(TOOL_ROOT, gate), encoding="utf-8") as f:
             m = re.search(r'^CONTENT_PATHS="([^"]+)"', f.read(), re.M)
     except OSError:
         m = None
@@ -627,13 +682,69 @@ def magic_facts(rep, source, repo, values, version, version_ok):
             rep.ok("no earlier promotion on staging carried an AUTHORIZED record of %s: the version is not consumed" % version)
 
 
+def inheritance_facts(rep, source, repo, values, version, version_ok):
+    """What the PRODUCTION delivery will inherit, judged BEFORE the merge by the delivery's own check: tool/production_inheritance.py of THIS checkout (byte-identical to the
+    candidate's: see PROFILES) is run on a SIMULATED promotion commit, a commit object with the tree of the source and the two parents of the real merge (the current tip of
+    `production` and the source). The object is written to a temporary object directory that borrows the real objects: the repository is not touched, and no file of the
+    candidate is executed. It judges the written decision, the accepted staging delivery and its committed evidence, the identical content (DEC-40), the version floor and the
+    consumption (Chapter 3's conservative default); it evaluates no acceptance policy (UNR-06), and what it cannot see before the merge (the merge itself, store-side state) is
+    left to the gate and to the operator."""
+    accepted, auth = values["ACCEPTED-STAGING-COMMIT"], values["AUTHORIZATION"]
+    if not (version_ok and accepted and RE_SHA.match(accepted) and auth):
+        rep.fail("the version, the accepted staging delivery or the authorization link of the record is missing or malformed: the inheritance cannot be checked")
+        return
+    target = rep.target
+    if not target or git_local("cat-file", "-e", target + "^{commit}").returncode != 0:
+        rep.unverified("the current tip of production is not in this checkout: run `git fetch origin` and repeat, so that the inheritance can be examined")
+        return
+    paths = content_paths(PRODUCTION_GATE)
+    if not paths:
+        rep.unverified("the application content paths cannot be read from the gate of this checkout: the identity of the source cannot be shown")
+        return
+    objdir = git_local("rev-parse", "--git-path", "objects").stdout.decode("utf-8", "replace").strip()
+    if not objdir:
+        rep.unverified("the object directory of this checkout cannot be determined: the inheritance cannot be checked")
+        return
+    objdir = objdir if os.path.isabs(objdir) else os.path.join(TOOL_ROOT, objdir)
+    sim_dir, out_dir = tempfile.mkdtemp(prefix="apple-credentials-sim."), tempfile.mkdtemp(prefix="apple-credentials-inh.")
+    try:
+        env = gh_env()
+        env.update({"GIT_OBJECT_DIRECTORY": sim_dir, "GIT_ALTERNATE_OBJECT_DIRECTORIES": objdir, "LC_ALL": "C", "GIT_OPTIONAL_LOCKS": "0",
+                    "GIT_AUTHOR_NAME": "simulation", "GIT_AUTHOR_EMAIL": "simulation@example.invalid", "GIT_COMMITTER_NAME": "simulation", "GIT_COMMITTER_EMAIL": "simulation@example.invalid"})
+        tree = git_local("rev-parse", "--verify", "--quiet", source + "^{tree}").stdout.decode("ascii", "replace").strip()
+        c = subprocess.run(["git", "-C", TOOL_ROOT, "commit-tree", tree, "-p", target, "-p", source, "-m", "simulated promotion (apple_credentials.py readiness)"],
+                           capture_output=True, stdin=subprocess.DEVNULL, env=env, timeout=60)
+        sim = c.stdout.decode("ascii", "replace").strip()
+        if c.returncode != 0 or not RE_SHA.match(sim):
+            rep.unverified("the promotion could not be simulated (git commit-tree failed): the inheritance cannot be checked")
+            return
+        try:
+            r = subprocess.run([sys.executable, "-I", os.path.join(TOOL_ROOT, "tool", "production_inheritance.py"), "verify", "--repo", repo, "--version", version,
+                                "--accepted-commit", accepted, "--head", sim, "--content-paths", " ".join(paths), "--authorization", auth, "--out", out_dir, "--git-dir", TOOL_ROOT],
+                               capture_output=True, stdin=subprocess.DEVNULL, env=env, timeout=180)
+        except (OSError, subprocess.TimeoutExpired):
+            rep.unverified("the inheritance check could not be run (tool/production_inheritance.py)")
+            return
+        text = r.stdout.decode("utf-8", "replace")
+        refusals = [l[len("NOT ELIGIBLE: "):] for l in text.splitlines() if l.startswith("NOT ELIGIBLE: ")]
+        if r.returncode == 0 and not refusals and "ELIGIBLE: version %s" % version in text:
+            rep.ok("the delivery's own inheritance check (tool/production_inheritance.py) accepts the version %s of the accepted staging delivery %s for this promotion: the written "
+                   "decision, the staging record, the allocation, the committed delivery evidence, the identical content, the floor and the consumption (it evaluates no acceptance policy, UNR-06)"
+                   % (version, accepted[:12]))
+        else:
+            for t in (refusals or ["the inheritance check failed without a reason"]):
+                rep.fail("inheritance: " + t[:400])
+    finally:
+        shutil.rmtree(sim_dir, ignore_errors=True)
+        shutil.rmtree(out_dir, ignore_errors=True)
+
+
 def readiness(repo, envkey, pr, expect, bind=None, full=True):
-    """Read-only readiness of promotion PR `pr` into the staging environment. expect: 'absent' (credentials must be absent) or None.
-    full=False skips the local gate export (an API-only revalidation, used while credentials are being handled)."""
+    """Read-only readiness of promotion PR `pr` into the signing environment of `envkey` (staging: development into staging; production: staging into production).
+    expect: 'absent' (credentials must be absent) or None. full=False skips the local gate export (an API-only revalidation, used while credentials are being handled)."""
     rep = Report()
-    if envkey != "staging":
-        rep.fail("production promotion readiness is not defined until P9 (W4); this tool refuses it (fail closed)")
-        return rep
+    prof = PROFILES[envkey]
+    base_branch, source_branch = prof["base"], prof["source"]
     rep.ok("repository is %s and the environment is %s (%s)" % (repo, envkey, ENVS[envkey]))
     r = gh(["pr", "view", str(pr), "--repo", repo, "--json",
             "number,state,isDraft,baseRefName,headRefName,headRefOid,isCrossRepository,reviewDecision,mergeable,mergeStateStatus,statusCheckRollup,mergedAt"])
@@ -649,9 +760,9 @@ def readiness(repo, envkey, pr, expect, bind=None, full=True):
         head = pv.get("headRefOid")
         (rep.ok if pv.get("state") == "OPEN" and not pv.get("mergedAt") else rep.fail)("pull request #%s state is %s%s" % (pr, pv.get("state"), " (already merged)" if pv.get("mergedAt") else ""))
         (rep.ok if pv.get("isDraft") is False else rep.fail)("pull request is %s" % ("not a draft" if pv.get("isDraft") is False else "a draft or its draft state is unknown"))
-        (rep.ok if pv.get("baseRefName") == STAGING_BASE else rep.fail)("target branch is %r (expected %r)" % (pv.get("baseRefName"), STAGING_BASE))
-        (rep.ok if pv.get("headRefName") == STAGING_SOURCE_BRANCH and pv.get("isCrossRepository") is False else rep.fail)(
-            "source is branch %r of this repository (expected %r)" % (pv.get("headRefName"), STAGING_SOURCE_BRANCH))
+        (rep.ok if pv.get("baseRefName") == base_branch else rep.fail)("target branch is %r (expected %r)" % (pv.get("baseRefName"), base_branch))
+        (rep.ok if pv.get("headRefName") == source_branch and pv.get("isCrossRepository") is False else rep.fail)(
+            "source is branch %r of this repository (expected %r)" % (pv.get("headRefName"), source_branch))
         (rep.ok if pv.get("reviewDecision") == "APPROVED" else rep.fail)("review decision is %r (expected APPROVED)" % pv.get("reviewDecision"))
         (rep.ok if pv.get("mergeable") == "MERGEABLE" and pv.get("mergeStateStatus") == "CLEAN" else rep.fail)(
             "merge state is %s / %s (expected MERGEABLE / CLEAN)" % (pv.get("mergeable"), pv.get("mergeStateStatus")))
@@ -665,19 +776,19 @@ def readiness(repo, envkey, pr, expect, bind=None, full=True):
             rep.source = head
         else:
             rep.fail("the pull request head commit identity is not reported as a full commit ID")
-    t = api("repos/%s/git/ref/heads/%s" % (repo, STAGING_BASE))
+    t = api("repos/%s/git/ref/heads/%s" % (repo, base_branch))
     tip = t.data.get("object", {}).get("sha") if t.ok and isinstance(t.data, dict) and isinstance(t.data.get("object"), dict) else None
     if isinstance(tip, str) and RE_SHA.match(tip):
         rep.target = tip
-        rep.ok("current tip of %s is %s" % (STAGING_BASE, tip))
+        rep.ok("current tip of %s is %s" % (base_branch, tip))
     else:
-        rep.unverified("the current tip of %s cannot be read (%s)" % (STAGING_BASE, t.reason()), perm=t.kind == "forbidden")
-    dev = api("repos/%s/git/ref/heads/%s" % (repo, STAGING_SOURCE_BRANCH))
+        rep.unverified("the current tip of %s cannot be read (%s)" % (base_branch, t.reason()), perm=t.kind == "forbidden")
+    dev = api("repos/%s/git/ref/heads/%s" % (repo, source_branch))
     dtip = dev.data.get("object", {}).get("sha") if dev.ok and isinstance(dev.data, dict) and isinstance(dev.data.get("object"), dict) else None
     if rep.source and dtip:
-        (rep.ok if dtip == rep.source else rep.fail)("pull request head %s the current tip of %s" % ("is" if dtip == rep.source else "is NOT", STAGING_SOURCE_BRANCH))
+        (rep.ok if dtip == rep.source else rep.fail)("pull request head %s the current tip of %s" % ("is" if dtip == rep.source else "is NOT", source_branch))
     elif rep.source:
-        rep.unverified("the current tip of %s cannot be read (%s)" % (STAGING_SOURCE_BRANCH, dev.reason()), perm=dev.kind == "forbidden")
+        rep.unverified("the current tip of %s cannot be read (%s)" % (source_branch, dev.reason()), perm=dev.kind == "forbidden")
     if bind:
         if rep.source and rep.target:
             if (rep.source, rep.target) == bind:
@@ -707,7 +818,7 @@ def readiness(repo, envkey, pr, expect, bind=None, full=True):
         if not ins.present() and not ins.uninspected:
             rep.ok("the three designated credentials are absent from every inspected Actions scope")
     if full and rep.source:
-        gate_facts(rep, rep.source, repo)
+        gate_facts(rep, rep.source, repo, envkey)
     return rep
 
 
@@ -716,7 +827,7 @@ def print_readiness(rep, repo, envkey, pr, binding_prefix="BINDING"):
     say("AUTOMATICALLY VERIFIED (read-only; credential values are never involved):")
     rep.print()
     say("MANUAL PREREQUISITES (the operator establishes these; this tool cannot, and does not claim to):")
-    for i, t in enumerate(MANUAL_PREREQUISITES, 1):
+    for i, t in enumerate(MANUAL_PREREQUISITES[envkey], 1):
         say("  MANUAL %d       %s" % (i, t))
     if rep.ready:
         say("RESULT: READY (automatic conditions only). This is NOT the authorization gate (the gate can run only after the merge) and NOT authority to merge.")
@@ -1071,9 +1182,6 @@ def cmd_provision(args):
     repo = require_repo(args, True)
     envkey = args.env
     dry = args.dry_run
-    if envkey != "staging":
-        say("RESULT: REFUSED. Production provisioning and production promotion readiness are not supported until P9 (W4). Nothing was changed.")
-        return EX_READINESS
     if not dry:
         require_interactive()
         if not (args.source and args.target and args.p8_file):
@@ -1231,8 +1339,8 @@ def main(argv=None):
         if args.command == "verify":
             if args.expect == "present" and not args.env:
                 raise Fatal(EX_USAGE, "verify --expect present needs --env.")
-            if args.pr is not None and not (args.expect == "present" and args.source and args.target and args.env == "staging"):
-                raise Fatal(EX_USAGE, "--pr needs --expect present, --env staging, --source and --target.")
+            if args.pr is not None and not (args.expect == "present" and args.source and args.target and args.env in ENVS):
+                raise Fatal(EX_USAGE, "--pr needs --expect present, --env, --source and --target.")
         os.umask(0o077)
         return {"status": cmd_status, "check-promotion": cmd_check_promotion, "provision": cmd_provision, "verify": cmd_verify, "cleanup": cmd_cleanup}[args.command](args)
     except Fatal as e:
