@@ -70,7 +70,7 @@ mkrepo() { # NAME MODE(authorized|withdrawn|badblob|badversion|differs|inherited
   git -C "$root" archive HEAD tool .github/workflows | tar -x -C "$d"; mkdir -p "$d/config/release/authorization"   # the implementation only; the record is written below
   [ "$mode" != differs ] || echo "app changed after the APK was built" > "$d/lib/app.dart"
   cp "$tool" "$d/tool/apple_credentials.py"   # the checkout the tool runs from is the fixture: its gate is the one that is executed
-  rm -rf "$d/tool/test_apple_credentials.sh" "$d/tool/fixtures/apple_credentials"   # the fixtures need the tool and the gates, not the tests (whose source holds the sentinel literals)
+  rm -rf "$d/tool/test_apple_credentials.sh" "$d/tool/test_apple_credentials_production.sh" "$d/tool/fixtures/apple_credentials"   # the fixtures need the tool and the gates, not the tests (whose source holds the sentinel literals)
   local exp ver; exp="$(bash "$d/tool/check_staging_authorization.sh" --print-expected --tools-root "$d")"
   # The Magic build FX_VERSION is INHERITED; pubspec.yaml of the promoted commit stays at its floor FX_FLOOR: the two differ on purpose.
   ver="$FX_VERSION"
