@@ -9,7 +9,7 @@
 # those lines do not exist until a written CTO decision names them, and are then added, for ONE delivery and only then with STATUS AUTHORIZED, by a reviewed
 # pull request (the blobs by `tool/check_production_authorization.sh --print-expected`). A missing line refuses, so nothing is authorized by this file.
 # Withdrawing means a reviewed pull request that sets STATUS to WITHDRAWN on `development`; that stops every later production delivery at once.
-# Besides this file the gate cannot authorize anything yet: the production delivery workflow and the production inheritance tool do not exist, and the
+# Besides this file the gate cannot authorize anything yet: the production delivery workflow does not exist, and the
 # acceptance policy of the production gate is not established (UNR-06; CTO decision DP-03, option B, 2026-11-30).
 # The record carries no decision lines and no acceptance line: their form belongs to the P10 authorization and to the acceptance policy, which do not exist yet.
 # pubspec.yaml is never edited to record anything here: the inherited build number is applied on the runner only.

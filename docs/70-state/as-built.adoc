@@ -222,7 +222,7 @@ The version is the one declaration in `pubspec.yaml`, whose build number is the 
 | `G2S-STATUS` in `docs/release-records/ios-1.0.4-1000035.md`.
 
 | iOS production delivery (promotion into `production`; package 1 of step P9, Issue #171)
-| `WITHDRAWN`, and **not able to authorize**: the data file carries only the production application identity, the gate refuses whatever the record says (`DEC-41`), and the workflow and the inheritance tool it binds do not exist. Nothing runs the gate.
+| `WITHDRAWN`, and **not able to authorize**: the data file carries only the production application identity, the gate refuses whatever the record says (`DEC-41`), and the workflow it binds does not exist. The production inheritance tool `tool/production_inheritance.py` (package 2) exists, is bound by the gate and is tested; no workflow runs the gate or the tool.
 | `G2S-PRODUCTION-STATUS` in `config/release/authorization/production.record`; the gate `tool/check_production_authorization.sh`, tested by `tool/test_check_production_authorization.sh` (not part of any bound blob of the other two authorizations).
 |===
 
