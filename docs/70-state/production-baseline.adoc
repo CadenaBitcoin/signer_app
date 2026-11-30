@@ -11,7 +11,7 @@ ifndef::docsdir[:docsdir: ../]
 [[prod-how]]
 == How to read this page
 
-* The requirements are in the specification: the decisions (`DEC-29` to `DEC-39`, notably `DEC-34`, `DEC-35`, `DEC-36`) in xref:{specdir}ch02-established-decisions.adoc#ch02[Chapter 2], the architecture in xref:{specdir}ch11-build-and-release-architecture.adoc#ch11[Chapter 11] and the production requirements `PRD-00` to `PRD-20` in xref:{specdir}ch10-production-extensions.adoc#ch10[Chapter 10]. Earlier statements that cited `PRD-00` to `PRD-15` were incomplete (framework defect `FW-DEFECT-01`, STA-03): `PRD-16` to `PRD-20` (replacement of the manual path, version inheritance, common source, distribution, partial delivery) are as binding as the others and are accounted for below. The migration steps are P9 (production pipeline, controlled-change window W4) and P10 (release authorization) in xref:{specdir}ch09-migration-sequence.adoc#ch09[Chapter 9].
+* The requirements are in the specification: the decisions (`DEC-29` to `DEC-41`, notably `DEC-34`, `DEC-35`, `DEC-36`) in xref:{specdir}ch02-established-decisions.adoc#ch02[Chapter 2], the architecture in xref:{specdir}ch11-build-and-release-architecture.adoc#ch11[Chapter 11] and the production requirements `PRD-00` to `PRD-20` in xref:{specdir}ch10-production-extensions.adoc#ch10[Chapter 10]. Earlier statements that cited `PRD-00` to `PRD-15` were incomplete (framework defect `FW-DEFECT-01`, STA-03): `PRD-16` to `PRD-20` (replacement of the manual path, version inheritance, common source, distribution, partial delivery) are as binding as the others and are accounted for below. The migration steps are P9 (production pipeline, controlled-change window W4) and P10 (release authorization) in xref:{specdir}ch09-migration-sequence.adoc#ch09[Chapter 9].
 * The state vocabulary is that of the as-built page (xref:{docsdir}70-state/as-built.adoc#sta-vocabulary[SPECIFIED, IMPLEMENTED, DEMONSTRATED, OUTSTANDING]). Mechanisms that exist for staging are DEMONSTRATED for staging only. Nothing in this page is DEMONSTRATED for production, except where a row says otherwise (the first production-identity iOS build, `1.0.4+1000035`, and the Android release `1.0.4+1000035`, both produced by the older manual procedure).
 * The disposition words are: *reuse* (usable unchanged), *extend* (usable with a reviewed addition), *replace* (the existing form does not fit the target), *missing* (nothing exists), *decision* (an unresolved CTO decision, identified by its `UNR` number).
 
@@ -78,8 +78,8 @@ ifndef::docsdir[:docsdir: ../]
 
 | Promotion authorization gate for production (`PRD-01`, `PRD-02`, `PRD-11`)
 | `tool/check_signing_authorization.sh` (`G2S-*` lines, blob binding, one consumed operation, record read from `development`) and the production record inside `docs/release-records/ios-1.0.4-1000035.md`. The staging side has the model that the target needs: `tool/check_staging_authorization.sh` with the data file `config/release/authorization/staging.record` (blob-bound implementation, live withdrawal on the `development` tip, merge-commit and tip-of-branch checks).
-| *Extend/replace.* The production gate authorizes ONE manual operation for a commit that already exists on `production`; it does not know a promotion push. The staging gate's structure is the reusable pattern; the production data file separation is migration step P2 for production (W4), not done.
-| A production data file and a promotion-time gate; the acceptance evidence the gate must check (`UNR-06`, `UNR-08`); the production decision template.
+| *Extend/replace.* The production gate authorizes ONE manual operation for a commit that already exists on `production`; it does not know a promotion push. The staging gate's structure is the reusable pattern. **Package 1 of P9 is implemented (Issue #171):** the production data file `config/release/authorization/production.record` (`WITHDRAWN`, carrying only the production application identity) and the promotion-time gate `tool/check_production_authorization.sh`, tested by `tool/test_check_production_authorization.sh`. The gate binds an authorization to one accepted staging delivery (a promotion commit on `staging` whose staging record was `AUTHORIZED` for the inherited version), requires identical application content (`DEC-40`), keeps the live withdrawal on `development`, and refuses the staging identity. It **cannot authorize anything yet**, by two independent refusals: the delivery workflow and the production inheritance tool do not exist (a missing bound file is a refusal), and the acceptance policy is not established (`DEC-41`, a constant of the gate). Nothing runs it: no workflow calls it and no bound blob names it.
+| The workflow and the inheritance tool the gate binds; the acceptance policy and the evidence it checks (`UNR-06`, `UNR-08`); the production decision lines of P10; the consumption check (`PRD-09`); the production native-library pin (`PRD-04`).
 
 | Selection and verification of the accepted staging delivery
 | For staging the equivalent is `tool/staging_inheritance.py` (decision comment, tag, release, digest, manifest, source comparison) and `tool/magic.py apply` (the runner-local build number).
@@ -194,13 +194,13 @@ The three kinds of verification are not interchangeable:
 
 | `PRD-01` promotion and authorization gate
 | The older gate authorizes one manual operation for a commit already on `production`; the staging gate is the pattern.
-| CF: a production data file and a promotion-time gate with refusal tests (withdrawn, wrong identity, wrong delivery, version or source mismatch, consumed number, a staging record offered as production); the refusal observed on the activation promotion. DR: a read-only readiness check of a promotion pull request.
+| CF: a production data file and a promotion-time gate with refusal tests (withdrawn, wrong identity, wrong delivery, version or source mismatch, consumed number, a staging record offered as production): **done except the consumed number** (package 1; 120 checks, real git, synthetic fixtures; the authorized path only on a patched copy). The refusal observed on the activation promotion. DR: a read-only readiness check of a promotion pull request.
 | The gate accepting one real, authorized promotion.
-| `UNR-06`; reconfirmation of the production identities; `FQ-05`, `FQ-07`.
+| `UNR-06`; reconfirmation of the production identities; `FQ-05`, `FQ-07`; the consumption check (`PRD-09`, `UNR-09`).
 
 | `PRD-02` staging validation precondition
 | Nothing machine-readable; the delivery records are prose.
-| CF: the acceptance-record mechanism and its fail-closed enforcement (<<prod-acceptance>>).
+| CF: the acceptance-record mechanism and its fail-closed enforcement (<<prod-acceptance>>). The fail-closed part exists: the gate refuses whatever the record says until the policy is established (`DEC-41`); the acceptance reference itself is not defined.
 | The gate checking a real acceptance.
 | `UNR-06`, `UNR-08` (what counts as acceptance).
 
@@ -384,7 +384,7 @@ The documents use "release", "upload" and "publication" loosely. The specificati
 | Read-only. Repeated, not assumed.
 
 | S1
-| The W4 packages are merged into `development` by reviewed pull requests. The replacement production workflow and gate are added and the legacy `ios-hosted-signing.yml` is retired in the same reviewed change (no two signing paths, <<prod-environment>>); `production.record` is added as `WITHDRAWN`; shared bound tools are changed only with the staging bindings refreshed.
+| The W4 packages are merged into `development` by reviewed pull requests. The replacement production workflow and gate are added and the legacy `ios-hosted-signing.yml` is retired in the same reviewed change (no two signing paths, <<prod-environment>>); `production.record` is added as `WITHDRAWN` (done in package 1, together with its gate, which no workflow runs yet); shared bound tools are changed only with the staging bindings refreshed.
 | CTO: review and merge of each pull request. The staging record stays `WITHDRAWN`.
 
 | S2
@@ -412,7 +412,7 @@ The documents use "release", "upload" and "publication" loosely. The specificati
 | CTO: a written, version-bound decision. Not part of the cutover.
 |===
 
-*Gaps the specification leaves open* (each is a decision in xref:{docsdir}70-state/outstanding-requirements.adoc#out-boundaries[STA-03]): whether a production promotion with a `WITHDRAWN` record is permitted for activation, given that `DEC-34` speaks of an "authorized merge" and that `production` is the Mainnet release branch (`DP-01`); and which differences in the compared application source content `PRD-01` permits (`DP-02`). The environment-specific application identities and configuration (flavor, application ID and bundle ID, display name, the two files `config/build/staging.json` and `production.json`, backend, network, signing) are intentionally different and legitimate; the question concerns only the correspondence of the application source content, and both environment files already live in one tree.
+*Gaps the specification leaves open* (each is a decision in xref:{docsdir}70-state/outstanding-requirements.adoc#out-boundaries[STA-03]): whether a production promotion with a `WITHDRAWN` record is permitted for activation, given that `DEC-34` speaks of an "authorized merge" and that `production` is the Mainnet release branch (`DP-01`). The question of which differences in the compared application source content `PRD-01` permits (`DP-02`) is decided: none (`DEC-40`). The environment-specific application identities and configuration (flavor, application ID and bundle ID, display name, the two files `config/build/staging.json` and `production.json`, backend, network, signing) are intentionally different and legitimate; the question concerns only the correspondence of the application source content, and both environment files already live in one tree.
 
 [[prod-terms]]
 == What the stages of the production work mean
@@ -467,7 +467,7 @@ The terms below are built from Chapter 9 (steps P9 and P10) and Chapter 10 (the 
 
 | Implementing the acceptance-record mechanism (the fields of the production record, the strict parser, the check that an acceptance reference is present and well formed, the authenticity of the CTO's written decision as `AUT-01` does for staging)
 | Yes
-| Part of P9 (the gate, `PRD-01`, `PRD-02`).
+| Part of P9 (the gate, `PRD-01`, `PRD-02`). Package 1 implements the identity of the accepted staging delivery (the record names its commit and the inherited version, and the gate checks both against git) and the fail-closed refusal (`DEC-41`); the production record carries **no acceptance line yet**, because its form belongs to the policy. The authenticity check of the written decision belongs to the production inheritance tool, a later package.
 
 | Defining the mandatory acceptance evidence (which validation, on which platform, with which outcome; how an Android source discrepancy counts)
 | No
@@ -486,7 +486,7 @@ The terms below are built from Chapter 9 (steps P9 and P10) and Chapter 10 (the 
 | The gate can already refuse a record with a missing, malformed or unverifiable acceptance reference (Chapters 7 and 11: missing evidence refuses). It cannot enforce criteria that are not defined: `PRD-02` says the gate verifies the evidence "once its normative definition has been established".
 |===
 
-An incomplete or missing acceptance record must not grant production eligibility. How the gate behaves before `UNR-06` is decided is not stated by the specification (`DP-03`).
+An incomplete or missing acceptance record must not grant production eligibility. Before `UNR-06` is decided the gate fails closed: it cannot authorize whatever the record says (`DEC-41`, the CTO's decision `DP-03`, option B). The production record therefore carries no acceptance line yet; its form belongs to the policy.
 
 [[prod-consumption]]
 == Consumption of a build number: allocation, inheritance and the channels

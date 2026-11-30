@@ -619,6 +619,45 @@ The staging APK selected for delivery and subsequent version inheritance origina
 WP-C1, WP-C2.
 |===
 
+== Class B (continued): CTO decisions of 2026-11-30 (step P9)
+
+The following decisions settle two boundary questions of the production authorization gate that the adopted specification left open (`DP-02` and `DP-03` of the register `STA-03`, `docs/70-state/outstanding-requirements.adoc`). They were taken by the CTO for Issue #171 (the implementation of step P9) and are the only decisions of that register taken so far.
+
+They are implemented in the gate `tool/check_production_authorization.sh` and tested by `tool/test_check_production_authorization.sh` (VERIFIED by those tests). No production delivery workflow exists: nothing delivers.
+
+[cols="1,4,3",options="header"]
+|===
+| ID
+| Decision
+| Consequence in this specification
+
+| DEC-40
+a| *The promoted production application content is identical to the accepted staging delivery's.*
+
+The application content of the promoted production commit must be identical to the application content of the commit on which the accepted staging iOS delivery ran. The compared paths are `lib`, `ios`, `flutter_plugin`, `pubspec.yaml`, `pubspec.lock`, `config/build` and `android`.
+
+No list of permitted differences exists, and none may be introduced except by a reviewed amendment of this decision.
+
+Environment-specific identities and configuration are not differences of the compared content: both environments live in one tree and the flavor and the configuration file select the environment at build time.
+
+What a delivery adds around the source (the authorization data, the delivery records and their evidence, the workflows and the tools) lies outside the compared paths. `pubspec.yaml` lies inside them, so it is never edited to record a number or an acceptance; the inherited build number is applied on the runner only.
+| `PRD-01`, `PRD-17`, `PRD-18`.
+
+Resolves `DP-02` of `STA-03` (option A). A change of application content after the accepted staging delivery has no accepted delivery: it needs a new staging delivery and a new acceptance.
+
+| DEC-41
+a| *The production gate cannot authorize until the staging acceptance policy is established.*
+
+Until the criteria by which a staging delivery is acceptable for production (`UNR-06`) are established, the production authorization gate cannot reach an authorized state, whatever the record says.
+
+Recording the policy is a reviewed change of the bound gate in a controlled-change window (W4), together with the checks of the policy.
+
+The gate accepts no acceptance reference in place of the policy, and the production record carries no acceptance line: its form belongs to the policy.
+| `PRD-02`, `UNR-06`.
+
+Resolves `DP-03` of `STA-03` (option B). It decides nothing of `UNR-06`, which stays open.
+|===
+
 == Reconciliation of current and target architecture
 
 The current implementation and the approved target architecture must remain explicitly distinguishable throughout the documentation.
