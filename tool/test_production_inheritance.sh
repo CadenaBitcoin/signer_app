@@ -6,8 +6,9 @@
 # The staging test's stand-in for `gh` (tool/fixtures/staging_inheritance/fake_gh.py) answers the READ calls from a scenario, and a wrapper logs every call so that the
 # test can show that the tool only ever READS. The repository, the three branches, the staging delivery, its durable evidence and the production history are real
 # throwaway git. No network, no token, no build, no Apple. Every identifier, hash and version below is synthetic.
-# What this proves: which accepted staging deliveries are eligible for inheritance, what is refused and why, that nothing is allocated, and that no acceptance policy is
-# evaluated (UNR-06). It does not prove GitHub's behavior (the delivery workflow, a later package, will run the tool there).
+# What this proves: which accepted staging deliveries are eligible for inheritance, what is refused and why, that nothing is allocated, that the CTO's separate written
+# acceptance (UNR-06, DEC-44) is required and verified for authenticity and applicability only, and the recovery rule for an earlier attempt of the same version (UNR-09,
+# DEC-45): repeatable after the CTO's written statement, never when delivered, never while unresolved. It does not prove GitHub's behavior (the workflow runs the tool there).
 set -uo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PY="$(python3 -I -c 'import sys; print(sys.executable)')"
@@ -43,6 +44,9 @@ STAGING_BUNDLE = "com.app.cadenabitcoin.staging"
 PROD_BUNDLE = "com.app.cadenabitcoin"
 CONTENT = "lib ios flutter_plugin pubspec.yaml pubspec.lock config/build android assets"
 AUTH = "https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-5151"
+ACC_URL = "https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-5150"
+REC_URL = "https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-5152"
+CR = "\r\n"
 UUID = "ba96a2e7-1f89-4ea7-8c64-3e4006533e8e"
 IPA = "19" * 32
 n = [0]
@@ -119,36 +123,65 @@ def build(**o):
     elif o.get("drift") == "pubspec":
         w("pubspec.yaml", "name: signer\nversion: %s\n" % o.get("drift_pubver", "1.0.5+10005003"))
     w("docs/y.md", "a document that a delivery adds\n")
+    # the production record carried by the promotion: the lines of it that this tool reads (the gate, which reads all of them, has its own test)
+    n_prior = o.get("attempts", 1 if o.get("prior") == "production" else 0)
+    n_att = n_prior if (o.get("prior_status", "AUTHORIZED") == "AUTHORIZED" and o.get("prior_version", ver) == ver) else 0   # the attempts that count
+    pr = ["G2S-PRODUCTION-STATUS: AUTHORIZED", "G2S-PRODUCTION-VERSION: " + ver]
+    if o.get("acc_line", True):
+        pr.append("G2S-PRODUCTION-ACCEPTANCE: " + o.get("acc_url", ACC_URL))
+    if o.get("recovery_line", n_att > 0):
+        pr.append("G2S-PRODUCTION-RECOVERY: " + o.get("rec_url", REC_URL))
+    w("config/release/authorization/production.record", "\n".join(pr) + "\n")
     D = commit("after the delivery")
     g("checkout", "-q", "staging"); g("merge", "-q", "--no-ff", "development", "-m", "Merge pull request #2 from CadenaBitcoin/development")
     B = g("rev-parse", "HEAD").stdout.strip()
     g("checkout", "-q", "production")
     prior = o.get("prior")
-    if prior == "production":
-        w("config/release/authorization/production.record", "G2S-PRODUCTION-STATUS: %s\nG2S-PRODUCTION-VERSION: %s\n" % (o.get("prior_status", "AUTHORIZED"), o.get("prior_version", ver)))
-        commit("an earlier production promotion")
+    attempt_shas = []
+    if prior == "production" or o.get("attempts"):
+        for i in range(o.get("attempts", 1)):
+            w("config/release/authorization/production.record", "G2S-PRODUCTION-STATUS: %s\nG2S-PRODUCTION-VERSION: %s\n# attempt %d\n" % (o.get("prior_status", "AUTHORIZED"), o.get("prior_version", ver), i))
+            attempt_shas.append(commit("an earlier production promotion %d" % i))
     elif prior == "legacy":
         w("docs/release-records/ios-%s-%s.md" % (name, bld), "# record\nG2S-STATUS: AUTHORIZED\n")
         commit("an earlier production record")
+    if o.get("delivered_evidence"):
+        w("docs/release-records/evidence/production-%s-%s/delivery/delivery-record.txt" % (name, bld), "environment=production\nuploaded=%s\n" % o["delivered_evidence"])
+        commit("production delivery evidence")
     side = o.get("side", "staging")
     if side == "dev":
         g("checkout", "-q", "development"); w("docs/z.md", "z\n"); commit("development only"); g("checkout", "-q", "production")
-        g("merge", "-q", "--no-ff", "development", "-m", "Merge pull request #3 from CadenaBitcoin/development")
+        g("merge", "-q", "--no-ff", "-X", "theirs", "development", "-m", "Merge pull request #3 from CadenaBitcoin/development")
     elif side == "ff":
         g("merge", "-q", "--ff-only", "staging")
     else:
-        g("merge", "-q", "--no-ff", "staging", "-m", "Merge pull request #3 from CadenaBitcoin/staging")
+        g("merge", "-q", "--no-ff", "-X", "theirs", "staging", "-m", "Merge pull request #3 from CadenaBitcoin/staging")
     H = g("rev-parse", "HEAD").stdout.strip()
     g("checkout", "-q", "development")
     accepted = {"A": A, "B": B, "F": F, "none": "e" * 40}.get(o.get("accepted", "A"), A)
     head = {"H": H, "F": F}.get(o.get("head", "H"), H)
+    def mk_comment(prefix, body, created, **dflt):
+        g_ = lambda k, dv: o.get(prefix + k, dv)
+        return {"issue_url": "https://api.github.com/repos/%s/issues/%s" % (REPO, g_("issue", dflt.get("issue", "54"))), "user": {"login": g_("login", "CadenaWizard")},
+                "author_association": g_("assoc", "MEMBER"), "created_at": g_("created", created), "updated_at": g_("updated", g_("created", created)), "body": body}
+    # the authorization (the decision to deliver), the acceptance (UNR-06) and the recovery statement (UNR-09): three comments of the CTO, in that time order reversed (acceptance, recovery, authorization)
     body = o.get("body", "I accept the staging delivery %s (version %s) for production." % (A[:12], ver))
-    comment = {"issue_url": "https://api.github.com/repos/%s/issues/%s" % (REPO, o.get("comment_issue", "54")), "user": {"login": o.get("login", "CadenaWizard")},
-               "author_association": o.get("assoc", "MEMBER"), "created_at": "2026-11-30T10:00:00Z", "updated_at": o.get("updated", "2026-11-30T10:00:00Z"), "body": body}
+    comment = mk_comment("", body, "2026-11-30T10:00:00Z", issue=o.get("comment_issue", "54"))
+    comment["updated_at"] = o.get("updated", comment["created_at"])
+    acc_body = o.get("acc_body", CR.join(["ACCEPTANCE: ACCEPTED", "Staging delivery %s, version %s (build %s)." % (A[:12], ver, bld),
+                                          "FUNCTIONAL-TESTING: manual review of the staging build, notes in issue #54", ""]))
+    acc = mk_comment("acc_", acc_body, "2026-11-30T09:00:00Z")
+    rec_body = o.get("rec_body", CR.join(["RECOVERY: NOT-DELIVERED", "Version %s; earlier attempt(s): %s" % (ver, " ".join(x[:12] for x in attempt_shas)),
+                                          "RECOVERY-RECONCILIATION: App Store Connect build list checked on 2026-11-30, no build %s" % bld, ""]))
+    rec = mk_comment("rec_", rec_body, "2026-11-30T09:30:00Z")
+    comments = {}
+    if not o.get("no_comment"): comments["5151"] = comment
+    if not o.get("acc_no_comment"): comments["5150"] = acc
+    if not o.get("rec_no_comment"): comments["5152"] = rec
     tags = {} if o.get("no_tag") else {"magic/" + ver: o.get("tag_target", magic_commit)}
-    sc = {"repo": REPO, "assets_dir": d, "tags": tags, "release": None, "comment": None if o.get("no_comment") else comment, "published_tags": []}
+    sc = {"repo": REPO, "assets_dir": d, "tags": tags, "release": None, "comment": None, "comments": comments, "published_tags": []}
     sp = os.path.join(d, "scenario.json"); json.dump(sc, open(sp, "w"))
-    return {"d": d, "repo": repo, "A": A, "B": B, "F": F, "D": D, "H": H, "accepted": accepted, "head": head, "scenario": sp, "out": os.path.join(d, "out"), "version": ver}
+    return {"d": d, "repo": repo, "A": A, "B": B, "F": F, "D": D, "H": H, "accepted": accepted, "head": head, "attempts": attempt_shas, "scenario": sp, "out": os.path.join(d, "out"), "version": ver}
 
 
 def run(s, **kw):
@@ -177,12 +210,13 @@ ev = open(os.path.join(s["out"], "inheritance.txt")).read()
 t("the evidence names the version, the build number, the accepted commit, the Magic allocation, the promoted commit and the decision", all(x in ev for x in (
     "inherited_version=" + VERSION, "inherited_build_number=10005005", "accepted_staging_commit=" + s["A"], "magic_allocation_tag=magic/" + VERSION, "promoted_commit=" + s["H"], "decision=" + AUTH, "eligible=yes")))
 t("the source is IDENTICAL although the delivery added documents, evidence and a withdrawn record in between", "promoted_source_relation=identical" in ev and "changed_application_files=0" in ev)
-t("the evidence says that nothing is allocated and that no acceptance policy is evaluated (UNR-06, DEC-41)", "allocation=none" in ev and "acceptance_policy=not evaluated" in ev)
+t("the evidence says that nothing is allocated, names the acceptance, and says that the adequacy of the testing is not evaluated (UNR-06, DEC-44)", "allocation=none" in ev and "acceptance=" + ACC_URL in ev
+  and "adequacy of the functional testing is not evaluated" in ev and "recovery=none" in ev and "earlier_attempts=0" in ev)
 t("tool/magic.py apply yields the inherited version from the floor of pubspec.yaml (the existing runner-side mechanism)", "turns the floor 1.0.5+10005002 of pubspec.yaml into the inherited version " + VERSION in r.stdout)
 t("the step summary and the outputs are written", "Production version inheritance" in open(os.path.join(s["d"], "summary.md")).read() and "source_relation=identical" in open(os.path.join(s["d"], "gh_output")).read())
 t("an unrecorded iOS published floor is reported, never invented", "records no iOS build number" in r.stdout)
 calls = open(os.path.join(s["d"], "gh.log")).read().splitlines()
-t("the tool only READS from GitHub: the decision comment and the allocation tag, nothing else (calls: %s)" % calls, len(calls) == 2 and all(c.startswith("api repos/%s/issues/comments/" % REPO) or c.startswith("api repos/%s/git/ref/tags/" % REPO) for c in calls)
+t("the tool only READS from GitHub: the decision comment, the acceptance comment and the allocation tag, nothing else (calls: %s)" % calls, len(calls) == 3 and all(c.startswith("api repos/%s/issues/comments/" % REPO) or c.startswith("api repos/%s/git/ref/tags/" % REPO) for c in calls)
   and not any(x in c.split() for c in calls for x in ("-X", "POST", "-f", "-F", "--method")))
 r = run(build(pubver="1.0.5+10005005"));
 t("a floor equal to the inherited number is accepted", r.returncode == 0, r.stdout[-400:])
@@ -203,9 +237,9 @@ refused("a URL that is not a comment of issue #54 or #71", "not a comment of iss
 refused("a URL of issue #171", "not a comment of issue #54 or #71", kw={"authorization": "https://github.com/CadenaBitcoin/signer_app/issues/171#issuecomment-1"})
 s1 = build(body="x")
 s1["scenario"] = s1["scenario"]
-sc = json.load(open(s1["scenario"])); sc["comment"]["body"] = "I accept version %s, delivery %s." % (VERSION, s1["A"][:12]); json.dump(sc, open(s1["scenario"], "w"))
+sc = json.load(open(s1["scenario"])); sc["comments"]["5151"]["body"] = "I accept version %s, delivery %s." % (VERSION, s1["A"][:12]); json.dump(sc, open(s1["scenario"], "w"))
 t("a decision naming 12 characters of the delivery commit and the exact version is applicable", run(s1).returncode == 0)
-s2 = build(); sc = json.load(open(s2["scenario"])); sc["comment"]["issue_url"] = "https://api.github.com/repos/%s/issues/71" % REPO; json.dump(sc, open(s2["scenario"], "w"))
+s2 = build(); sc = json.load(open(s2["scenario"])); sc["comments"]["5151"]["issue_url"] = "https://api.github.com/repos/%s/issues/71" % REPO; json.dump(sc, open(s2["scenario"], "w"))
 t("a decision on issue #71 is applicable when the URL names issue #71 (the established convention)", run(s2, authorization="https://github.com/CadenaBitcoin/signer_app/issues/71#issuecomment-5151").returncode == 0)
 
 print("== the identity of the accepted staging delivery")
@@ -259,12 +293,43 @@ print("== the version on the runner (floor of pubspec.yaml; the number is applie
 refused("pubspec.yaml at another version name than the inherited one", "is at version 1.0.6", pubver="1.0.6+10006001", drift=None)
 refused("pubspec.yaml with a floor above the inherited number", "declares build 10005009, above the inherited build 10005005", pubver="1.0.5+10005009")
 
-print("== consumption (PRD-09; Chapter 3's conservative default; UNR-09 is not decided here)")
-refused("an earlier production promotion carried an AUTHORIZED record of the same version", "already carried by an AUTHORIZED production record", prior="production")
-s5 = build(prior="production", prior_status="WITHDRAWN"); r = run(s5)
-t("an earlier WITHDRAWN production record of the same version consumes nothing", r.returncode == 0, r.stdout[-400:])
-s6 = build(prior="production", prior_version="1.0.5+10005004"); r = run(s6)
-t("an earlier AUTHORIZED production record of ANOTHER version consumes nothing", r.returncode == 0, r.stdout[-400:])
+print("== attempts, recovery and what was delivered (UNR-09, DEC-45): a version and build number identify an accepted RELEASE, not an attempt")
+refused("an earlier AUTHORIZED production promotion of the same version, without the CTO's recovery statement, is an UNRESOLVED outcome", "that attempt's outcome is UNRESOLVED",
+        prior="production", recovery_line=False)
+refused("the record cites a recovery statement but the comment cannot be read", "the written recovery (comment 5152) cannot be read", prior="production", rec_no_comment=True)
+s5 = build(prior="production"); r = run(s5)
+t("an earlier AUTHORIZED attempt is REPEATED by a freshly authorized promotion of the same version after the CTO's written NOT-DELIVERED statement, and nothing is allocated",
+  r.returncode == 0 and "is repeated by a freshly authorized promotion of the SAME accepted content" in r.stdout and "allocation=none" in open(os.path.join(s5["out"], "inheritance.txt")).read(), r.stdout[-600:])
+ev5 = open(os.path.join(s5["out"], "inheritance.txt")).read()
+t("the evidence names the recovery statement and the number of earlier attempts", "recovery=" + REC_URL in ev5 and "earlier_attempts=1" in ev5)
+s5b = build(attempts=2); r = run(s5b)
+t("two earlier attempts are recovered by one statement that names both", r.returncode == 0 and "earlier_attempts=2" in open(os.path.join(s5b["out"], "inheritance.txt")).read(), r.stdout[-500:])
+s5c = build(attempts=2); sc5 = json.load(open(s5c["scenario"])); x, y = s5c["attempts"]
+sc5["comments"]["5152"]["body"] = CR.join(["RECOVERY: NOT-DELIVERED", "Version %s; earlier attempt: %s" % (VERSION, y[:12]), "RECOVERY-RECONCILIATION: App Store Connect checked 2026-11-30"]); json.dump(sc5, open(s5c["scenario"], "w"))
+r = run(s5c)
+t("refused: a recovery statement that names only one of two earlier attempts leaves the other unresolved", r.returncode == 1 and "does not name every earlier attempt" in r.stdout and x[:12] in r.stdout, r.stdout[-500:])
+refused("the recovery statement says the version WAS delivered", "carries no single line 'RECOVERY: NOT-DELIVERED' (found ['DELIVERED'])", prior="production",
+        rec_body=CR.join(["RECOVERY: DELIVERED", "Version %s" % VERSION, "RECOVERY-RECONCILIATION: App Store Connect checked 2026-11-30"]))
+s5d = build(prior="production"); sc5 = json.load(open(s5d["scenario"])); sc5["comments"]["5152"]["body"] = CR.join(["RECOVERY: NOT-DELIVERED", "Version %s, attempt %s" % (VERSION, s5d["attempts"][0][:12])]); json.dump(sc5, open(s5d["scenario"], "w"))
+r = run(s5d)
+t("refused: a recovery statement without a cited reconciliation against App Store Connect", r.returncode == 1 and "carries no single line 'RECOVERY-RECONCILIATION: <reference>'" in r.stdout, r.stdout[-400:])
+refused("a recovery statement that does not name the version", "the recovery comment 5152 does not name the version", prior="production", rec_body=CR.join(["RECOVERY: NOT-DELIVERED", "RECOVERY-RECONCILIATION: App Store Connect checked"]))
+refused("a recovery statement of another account", "the recovery comment 5152 was written by 'someone', not by the designated decision account", prior="production", rec_login="someone")
+refused("an edited recovery statement", "the recovery comment 5152 was edited after it was written", prior="production", rec_updated="2026-11-30T09:45:00Z")
+refused("a recovery statement written after the authorization", "was not written before the authorization comment", prior="production", rec_created="2026-11-30T12:00:00Z")
+refused("a recovery statement that is the acceptance comment", "the recovery statement is the same comment as the acceptance or the authorization", prior="production", rec_url=ACC_URL)
+refused("a recovery statement cited although no earlier attempt exists", "there is nothing to recover", recovery_line=True)
+refused("a recovery after a CHANGE of the accepted application content (DEC-40: a correction starts again at development)", "differs from the accepted staging delivery in 1 file(s)", prior="production", drift="lib")
+refused("a version that was DELIVERED (committed production delivery evidence says uploaded=yes) is never replaced, whatever the statement says", "was already DELIVERED to the production application",
+        prior="production", delivered_evidence="yes")
+refused("... and also without any earlier attempt on record", "was already DELIVERED to the production application", delivered_evidence="yes")
+s5e = build(prior="production", delivered_evidence="no"); r = run(s5e)
+t("a committed record of an earlier attempt that did NOT upload is not a delivery", r.returncode == 0 and "says uploaded=no: not a delivery" in r.stdout, r.stdout[-400:])
+refused("a published iOS floor at or above the build number: delivered, whatever else is recorded", "not above the published iOS floor 10005005", prior="production", ios_floor=10005005)
+s6 = build(prior="production", prior_status="WITHDRAWN"); r = run(s6)
+t("an earlier WITHDRAWN production record of the same version is no attempt: no recovery statement is needed", r.returncode == 0 and "earlier_attempts=0" in open(os.path.join(s6["out"], "inheritance.txt")).read(), r.stdout[-400:])
+s6b = build(prior="production", prior_version="1.0.5+10005004"); r = run(s6b)
+t("an earlier AUTHORIZED production record of ANOTHER version is no attempt of this one", r.returncode == 0, r.stdout[-400:])
 refused("an older production release record of the same version", "the older production record docs/release-records/ios-1.0.5-10005005.md", prior="legacy")
 refused("a build number not above the published iOS floor", "not above the published iOS floor 10005005", ios_floor=10005005)
 s7 = build(ios_floor=10005004); r = run(s7)
@@ -272,11 +337,35 @@ t("a build number above the published iOS floor is accepted and says so", r.retu
 refused("an unreadable ledger", "cannot be read or has an unexpected form", ledger_text="{not json")
 t("STATIC: the tool says that store-side upload history is NOT read and stays a manual prerequisite", "not read here" in src and "manual prerequisite" in src)
 
+print("== the CTO's functional acceptance of the staging delivery (UNR-06, DEC-44): a decision of its own, verified for authenticity and applicability, never for adequacy")
+refused("a SUCCESSFUL staging delivery with all its evidence but no acceptance cited by the record is no functional acceptance", "a successful staging delivery alone is no functional acceptance", acc_line=False)
+refused("the cited acceptance comment cannot be read", "the written acceptance (comment 5150) cannot be read", acc_no_comment=True)
+refused("an acceptance written by another account", "the acceptance comment 5150 was written by 'someone', not by the designated decision account", acc_login="someone")
+refused("an acceptance by an author who is neither owner, member nor collaborator", "the acceptance comment 5150 was written by 'CadenaWizard' (NONE)", acc_assoc="NONE")
+refused("an acceptance edited after it was written", "the acceptance comment 5150 was edited after it was written", acc_updated="2026-11-30T09:30:00Z")
+refused("an acceptance on another issue", "the acceptance comment 5150 is not on issue #54", acc_issue="99")
+refused("an acceptance that does not name the version and build number", "does not name the version and build number %s of the staging release" % VERSION,
+        acc_body=CR.join(["ACCEPTANCE: ACCEPTED", "FUNCTIONAL-TESTING: manual review of the staging build"]))
+refused("an acceptance that does not name the accepted staging delivery", "does not name the commit of the accepted staging delivery",
+        acc_body=CR.join(["ACCEPTANCE: ACCEPTED", "Version %s." % VERSION, "FUNCTIONAL-TESTING: manual review of the staging build"]))
+refused("an acceptance that does not say ACCEPTED", "carries no single line 'ACCEPTANCE: ACCEPTED' (found none)", acc_body="Version %s, delivery %s. FUNCTIONAL-TESTING: reviewed" % (VERSION, "d" * 12))
+refused("an acceptance that says it is REJECTED", "(found ['REJECTED'])", acc_body=CR.join(["ACCEPTANCE: REJECTED", "Version %s" % VERSION, "FUNCTIONAL-TESTING: manual review of the staging build"]))
+refused("an acceptance with two contradictory marks", "(found ['ACCEPTED', 'REJECTED'])", acc_body=CR.join(["ACCEPTANCE: ACCEPTED", "ACCEPTANCE: REJECTED", "Version %s" % VERSION, "FUNCTIONAL-TESTING: manual review of the staging build"]))
+refused("an acceptance that cites no functional testing", "carries no single line 'FUNCTIONAL-TESTING: <reference>'", acc_body=CR.join(["ACCEPTANCE: ACCEPTED", "Version %s" % VERSION]))
+refused("an acceptance whose testing reference is empty", "carries no single line 'FUNCTIONAL-TESTING: <reference>'", acc_body=CR.join(["ACCEPTANCE: ACCEPTED", "Version %s" % VERSION, "FUNCTIONAL-TESTING: ok"]))
+refused("an acceptance that is the same comment as the authorization", "the acceptance and the authorization are the same comment", acc_url=AUTH)
+refused("an acceptance written AFTER the authorization (the acceptance comes first)", "was not written before the authorization comment", acc_created="2026-11-30T10:30:00Z")
+s9 = build(); sc9 = json.load(open(s9["scenario"])); a_ = s9["A"]
+sc9["comments"]["5150"]["body"] = "ACCEPTANCE: ACCEPTED\nVersion %s, delivery %s.\nFUNCTIONAL-TESTING: https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-1\n" % (VERSION, a_[:20]); json.dump(sc9, open(s9["scenario"], "w"))
+t("a valid acceptance is recognized: LF line endings, a longer prefix of the commit and a URL as the testing reference", run(s9).returncode == 0)
+t("STATIC: the tool applies no checklist framework and runs no test: it reads only the acceptance markers", not re.search(r"junit|coverage|test_report|pytest|flutter test|subprocess.run\(\[\"flutter", code, re.I))
+t("STATIC: no production-side build-number allocation exists in the tool (no tag, no ledger write, no counter)", not re.search(r"git/refs|tag\s+-|\"tag\",\s*\"-|published_versions.*(write|dump)", code))
+
 print("== no new allocation, and no acceptance policy invented")
 s8 = build(); r = run(s8)
 t("the inherited number is exactly the one of the allocation tag (nothing above it is ever derived)", re.search(r"inherited_build_number=10005005", open(os.path.join(s8["out"], "inheritance.txt")).read()) is not None)
 refused("a version that Magic never allocated (an attempt to introduce a number)", "none is allocated here", version="1.0.5+10005099", no_tag=True)
-t("STATIC: the tool evaluates no acceptance criteria (it never reads an acceptance line, a report or a validation outcome)", not re.search(r"ACCEPTANCE|acceptance_record|G2S-PRODUCTION-ACCEPT", code.replace("acceptance_policy=not evaluated", "")) )
+t("STATIC: the tool judges no test outcome (it reads no report, no coverage and no validation result)", not re.search(r"acceptance_record|validation_outcome|test_result", code))
 
 print("== usage")
 r = subprocess.run([sys.executable, "-I", tool, "verify", "--repo", "bad repo", "--version", "x", "--accepted-commit", "y", "--head", "z", "--content-paths", CONTENT, "--authorization", AUTH, "--out", os.path.join(tmp, "u")],

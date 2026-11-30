@@ -11,8 +11,11 @@ into the runner's own pubspec.yaml by the existing mechanism, `tool/magic.py app
 would yield the inherited version from the promoted commit's pubspec.yaml (floor), and writes nothing to the repository or to GitHub.
 
 It refuses (exit 1, every reason printed) unless
-  * the written decision (the issue comment the record cites, AUT-01) exists on issue #54 or #71, was written by the designated decision account, was never
-    edited, and names the inherited version and the accepted staging commit (the applicability of the decision to THIS delivery);
+  * the written decision that AUTHORIZES the production delivery (the issue comment the record cites, AUT-01) exists on issue #54 or #71, was written by the designated
+    decision account, was never edited, and names the inherited version and the accepted staging commit (the applicability of the decision to THIS delivery);
+  * the CTO's separate, written ACCEPTANCE of that staging delivery (UNR-06, DEC-44; the comment G2S-PRODUCTION-ACCEPTANCE cites) satisfies the same authenticity rules, is
+    another comment than the authorization and was written before it, names the version (which carries the build number) and the accepted commit, says `ACCEPTANCE:
+    ACCEPTED` and cites the functional testing performed or reviewed (`FUNCTIONAL-TESTING: <reference>`). A successful staging delivery alone is no acceptance;
   * the accepted commit is a promotion merge on the first-parent history of the staging side of the promoted commit, and the staging record it carries was
     AUTHORIZED for the staging application and for exactly the inherited version, with its Magic allocation tag magic/X.Y.Z+N;
   * that allocation exists and points at the Magic source commit the staging record names (the number was allocated by Magic, not by anything here);
@@ -21,15 +24,22 @@ It refuses (exit 1, every reason printed) unless
   * the application content (--content-paths) of the promoted commit is IDENTICAL to that of the accepted staging delivery (DP-02, option A, DEC-40);
   * pubspec.yaml of the promoted commit carries the inherited version name and a floor not above the inherited build number, and `tool/magic.py apply` turns it
     into exactly the inherited version;
-  * the version is not consumed on the production side: no earlier production promotion carried an AUTHORIZED production record (or the older production release
-    record) of it, and its build number is above the published iOS floor of config/release/published_versions.json when one is recorded.
+  * the version was not DELIVERED (UNR-09, DEC-45): its build number is above the published iOS floor of config/release/published_versions.json when one is recorded, and no
+    committed production delivery evidence of it says `uploaded=yes`. A version and a build number identify an accepted release, not a build attempt: an earlier AUTHORIZED
+    production promotion of the same version is NOT consumption. It is an earlier ATTEMPT, and a new, freshly authorized promotion may repeat it only after the CTO's written
+    RECOVERY statement (G2S-PRODUCTION-RECOVERY): an unedited comment of the designated account that names the version and EVERY earlier attempt (the promotion commits),
+    says `RECOVERY: NOT-DELIVERED`, cites how the outcome was reconciled against App Store Connect (`RECOVERY-RECONCILIATION: <reference>`), is another comment than the
+    acceptance and the authorization and was written before the latter. Without it an earlier attempt is an UNRESOLVED outcome and nothing is inherited: a missing success
+    record is never taken as proof that an upload failed. The accepted content is unchanged by a recovery (DEC-40): a change of application content starts again at
+    development.
 
 What it deliberately does NOT do:
-  * It evaluates no acceptance criteria. Which validation makes a staging delivery acceptable for production (UNR-06, UNR-08) is not established; the production
-    gate fails closed until it is (DEC-41), and this tool says so in its evidence. It establishes identity, authenticity, applicability and consistency only.
-  * It decides nothing of UNR-09. A number that an AUTHORIZED production promotion already carried is consumed, whatever the outcome: that is the conservative
-    default of Chapter 3, unchanged. When a number is consumed per distribution channel, partial delivery and any retry are not decided here, and the store-side
-    upload history (App Store Connect, which needs the Apple key) is not read here: it remains a manual prerequisite of the operator.
+  * It does not judge the ADEQUACY of the functional testing (DEC-44): only that the CTO's acceptance is authentic, applies to this very delivery and cites its testing.
+    No checklist and no test framework is imposed.
+  * It allocates nothing: there is no production-side build-number allocation (DEC-34, DEC-36, DEC-45).
+  * The store-side upload history (App Store Connect, which needs the Apple key) is not read here: it is what the CTO's reconciliation rests on and a manual
+    prerequisite of the operator. Whether an earlier attempt's run is still in progress or concluded is read by the operator tool before the merge
+    (tool/apple_credentials.py check-promotion --env production), and the workflow's concurrency group serializes the runs.
   * It reads GitHub with the read access of the workflow's token only, creates no tag, no release and no number.
 
 Standard library, `gh` and `git` only. The constants of the decision (designated account, association filter, comment form) are those of
@@ -79,6 +89,7 @@ LEDGER = "config/release/published_versions.json"
 # a shorter one is refused here, so that a workflow cannot weaken the comparison (FW-DEFECT-08: the staging gate's list lacks `assets`).
 REQUIRED_CONTENT_PATHS = ("lib", "ios", "flutter_plugin", "pubspec.yaml", "pubspec.lock", "config/build", "android", "assets")
 RE_REC_KV = r"^%s: (.*)$"
+MIN_REFERENCE = 8   # the shortest reference to the functional testing or to the reconciliation that is taken for one (not a judgment of it)
 
 
 def git_bytes(git_dir, args):
@@ -89,6 +100,30 @@ def git_bytes(git_dir, args):
 def git_text(git_dir, args):
     rc, out = git_bytes(git_dir, args)
     return rc, out.decode("utf-8", "replace")
+
+
+def record_line(gd, head, key):
+    """(count, value) of the line G2S-PRODUCTION-<key> of the production record at the promoted commit. The gate (strict parser) is the arbiter of the record; this
+    reads the same line the same way as the staging record is read here, and treats anything but exactly one line as absent."""
+    rc, txt = git_text(gd, ["show", "%s:%s" % (head, PRODUCTION_RECORD)])
+    if rc != 0:
+        return 0, None
+    ms = re.findall(RE_REC_KV % ("G2S-PRODUCTION-" + key), txt.replace("\r", ""), re.M)
+    return len(ms), (ms[0].strip() if len(ms) == 1 else None)
+
+
+def names_version(body, version):
+    """The whole version, not a prefix of a longer one (1.0.5+1000500 is inside 1.0.5+10005004)."""
+    return re.search(r"(?<![0-9A-Za-z+.])" + re.escape(version) + r"(?![0-9A-Za-z])", body) is not None
+
+
+def names_commit(body, sha):
+    """At least 12 characters of the commit."""
+    return any(len(t) >= 12 and sha.startswith(t) for t in re.findall(r"(?<![0-9A-Za-z])[0-9a-f]{12,40}(?![0-9A-Za-z])", body))
+
+
+def marker_lines(body, key):
+    return re.findall(r"^[ \t]*%s:[ \t]*(.*?)[ \t\r]*$" % re.escape(key), body, re.M)
 
 
 def kv_lines(text):
@@ -189,11 +224,14 @@ def verify(a):
     elif magic_commit:
         yes("the allocation tag %s points at the Magic source commit %s of the staging delivery" % (tag, target))
 
-    # ---- AUT-01: the written decision, and that it applies to THIS delivery ---------------------------------------------------------------------------
-    mu = stg.RE_AUTH_URL.match(a.authorization)
-    if not mu:
-        no("the authorization is not a comment of issue #54 or #71")
-    else:
+    # ---- AUT-01: the written decisions. Three comments, three decisions: the acceptance of the staging delivery (UNR-06), the recovery statement (UNR-09, only when an
+    # ---- earlier attempt exists) and the authorization of this production delivery. Each is authentic (the designated account, never edited, on issue #54 or #71) --------
+    def decision_comment(what, url):
+        """The comment a record line cites, when it is AUTHENTIC; None (a reason printed) otherwise. Authenticity only: what it says is judged by the caller."""
+        mu = stg.RE_AUTH_URL.match(url or "")
+        if not mu:
+            no("the %s is not a comment of issue #54 or #71" % ("authorization" if what == "decision" else what))
+            return None
         issue, cid = mu.group(1), mu.group(2)
         rc, out, err = magic.gh(["api", "repos/%s/issues/comments/%s" % (a.repo, cid)])
         try:
@@ -201,29 +239,75 @@ def verify(a):
         except ValueError:
             c = None
         if not c:
-            no("the written decision (comment %s) cannot be read: %s" % (cid, (err.strip().splitlines() or ["no answer"])[-1]))
+            no("the written %s (comment %s) cannot be read: %s" % (what, cid, (err.strip().splitlines() or ["no answer"])[-1]))
+            return None
+        good = True
+        if not str(c.get("issue_url", "")).endswith("/issues/" + issue):
+            no("the %s comment %s is not on issue #%s" % (what, cid, issue))
+            good = False
+        login = (c.get("user") or {}).get("login", "")
+        if c.get("author_association") not in stg.DECIDER_ASSOCIATIONS:
+            no("the %s comment %s was written by '%s' (%s), who is neither an owner, a member nor a collaborator" % (what, cid, login, c.get("author_association")))
+            good = False
+        elif login not in stg.DECIDER_ACCOUNTS:
+            no("the %s comment %s was written by '%s', not by the designated decision account (%s)" % (what, cid, login, ", ".join(stg.DECIDER_ACCOUNTS)))
+            good = False
         else:
-            if not str(c.get("issue_url", "")).endswith("/issues/" + issue):
-                no("the decision comment %s is not on issue #%s" % (cid, issue))
-            login = (c.get("user") or {}).get("login", "")
-            if c.get("author_association") not in stg.DECIDER_ASSOCIATIONS:
-                no("the decision comment %s was written by '%s' (%s), who is neither an owner, a member nor a collaborator" % (cid, login, c.get("author_association")))
-            elif login not in stg.DECIDER_ACCOUNTS:
-                no("the decision comment %s was written by '%s', not by the designated decision account (%s)" % (cid, login, ", ".join(stg.DECIDER_ACCOUNTS)))
+            yes("the %s comment %s was written by %s (%s)" % (what, cid, login, c.get("author_association")))
+        if c.get("created_at") != c.get("updated_at"):
+            no("the %s comment %s was edited after it was written (%s, then %s): a new comment is the decision" % (what, cid, c.get("created_at"), c.get("updated_at")))
+            good = False
+        c["_cid"] = cid
+        c["_good"] = good
+        return c
+
+    auth_c = decision_comment("decision", a.authorization)
+    if auth_c:
+        body = auth_c.get("body") or ""
+        if names_version(body, a.version):
+            yes("the decision comment names the version %s" % a.version)
+        else:
+            no("the decision comment %s does not name the inherited version %s" % (auth_c["_cid"], a.version))
+        if names_commit(body, a.accepted_commit):
+            yes("the decision comment names the accepted staging delivery %s" % a.accepted_commit[:12])
+        else:
+            no("the decision comment %s does not name the accepted staging delivery %s (at least 12 characters of its commit)" % (auth_c["_cid"], a.accepted_commit))
+
+    # ---- UNR-06, DEC-44: the CTO's own, separate acceptance of THIS staging delivery -----------------------------------------------------------------------------
+    n_acc, acc_url = record_line(gd, a.head, "ACCEPTANCE")
+    acc_c = None
+    if n_acc != 1:
+        no("the production record of the promoted commit has no single G2S-PRODUCTION-ACCEPTANCE line: a successful staging delivery alone is no functional acceptance (DEC-44)")
+    else:
+        acc_c = decision_comment("acceptance", acc_url)
+    if acc_c:
+        body = acc_c.get("body") or ""
+        if names_version(body, a.version):
+            yes("the acceptance comment names the version %s (and so its build number)" % a.version)
+        else:
+            no("the acceptance comment %s does not name the version and build number %s of the staging release" % (acc_c["_cid"], a.version))
+        if names_commit(body, a.accepted_commit):
+            yes("the acceptance comment names the accepted staging delivery %s" % a.accepted_commit[:12])
+        else:
+            no("the acceptance comment %s does not name the commit of the accepted staging delivery %s (at least 12 characters)" % (acc_c["_cid"], a.accepted_commit))
+        marks = marker_lines(body, "ACCEPTANCE")
+        if marks == ["ACCEPTED"]:
+            yes("the acceptance comment says ACCEPTANCE: ACCEPTED")
+        else:
+            no("the acceptance comment %s carries no single line 'ACCEPTANCE: ACCEPTED' (found %s)" % (acc_c["_cid"], marks if marks else "none"))
+        refs = marker_lines(body, "FUNCTIONAL-TESTING")
+        if len(refs) == 1 and len(refs[0]) >= MIN_REFERENCE:
+            yes("the acceptance comment cites the functional testing performed or reviewed (its adequacy is the CTO's decision and is not judged here)")
+        else:
+            no("the acceptance comment %s carries no single line 'FUNCTIONAL-TESTING: <reference>' of at least %d characters" % (acc_c["_cid"], MIN_REFERENCE))
+        if auth_c:
+            if acc_c["_cid"] == auth_c["_cid"]:
+                no("the acceptance and the authorization are the same comment: they are separate decisions (DEC-44)")
+            elif not (acc_c.get("created_at") and auth_c.get("created_at") and acc_c["created_at"] < auth_c["created_at"]):
+                no("the acceptance comment %s (%s) was not written before the authorization comment %s (%s): the acceptance comes first" % (
+                    acc_c["_cid"], acc_c.get("created_at"), auth_c["_cid"], auth_c.get("created_at")))
             else:
-                yes("the decision comment %s was written by %s (%s)" % (cid, login, c.get("author_association")))
-            if c.get("created_at") != c.get("updated_at"):
-                no("the decision comment %s was edited after it was written (%s, then %s): a new comment is the decision" % (cid, c.get("created_at"), c.get("updated_at")))
-            body = c.get("body") or ""
-            # The whole version, not a prefix of a longer one (1.0.5+1000500 is inside 1.0.5+10005004).
-            if re.search(r"(?<![0-9A-Za-z+.])" + re.escape(a.version) + r"(?![0-9A-Za-z])", body):
-                yes("the decision comment names the version %s" % a.version)
-            else:
-                no("the decision comment %s does not name the inherited version %s" % (cid, a.version))
-            if any(len(t) >= 12 and a.accepted_commit.startswith(t) for t in re.findall(r"(?<![0-9A-Za-z])[0-9a-f]{12,40}(?![0-9A-Za-z])", body)):
-                yes("the decision comment names the accepted staging delivery %s" % a.accepted_commit[:12])
-            else:
-                no("the decision comment %s does not name the accepted staging delivery %s (at least 12 characters of its commit)" % (cid, a.accepted_commit))
+                yes("the acceptance was written before, and apart from, the authorization of the production delivery")
 
     # ---- the durable delivery evidence of the staging delivery, in the promoted commit's tree -------------------------------------------------------------
     ev_dir = "docs/release-records/evidence/staging-%s-%s" % (name, build)
@@ -318,29 +402,78 @@ def verify(a):
     finally:
         shutil.rmtree(tmpd, ignore_errors=True)
 
-    # ---- consumption (PRD-09; the conservative default of Chapter 3, UNR-09 untouched) ---------------------------------------------------------------------
+    # ---- delivered, attempted, recovered (UNR-09, DEC-45): a version and build number identify an accepted RELEASE, not an attempt ----------------------------------
+    attempts = []
     if p2 is not None:
         prev = parents[0]
         rc, prior = git_text(gd, ["log", "--first-parent", "--format=%H", prev, "--", PRODUCTION_RECORD])
         if rc != 0:
             no("the earlier production promotions cannot be established (git log of %s before %s failed)" % (PRODUCTION_RECORD, a.head))
         else:
-            spent = []
             for c in prior.split():
                 rc2, rec = git_text(gd, ["show", "%s:%s" % (c, PRODUCTION_RECORD)])
                 st_ = re.search(RE_REC_KV % "G2S-PRODUCTION-STATUS", rec, re.M) if rc2 == 0 else None
                 ver_ = re.search(RE_REC_KV % "G2S-PRODUCTION-VERSION", rec, re.M) if rc2 == 0 else None
                 if st_ and ver_ and st_.group(1).strip() == "AUTHORIZED" and ver_.group(1).strip() == a.version:
-                    spent.append(c)
+                    attempts.append(c)
             legacy = "docs/release-records/ios-%s-%s.md" % (name, build)
             rc3, lrec = git_text(gd, ["show", "%s:%s" % (prev, legacy)])
             if rc3 == 0 and re.search(r"^G2S-STATUS: AUTHORIZED$", lrec, re.M):
-                spent.append("the older production record " + legacy)
-            if spent:
-                no("the version %s was already carried by an AUTHORIZED production record (%s): its number is consumed, whatever the outcome (Chapter 3, UNR-09: the conservative default; "
-                   "a new Magic build, staging delivery, acceptance and authorization are needed)" % (a.version, spent[0]))
+                no("the version %s was authorized by the older production record %s, whose outcome this mechanism does not know: it is not repeated here" % (a.version, legacy))
+    # What was DELIVERED is never replaced: the committed production delivery evidence of this version (the operator commits it after a delivery, as for staging) and the published floor.
+    pev = "docs/release-records/evidence/production-%s-%s/delivery/delivery-record.txt" % (name, build)
+    rc, pdr = git_text(gd, ["show", "%s:%s" % (a.head, pev)])
+    if rc == 0:
+        pkv = kv_lines(pdr)
+        if pkv is None:
+            no("the committed production delivery record %s repeats a key: an ambiguous record is no evidence" % pev)
+        elif pkv.get("uploaded") == "yes":
+            no("the version %s was already DELIVERED to the production application (%s says uploaded=yes): a delivered artifact is never replaced" % (a.version, pev))
+        else:
+            yes("the committed production delivery record of an earlier attempt says uploaded=%s: not a delivery" % pkv.get("uploaded"))
+    rec_c = None
+    n_rec, rec_url = record_line(gd, a.head, "RECOVERY")
+    if not attempts:
+        if n_rec:
+            no("the record cites a recovery statement, but no earlier production promotion carried an AUTHORIZED record of %s: there is nothing to recover and the line is removed" % a.version)
+        elif p2 is not None:
+            yes("no earlier production promotion carried an AUTHORIZED record of %s: this is the first attempt" % a.version)
+    else:
+        shown = ", ".join(c[:12] for c in attempts)
+        if n_rec != 1:
+            no("an earlier production promotion carried an AUTHORIZED record of %s (%s): that attempt's outcome is UNRESOLVED and nothing is inherited until the CTO has "
+               "reconciled it against App Store Connect and recorded it in writing (G2S-PRODUCTION-RECOVERY; Chapter 3, UNR-09, DEC-45). A missing success record is not "
+               "proof that an upload failed" % (a.version, shown))
+        else:
+            rec_c = decision_comment("recovery", rec_url)
+        if rec_c:
+            body = rec_c.get("body") or ""
+            if names_version(body, a.version):
+                yes("the recovery comment names the version %s" % a.version)
             else:
-                yes("no earlier production promotion carried an AUTHORIZED record of %s" % a.version)
+                no("the recovery comment %s does not name the version %s" % (rec_c["_cid"], a.version))
+            lost = [c for c in attempts if not names_commit(body, c)]
+            if lost:
+                no("the recovery comment %s does not name every earlier attempt (at least 12 characters of the promotion commit): %s" % (rec_c["_cid"], ", ".join(c[:12] for c in lost)))
+            else:
+                yes("the recovery comment names every earlier attempt (%s)" % shown)
+            marks = marker_lines(body, "RECOVERY")
+            if marks == ["NOT-DELIVERED"]:
+                yes("the recovery comment says RECOVERY: NOT-DELIVERED")
+            else:
+                no("the recovery comment %s carries no single line 'RECOVERY: NOT-DELIVERED' (found %s)" % (rec_c["_cid"], marks if marks else "none"))
+            refs = marker_lines(body, "RECOVERY-RECONCILIATION")
+            if len(refs) == 1 and len(refs[0]) >= MIN_REFERENCE:
+                yes("the recovery comment cites the reconciliation of the outcome against App Store Connect")
+            else:
+                no("the recovery comment %s carries no single line 'RECOVERY-RECONCILIATION: <reference>' of at least %d characters" % (rec_c["_cid"], MIN_REFERENCE))
+            others = [c for c in (acc_c, auth_c) if c]
+            if any(c["_cid"] == rec_c["_cid"] for c in others):
+                no("the recovery statement is the same comment as the acceptance or the authorization: each is a decision of its own")
+            elif auth_c and not (rec_c.get("created_at") and auth_c.get("created_at") and rec_c["created_at"] < auth_c["created_at"]):
+                no("the recovery comment %s was not written before the authorization comment %s: the statement comes first" % (rec_c["_cid"], auth_c["_cid"]))
+            else:
+                yes("an earlier attempt of %s (%s) is repeated by a freshly authorized promotion of the SAME accepted content, after the CTO's written recovery statement" % (a.version, shown))
     rc, led = git_text(gd, ["show", "%s:%s" % (a.head, LEDGER)])
     ledger_note = "no ledger"
     if rc != 0:
@@ -384,7 +517,10 @@ def verify(a):
         "staging_evidence=%s/" % ev_dir,
         "published_ios_floor=%s" % ledger_note,
         "decision=%s" % a.authorization,
-        "acceptance_policy=not evaluated (UNR-06 is not established; the production gate fails closed, DEC-41)",
+        "acceptance=%s" % (acc_url if n_acc == 1 else "none"),
+        "acceptance_policy=the authenticity and applicability of the CTO's written acceptance are verified; the adequacy of the functional testing is not evaluated (DEC-44)",
+        "recovery=%s" % (rec_url if n_rec == 1 else "none"),
+        "earlier_attempts=%d" % len(attempts),
         "allocation=none (the number is the one Magic allocated for the staging delivery; production allocates nothing)",
         "eligible=%s" % ("yes" if not problems else "no"),
     ]
@@ -397,7 +533,8 @@ def verify(a):
                "| Magic allocation | `%s` (nothing allocated here) |" % tag,
                "| Promoted source commit | `%s` |" % a.head,
                "| Application content vs the accepted delivery | **%s** |" % relation,
-               "| Acceptance policy | not evaluated (`UNR-06`; the gate fails closed, `DEC-41`) |",
+               "| CTO acceptance of the staging delivery | %s (authenticity and applicability verified; adequacy not judged, `DEC-44`) |" % ("cited" if n_acc == 1 else "**none**"),
+               "| Earlier attempts of this version | %d%s |" % (len(attempts), " (recovery statement cited, `DEC-45`)" if attempts and n_rec == 1 else ""),
                "| Eligible | **%s** |" % ("yes" if not problems else "NO"), ""]
     for n in notes:
         print("::warning::" + n)
@@ -410,7 +547,7 @@ def verify(a):
     if out_path:
         with open(out_path, "a", encoding="utf-8") as f:
             f.write("source_relation=%s\nmagic_tag=%s\nmagic_commit=%s\n" % (relation, tag, magic_commit))
-    print("\n".join(lines[:14]))
+    print("\n".join(l for l in lines if not l.startswith("eligible=") and not l.startswith("changed_file=")))
     if problems:
         print("The accepted staging delivery is NOT eligible for inheritance (%d reason(s) above). Nothing is inherited." % len(problems))
         return 1

@@ -14,16 +14,20 @@
 #   1  it does not (the default: a record whose status is not AUTHORIZED, or that lacks a line, authorizes nothing);
 #   2  the call itself is wrong.
 #
-# STATE OF THIS FILE (packages 1 to 4 of step P9). The gate is complete as a gate, and the production delivery workflow (.github/workflows/ios-production-delivery.yml)
-# and the inheritance tool exist and are bound. It cannot authorize anything yet, because of a refusal that is part of what it enforces, not a switch around it:
+# STATE OF THIS FILE (step P9). The gate is complete, and the production delivery workflow (.github/workflows/ios-production-delivery.yml) and the inheritance tool
+# exist and are bound. What it enforces beyond the identity, the implementation binding and the promotion structure:
 #   * IMPLEMENTATION_PENDING: the list of bound files that do not exist yet; it is empty now. A missing bound file is a refusal (there is no blob to bind), never skipped.
-#   * ACCEPTANCE_POLICY (CTO decision DP-03, option B, 2026-11-30): the criteria by which a staging delivery is acceptable for production (UNR-06) are not
-#     established, so no record can reach an authorized state. Recording the policy is a reviewed change of THIS bound file in a controlled-change window
-#     (W4); it is a constant of the file, never an input, a record line, an environment variable or an argument. The record deliberately carries no
-#     acceptance line: its shape belongs to the policy that does not exist yet.
-# It is checked by tool/test_check_production_authorization.sh, which can exercise the authorized path only on a COPY of this file in which the policy refusal is
-# removed; the real file is shown to refuse the same, fully valid fixtures. The production record also has to carry every line the authorization needs, and the
-# workflow binding in it must be the blob of the workflow of the commit being delivered.
+#   * THE ACCEPTANCE (UNR-06, CTO decision DEC-44, which replaces the fail-closed policy of DEC-41): functional acceptance of ONE staging delivery is the CTO's explicit,
+#     written decision, separate from the decision that authorizes the production delivery. The record must cite it (G2S-PRODUCTION-ACCEPTANCE), as a comment other than
+#     the authorization comment; no record without it can be authorized. This gate checks the FORM of the citation only. That the comment exists, who wrote it, that it
+#     was never edited and that it names this version, build, accepted commit and a reference to the functional testing is judged by tool/production_inheritance.py, which
+#     the workflow runs before anything is built. Neither tool judges whether the testing was adequate: that is the CTO's decision alone, and no checklist or test
+#     framework is imposed here.
+#   * THE RECOVERY (UNR-09, DEC-45): an OPTIONAL line G2S-PRODUCTION-RECOVERY cites the CTO's written statement that every earlier authorized attempt of this version
+#     did not deliver and has been reconciled against App Store Connect. Only its form is checked here; whether it is required (an earlier attempt exists) and whether it is
+#     valid is judged by tool/production_inheritance.py. It must be a third comment, distinct from the acceptance and the authorization.
+# It is checked by tool/test_check_production_authorization.sh, which runs the real file. The production record also has to carry every line the authorization needs, and
+# the workflow binding in it must be the blob of the workflow of the commit being delivered.
 #
 # WHY A THIRD GATE. The production gate of the manual path (tool/check_signing_authorization.sh) authorizes ONE manual operation for a commit that already
 # exists on `production`; the staging gate (tool/check_staging_authorization.sh) knows a promotion into `staging` and a Magic build. A merge into
@@ -49,6 +53,11 @@
 #                                                     the established form of the staging gate. This gate checks the FORM only: it cannot show that the comment
 #                                                     exists, who wrote it or what it says. Judging the CTO's written decision (AUT-01) belongs to the production
 #                                                     inheritance tool (tool/production_inheritance.py), as tool/staging_inheritance.py does for staging
+#   G2S-PRODUCTION-ACCEPTANCE: https://github.com/CadenaBitcoin/signer_app/issues/<54|71>#issuecomment-<digits>
+#                                                     the CTO's functional acceptance of the accepted staging delivery (UNR-06, DEC-44): another comment than the
+#                                                     authorization. The form only, as above
+#   G2S-PRODUCTION-RECOVERY: (same form; optional)    the CTO's statement that every earlier authorized attempt of this version did not deliver (UNR-09, DEC-45): a
+#                                                     third, distinct comment. Required by the inheritance tool when an earlier attempt exists; the form only, here
 # A change to the workflow, this gate or a bound tool invalidates the authorization: the reviewed pull request names the new blobs.
 #
 # DP-02, option A (CTO decision, 2026-11-30): the application content of the promoted commit must be IDENTICAL to the application content of the accepted
@@ -71,9 +80,6 @@ STAGING_BUNDLE_ID="com.app.cadenabitcoin.staging"
 PRODUCTION_APP_APPLE_ID="6753348211"
 STAGING_APP_APPLE_ID="6839776198"
 OPERATION="sign-verify-and-upload"
-# The acceptance policy of the production gate (UNR-06; CTO decision DP-03, option B). UNDEFINED: nothing can be authorized. A reviewed change of this
-# bound file replaces the value and adds the checks of the policy together; the value alone is never a switch.
-ACCEPTANCE_POLICY="UNDEFINED"
 WORKFLOW_FILE=".github/workflows/ios-production-delivery.yml"
 # Every tool the delivery will run, directly or by import, and the record parser this gate delegates to. production_inheritance.py is the production
 # counterpart of staging_inheritance.py; it loads staging_inheritance.py (the decision account and the comment form), magic.py (the allocation authority; only
@@ -208,11 +214,23 @@ if [ -r "$tools/$WORKFLOW_FILE" ]; then expect G2S-PRODUCTION-WORKFLOW-BLOB "$(b
 expect G2S-PRODUCTION-GATE-BLOB "$(blob "$self")"
 expect G2S-PRODUCTION-TOOL-BLOBS "$(want_tool_blobs)"
 
-# ---------------------------------------------------------------- the acceptance policy (DP-03, option B): fail closed until it is established
-if [ "$ACCEPTANCE_POLICY" = "ESTABLISHED" ]; then
-  yes "the acceptance policy of the production gate is established"
-else
-  no "the acceptance policy of the production gate is not established (UNR-06, CTO decision DP-03 option B): no staging delivery is accepted for production by this gate, so nothing can be authorized. Recording the policy is a reviewed change of this bound file"
+# ---------------------------------------------------------------- the acceptance (UNR-06, DEC-44) and the recovery statement (UNR-09, DEC-45)
+# The functional acceptance of the staging delivery is a decision of its own, written BEFORE and apart from the authorization of the production delivery. Without a
+# cited acceptance nothing is authorized (the default). The citation is a form here; its content is judged by tool/production_inheritance.py (see the header).
+ACC=""; AUTHZ=""; REC=""
+shape G2S-PRODUCTION-ACCEPTANCE "$RE_URL" "a comment on Issue #54 or #71 that records the CTO's acceptance of the staging delivery (existence, author and content are not checked here)"
+ACC="$(field_of "$record" G2S-PRODUCTION-ACCEPTANCE)" || ACC=""
+AUTHZ="$(field_of "$record" G2S-PRODUCTION-AUTHORIZATION)" || AUTHZ=""
+if [ -n "$ACC" ] && [ -n "$AUTHZ" ]; then
+  if [ "$ACC" = "$AUTHZ" ]; then no "G2S-PRODUCTION-ACCEPTANCE and G2S-PRODUCTION-AUTHORIZATION cite the same comment: the functional acceptance and the production delivery authorization are separate decisions"
+  else yes "the acceptance and the authorization cite different comments (separate decisions)"; fi
+fi
+# The recovery line is optional. Present anywhere at the start of a line, it must satisfy the strict parser (exactly once, outside code blocks and comments): a hidden or
+# repeated line refuses rather than being ignored.
+if grep -q '^G2S-PRODUCTION-RECOVERY:' "$record" 2>/dev/null; then
+  shape G2S-PRODUCTION-RECOVERY "$RE_URL" "a comment on Issue #54 or #71 that records that every earlier authorized attempt of this version did not deliver"
+  REC="$(field_of "$record" G2S-PRODUCTION-RECOVERY)" || REC=""
+  if [ -n "$REC" ] && { [ "$REC" = "$ACC" ] || [ "$REC" = "$AUTHZ" ]; }; then no "G2S-PRODUCTION-RECOVERY cites the same comment as the acceptance or the authorization: each is a decision of its own"; fi
 fi
 
 # ---------------------------------------------------------------- the version: INHERITED from the accepted staging delivery, nothing allocated

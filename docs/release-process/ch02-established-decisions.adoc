@@ -621,9 +621,9 @@ WP-C1, WP-C2.
 
 == Class B (continued): CTO decisions of 2026-11-30 (step P9)
 
-The following decisions settle boundary questions of the production work that the adopted specification left open: `DEC-40` and `DEC-41` the production authorization gate (`DP-02` and `DP-03` of the register `STA-03`, `docs/70-state/outstanding-requirements.adoc`), `DEC-42` the custody of the production Apple credentials (`UNR-02`, in part) and `DEC-43` the deployment branches of the two signing environments (`DP-06`, in part). They were taken by the CTO for Issue #171 (the implementation of step P9) and are the decisions of those registers taken so far.
+The following decisions settle boundary questions of the production work that the adopted specification left open: `DEC-40` and `DEC-41` the production authorization gate (`DP-02` and `DP-03` of the register `STA-03`, `docs/70-state/outstanding-requirements.adoc`), `DEC-42` the custody of the production Apple credentials (`UNR-02`, in part), `DEC-43` the deployment branches of the two signing environments (`DP-06`, in part), `DEC-44` the functional acceptance of a staging delivery (`UNR-06`), `DEC-45` the identity of a release and the recovery of an operational failure (`UNR-09`, for the iOS delivery) and `DEC-46` the separation of the infrastructure activation from the first delivery (`DP-01`). They were taken by the CTO for Issue #171 (the implementation of step P9) and are the decisions of those registers taken so far.
 
-`DEC-40` and `DEC-41` are implemented in the gate `tool/check_production_authorization.sh` and tested by `tool/test_check_production_authorization.sh` (VERIFIED by those tests); `DEC-42` and `DEC-43` are carried by `tool/apple_credentials.py` and tested by `tool/test_apple_credentials_production.sh` (VERIFIED with synthetic credentials). The production delivery workflow exists and has never run; nothing delivers, and no credential has been provisioned.
+`DEC-40` and `DEC-41` are implemented in the gate `tool/check_production_authorization.sh` and tested by `tool/test_check_production_authorization.sh` (VERIFIED by those tests); `DEC-42` and `DEC-43` are carried by `tool/apple_credentials.py` and tested by `tool/test_apple_credentials_production.sh` (VERIFIED with synthetic credentials); `DEC-44` and `DEC-45` are carried by the gate, by `tool/production_inheritance.py` and by the readiness of `tool/apple_credentials.py`, and tested by their tests (VERIFIED with synthetic data); `DEC-46` is a procedure (`docs/60-operations/production-first-delivery.adoc`). The production delivery workflow exists and has never run; nothing delivers, and no credential has been provisioned.
 
 [cols="1,4,3",options="header"]
 |===
@@ -657,6 +657,8 @@ The gate accepts no acceptance reference in place of the policy, and the product
 
 Resolves `DP-03` of `STA-03` (option B). It decides nothing of `UNR-06`, which stays open.
 
+*Superseded by `DEC-44` (2026-11-30)* as to the fail-closed constant and the rule that the record carries no acceptance line: the policy is established, the constant `ACCEPTANCE_POLICY` no longer exists, and the record must cite the CTO's acceptance. The principle of `DEC-41` stands: without a valid acceptance the gate cannot authorize.
+
 | DEC-42
 a| *Production Apple credentials are provisioned temporarily, by the CTO alone.*
 
@@ -678,7 +680,52 @@ The change of the GitHub setting of the production environment, which today perm
 | `PRD-05`, `PRD-16`.
 
 Resolves the part of `DP-06` that concerns the deployment branches of the signing environments (step S5 of the cutover in `STA-02`). The other parts of `DP-06` (protection of release tags, any new Android signing environment) are not decided.
+
+| DEC-44
+a| *Functional acceptance is the CTO's explicit, written decision; the infrastructure verifies that it is authentic and applies, never that the testing was adequate.*
+
+The CTO determines the necessary extent of functional testing from the nature and risk of the release. Automated functional verification belongs to development and staging and is introduced incrementally as deficiencies are identified; production does not duplicate it, and no mandatory checklist or test framework is imposed.
+
+The CTO's explicit acceptance of a specific staging delivery is mandatory. It is a decision of its own, separate from the decision that authorizes the production delivery: another comment on issue #54 or #71, written first, by the designated account, never edited. It names the version (which carries the build number) and the commit of the staging delivery and cites the functional testing performed or reviewed (`ACCEPTANCE: ACCEPTED`, `FUNCTIONAL-TESTING: <reference>`).
+
+The production record cites it (`G2S-PRODUCTION-ACCEPTANCE`). The gate refuses a record without that line, or with the same comment as the authorization. `tool/production_inheritance.py` verifies the comment (authentic, unedited, applicable to this very delivery, earlier than the authorization). A successful staging delivery alone is no acceptance.
+| `PRD-02`, `PRD-18`, `AUT-01`, `UNR-06`.
+
+Resolves `UNR-06` and replaces the fail-closed policy of `DEC-41`. The adequacy of the testing is the CTO's alone. Nothing is accepted on the CTO's behalf: no staging delivery is accepted by this decision.
+
+| DEC-45
+a| *A version and a build number identify an accepted release, not a build attempt.*
+
+An operational failure that needs no change of the accepted application content (a lost connection, a runner failure, an accidentally deleted artifact, a missing credential or authorization, a temporary failure of an external service) is recovered with the same version and build number, by a freshly authorized promotion of the same accepted content (`DEC-40` stays in force). If the accepted content must change, the correction starts at development and runs through the established lifecycle, with the existing allocation and acceptance rules. No production-side allocation of a build number exists.
+
+A successfully delivered artifact is never silently replaced: a version whose committed delivery evidence says `uploaded=yes`, or whose build number is not above the published floor, is refused. An outcome that is indeterminate is reconciled against App Store Connect before another attempt, and a missing success record is never taken as proof that an upload failed. A retry needs its own explicit authorization, and none is allowed while an earlier attempt is in progress or unresolved.
+
+For the iOS delivery this is implemented as follows. An earlier production promotion whose `AUTHORIZED` record carried the version is an earlier attempt, no longer a consumption. A new promotion of the same version needs the CTO's written, unedited recovery statement (`RECOVERY: NOT-DELIVERED`, `RECOVERY-RECONCILIATION: <reference>`), a comment of its own that names the version and every earlier attempt and precedes the new authorization; the record cites it (`G2S-PRODUCTION-RECOVERY`). The operator tool reads the runs of every earlier attempt before the merge. Changes to authorization-bound files need renewed bindings where applicable.
+| `PRD-09`, `PRD-17`, `DEC-28`, `DEC-40`, `UNR-09`.
+
+Resolves `UNR-09` for the iOS delivery and as to the identity of a release. A comprehensive, cross-platform recovery management is not decided and not implemented (see the target architecture below).
+
+| DEC-46
+a| *Infrastructure activation and the first production delivery are separate operations.*
+
+The infrastructure is activated by promoting it through `development` to `staging` to `production`. During the activation both authorization records stay `WITHDRAWN`, no signing credential is provisioned, no application is delivered and no build number is allocated or consumed; both automatic delivery workflows refuse at their `authorize` job, which is the evidence that an unauthorized promotion delivers nothing (`PRD-00`).
+
+The first actual production delivery is authorized separately, afterwards, by the CTO's written acceptance and authorization and a reviewed record pull request.
+| `PRD-00`, `PRD-05`, `DEC-34`, `DP-01`.
+
+Resolves `DP-01` (option A). The change of the deployment branch of `ios-hosted-signing` (`DEC-43`) is an operator action during the activation.
 |===
+
+=== Intended future release architecture (a target; not decided as an implementation, not implemented)
+
+The CTO records the following as the intended long-term architecture of a production release. Nothing in this specification or in the repository implements it yet, and the Android delivery and the common verification barrier are not part of the present work (`UNR-01` (c) stays open for Android).
+
+* The IPA, the AAB and the APK are built from the same accepted release.
+* All three are signed and verified before any distribution begins.
+* The successful verification of all three artifacts is a common barrier before any distribution.
+* The IPA is uploaded to App Store Connect; the AAB is uploaded to Google Play; the APK is published on GitHub next to the corresponding staging APK.
+* The version and the build number are identical across the whole release.
+* An unsuccessful distribution channel may be recovered, independently of the others, by its own explicit authorization (`DEC-45` states the rule for iOS).
 
 == Reconciliation of current and target architecture
 

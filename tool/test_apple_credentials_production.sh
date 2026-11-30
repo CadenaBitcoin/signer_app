@@ -54,14 +54,17 @@ FX_TAG="magic/$FX_VERSION"
 FX_COMMENT="https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-7218186058"
 export GIT_AUTHOR_DATE="2026-11-30T00:00:00Z" GIT_COMMITTER_DATE="2026-11-30T00:00:00Z"
 # mkprod NAME MODE -> a repository checked out at the staging tip SRC (the pull request head), with the production tip PTIP as its root
-#   ok | withdrawn | badblob | drift (application content changed after the accepted delivery) | noevidence | badaccepted | consumed | wrongapp | badversion
+#   ok | withdrawn | badblob | drift (application content changed after the accepted delivery) | noevidence | badaccepted | wrongapp | badversion
+#   noacceptance (the record cites no acceptance) | delivered (committed production delivery evidence says uploaded=yes)
+#   consumed (an earlier AUTHORIZED attempt of this version, no recovery statement) | recovered (the same, and the record cites the CTO's NOT-DELIVERED statement)
 mkprod() {
   local d="$tmp/repos/$1" mode="$2" ptip magic acc exp
   mkdir -p "$d"; git -C "$d" init -q -b production
   echo base > "$d/README"; git -C "$d" add -A; git -C "$d" commit -q -m "production tip"
-  if [ "$mode" = consumed ]; then   # an earlier production promotion already carried an AUTHORIZED record of this version
+  if [ "$mode" = consumed ] || [ "$mode" = recovered ]; then   # an earlier production promotion already carried an AUTHORIZED record of this version (an earlier ATTEMPT, UNR-09)
     mkdir -p "$d/config/release/authorization"; printf 'G2S-PRODUCTION-STATUS: AUTHORIZED\nG2S-PRODUCTION-VERSION: %s\n' "$FX_VERSION" > "$d/config/release/authorization/production.record"
     git -C "$d" add -A; git -C "$d" commit -q -m "an earlier production promotion"
+    git -C "$d" rev-parse HEAD > "$tmp/repos/$1.attempt"
   fi
   ptip="$(git -C "$d" rev-parse HEAD)"
   git -C "$d" checkout -q -b feat
@@ -75,7 +78,7 @@ mkprod() {
   git -C "$d" checkout -q -b stg "$ptip"; git -C "$d" merge -q --no-ff feat -m "Merge pull request #1 from CadenaBitcoin/development"
   acc="$(git -C "$d" rev-parse HEAD)"
   # after the delivery: the implementation under test, the evidence, the withdrawn staging record, the production record
-  git -C "$root" archive HEAD tool .github/workflows | tar -x -C "$d"
+  tar -C "$root" --exclude=__pycache__ -c tool .github/workflows | tar -x -C "$d"
   cp "$tool" "$d/tool/apple_credentials.py"
   rm -rf "$d/tool/test_apple_credentials.sh" "$d/tool/test_apple_credentials_production.sh" "$d/tool/fixtures/apple_credentials"
   printf 'G2S-STAGING-STATUS: WITHDRAWN\nG2S-STAGING-VERSION: %s\n' "$FX_VERSION" > "$d/config/release/authorization/staging.record"
@@ -83,6 +86,9 @@ mkprod() {
   python3 -I - "$d" "$mode" "$acc" "$ptip" <<'PY'
 import hashlib, os, sys
 d, mode, acc, magic = sys.argv[1:5]
+if mode == "delivered":   # the committed production delivery evidence of an earlier, successful upload of this very version
+    p = os.path.join(d, "docs/release-records/evidence/production-1.0.5-10005005/delivery/delivery-record.txt"); os.makedirs(os.path.dirname(p), exist_ok=True)
+    open(p, "w").write("environment=production\nuploaded=yes\n")
 ver, name, bld = "1.0.5+10005005", "1.0.5", "10005005"
 ev = os.path.join(d, "docs/release-records/evidence/staging-%s-%s" % (name, bld))
 kv = lambda x: "".join("%s=%s\n" % t for t in x.items())
@@ -104,6 +110,8 @@ PY
   python3 -I - "$d/config/release/authorization/production.record" "$mode" "$FX_VERSION" "$exp" "$acc" "$FX_COMMENT" <<'PY'
 import sys
 path, mode, ver, exp, acc, comment = sys.argv[1:7]
+acceptance = comment.rsplit("-", 1)[0] + "-7218186057"
+recovery = comment.rsplit("-", 1)[0] + "-7218186059"
 blobs = dict(l.split(": ", 1) for l in exp.splitlines())
 lines = [
     ("STATUS", "WITHDRAWN" if mode == "withdrawn" else "AUTHORIZED"),
@@ -120,18 +128,22 @@ lines = [
     ("TOOL-BLOBS", blobs["G2S-PRODUCTION-TOOL-BLOBS"]),
     ("AUTHORIZATION", comment),
 ]
+if mode != "noacceptance":
+    lines.append(("ACCEPTANCE", acceptance))
+if mode == "recovered":
+    lines.append(("RECOVERY", recovery))
 open(path, "w").write("".join("G2S-PRODUCTION-%s: %s\n" % kv for kv in lines))
 PY
   [ "$mode" != badblob ] || echo "# a later change to a bound tool" >> "$d/tool/verify_ipa.py"
   git -C "$d" add -A; git -C "$d" commit -q -m "after the delivery ($mode)"
   echo "$acc" > "$tmp/repos/$1.acc"; echo "$ptip" > "$tmp/repos/$1.ptip"; git -C "$d" rev-parse HEAD > "$tmp/repos/$1.src"
 }
-MODES="ok withdrawn badblob drift noevidence badaccepted consumed wrongapp badversion"
+MODES="ok withdrawn badblob drift noevidence badaccepted consumed recovered wrongapp badversion noacceptance delivered"
 for m in $MODES; do mkprod "$m" "$m"; [ -d "$tmp/repos/$m/.git" ] || { echo "FAIL setup: repository $m was not built"; exit 1; }; done
 TIP1="$(printf 'c%.0s' $(seq 1 40))"
 
 CUR=ok
-use() { CUR="$1"; SRC="$(cat "$tmp/repos/$1.src")"; PTIP="$(cat "$tmp/repos/$1.ptip")"; ACC="$(cat "$tmp/repos/$1.acc")"; }
+use() { CUR="$1"; SRC="$(cat "$tmp/repos/$1.src")"; PTIP="$(cat "$tmp/repos/$1.ptip")"; ACC="$(cat "$tmp/repos/$1.acc")"; ATTEMPT="$(cat "$tmp/repos/$1.attempt" 2>/dev/null || printf '%040d' 0)"; }
 use ok
 
 # ------------------------------------------------------------------ simulated GitHub state
@@ -144,18 +156,22 @@ PY
 }
 reset() { # the resting state: a ready promotion PR #161 of staging into production, nothing provisioned, unrelated secrets present
   cat "$FAKE_GH_LOG" >> "$tmp/all.log" 2>/dev/null; : > "$FAKE_GH_LOG"
-  python3 -I - "$FAKE_GH_STATE" "$SRC" "$PTIP" "$PTIP" "$ACC" "$FX_VERSION" <<'PY'
+  python3 -I - "$FAKE_GH_STATE" "$SRC" "$PTIP" "$PTIP" "$ACC" "$FX_VERSION" "$ATTEMPT" <<'PY'
 import json, sys, datetime
-path, src, tip, magic, acc, ver = sys.argv[1:7]
-now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+path, src, tip, magic, acc, ver, attempt = sys.argv[1:8]
+def at(minutes): return (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(minutes=minutes)).strftime("%Y-%m-%dT%H:%M:%SZ")
+now = at(0)
+iss = "https://api.github.com/repos/CadenaBitcoin/signer_app/issues/54"
+def written(body, minutes): return {"issue_url": iss, "user": {"login": "CadenaWizard"}, "author_association": "MEMBER", "created_at": at(minutes), "updated_at": at(minutes), "body": body}
 def env(branch): return {"exists": True, "reviewers": 2, "admin_bypass": False, "custom": True, "protected": False, "branches": [branch], "items": {"UNRELATED_SECRET": {"updated_at": now}}}
 state = {
   "login": "CadenaWizard", "repo": "CadenaBitcoin/signer_app",
   "envs": {"ios-hosted-signing-stg": env("staging"), "ios-hosted-signing": env("production")},
   "repo_actions": {"UNRELATED_REPO_SECRET": {"updated_at": now}}, "repo_dependabot": {}, "org_actions": {},
   "runs": [], "refs": {"production": tip, "staging": src},
-  "comments": {"7218186058": {"issue_url": "https://api.github.com/repos/CadenaBitcoin/signer_app/issues/54", "user": {"login": "CadenaWizard"}, "author_association": "MEMBER", "created_at": now, "updated_at": now,
-                              "body": "Decision: deliver version %s, the staging delivery %s, to the production application." % (ver, acc[:12])}},
+  "comments": {"7218186058": written("Decision: deliver version %s, the staging delivery %s, to the production application." % (ver, acc[:12]), 0),
+               "7218186057": written("ACCEPTANCE: ACCEPTED\nStaging delivery %s, version %s.\nFUNCTIONAL-TESTING: manual review of the staging build (synthetic reference)\n" % (acc[:12], ver), 60),
+               "7218186059": written("RECOVERY: NOT-DELIVERED\nVersion %s, earlier attempt %s.\nRECOVERY-RECONCILIATION: App Store Connect build list checked (synthetic reference)\n" % (ver, attempt[:12]), 30)},
   "tags": {"magic/" + ver: magic},
   "prs": {"161": {"number": 161, "state": "OPEN", "isDraft": False, "baseRefName": "production", "headRefName": "staging", "headRefOid": src,
                   "isCrossRepository": False, "reviewDecision": "APPROVED", "mergeable": "MERGEABLE", "mergeStateStatus": "CLEAN", "mergedAt": None,
@@ -214,14 +230,14 @@ echo "== check-promotion --env production"
 reset; run check-promotion --env production --pr 161
 rc_is 0 && has "RESULT: READY (automatic conditions only)" && has "NOT the authorization gate" && has "BINDING: env=production pr=161 source=$SRC target=$PTIP"; chk "an approved, authorized, unchanged promotion of staging into production is READY (0), bound to the checked commits" $?
 has "no candidate file is executed" && has "record bundle ID is 'com.app.cadenabitcoin'" && has "record Apple application is '6753348211'" && has "bound implementation identity WORKFLOW-BLOB matches" \
-  && has "record version 1.0.5+10005005 is INHERITED from the accepted staging delivery" && has "ACCEPTED-STAGING-COMMIT, TEAM-ID, APP-APPLE-ID, CERT-SHA256, DLC-WALLET-SHA256, AUTHORIZATION are each present exactly once"; chk "the production gate and record were really read: identity, application, inherited version, bound blobs, required lines" $?
+  && has "record version 1.0.5+10005005 is INHERITED from the accepted staging delivery" && has "ACCEPTED-STAGING-COMMIT, TEAM-ID, APP-APPLE-ID, CERT-SHA256, DLC-WALLET-SHA256, AUTHORIZATION, ACCEPTANCE are each present exactly once"; chk "the production gate and record were really read: identity, application, inherited version, bound blobs, required lines" $?
 has "the delivery's own inheritance check (tool/production_inheritance.py) accepts the version 1.0.5+10005005 of the accepted staging delivery ${ACC:0:12}"; chk "the delivery's own inheritance check ran on the simulated promotion and accepted it" $?
 has "MANUAL 1" && has "MANUAL 2" && has "MANUAL 3" && has "MANUAL 4" && has "DEC-42" && has "deployment branch of ios-hosted-signing is \`production\`" && has "UNR-06" && has "UNR-09"; chk "the production manual prerequisites are listed apart: written decision and acceptance, App Store Connect state, custody and removal, the environment setting" $?
 [ "$(writes)" -eq 0 ]; chk "check-promotion performs no write" $?
 [ -z "$(ls -A "$tmp/tmpdir")" ]; chk "the simulation left no temporary directory behind" $?
 before="$(git -C "$tmp/repos/ok" count-objects -v | tr '\n' ' ')$(git -C "$tmp/repos/ok" for-each-ref | wc -l)"; reset; run check-promotion --env production --pr 161; after="$(git -C "$tmp/repos/ok" count-objects -v | tr '\n' ' ')$(git -C "$tmp/repos/ok" for-each-ref | wc -l)"
 [ "$before" = "$after" ]; chk "the repository was not touched by the simulation (no new object, no new ref)" $?
-for mode in withdrawn badblob drift noevidence badaccepted consumed wrongapp badversion; do
+for mode in withdrawn badblob drift noevidence badaccepted consumed wrongapp badversion noacceptance delivered; do
   use "$mode"; reset; run check-promotion --env production --pr 161
   case "$mode" in
     withdrawn) why="says 'WITHDRAWN'" ;;
@@ -229,12 +245,43 @@ for mode in withdrawn badblob drift noevidence badaccepted consumed wrongapp bad
     drift) why="inheritance: the application content of the promoted commit differs from the accepted staging delivery" ;;
     noevidence) why="inheritance: the staging delivery evidence is missing" ;;
     badaccepted) why="inheritance: the delivery record disagrees with the accepted delivery: promotion_commit is" ;;
-    consumed) why="already carried by an AUTHORIZED production record" ;;
+    consumed) why="that attempt's outcome is UNRESOLVED" ;;
+    noacceptance) why="no single G2S-PRODUCTION-ACCEPTANCE line: a successful staging delivery alone is no functional acceptance" ;;
+    delivered) why="was already DELIVERED to the production application" ;;
     wrongapp) why="record Apple application is '6839776198' (expected the production application 6753348211" ;;
     badversion) why="is of another version name than pubspec.yaml" ;;
   esac
   rc_is 10 && has "$why" && has "RESULT: NOT READY" && ! has "RESULT: READY"; chk "readiness refuses ($mode) (10): $why" $?
 done
+use noacceptance; reset; run check-promotion --env production --pr 161
+has "record lines missing or unreadable: ACCEPTANCE"; chk "the record-line check of the readiness itself names the missing ACCEPTANCE line (a second line of defence beside the inheritance check)" $?
+use ok
+
+echo "== the CTO's acceptance (UNR-06, DEC-44) and the recovery of an earlier attempt (UNR-09, DEC-45)"
+reset; run check-promotion --env production --pr 161
+has "the delivery's own inheritance check (tool/production_inheritance.py) accepts" && has "record lines ACCEPTED-STAGING-COMMIT, TEAM-ID, APP-APPLE-ID, CERT-SHA256, DLC-WALLET-SHA256, AUTHORIZATION, ACCEPTANCE are each present exactly once" \
+  && has "no earlier production promotion carried an AUTHORIZED record of 1.0.5+10005005: this is the first attempt" && has "the CTO's OWN, separate and earlier acceptance"; chk "a valid acceptance is recognized, and the first attempt says so; the manual item names the separate acceptance" $?
+for cs in "acceptance by another account|s['comments']['7218186057']['user']['login']='sziller'|the acceptance comment 7218186057 was written by 'sziller'" \
+          "acceptance edited|s['comments']['7218186057']['updated_at']='2030-01-01T00:00:00Z'|the acceptance comment 7218186057 was edited after it was written" \
+          "acceptance without the testing reference|s['comments']['7218186057']['body']='ACCEPTANCE: ACCEPTED\\nversion 1.0.5+10005005 ${ACC:0:12}'|carries no single line 'FUNCTIONAL-TESTING" \
+          "acceptance after the authorization|s['comments']['7218186057']['created_at']='2030-01-01T00:00:00Z'; s['comments']['7218186057']['updated_at']='2030-01-01T00:00:00Z'|was not written before the authorization comment" \
+          "acceptance comment missing|del s['comments']['7218186057']|the written acceptance (comment 7218186057) cannot be read"; do
+  IFS='|' read -r what code expect <<<"$cs"
+  reset; st "$code"; run check-promotion --env production --pr 161
+  rc_is 10 && has "$expect" && ! has "RESULT: READY"; chk "readiness: $what is refused (10)" $?
+done
+use consumed; reset; run check-promotion --env production --pr 161
+rc_is 10 && has "that attempt's outcome is UNRESOLVED" && has "A missing success record is not proof that an upload failed"; chk "an earlier authorized attempt without a recovery statement is an unresolved outcome: not ready (10)" $?
+use recovered; reset; st "s['runs'].append({'id': 77, 'status': 'completed', 'conclusion': 'failure', 'head_sha': '$ATTEMPT', 'path': '.github/workflows/ios-production-delivery.yml', 'html_url': 'u'})"; run check-promotion --env production --pr 161
+rc_is 0 && has "RESULT: READY" && has "concluded failure; whether anything reached Apple is for the CTO's reconciliation" && has "record line RECOVERY is present exactly once"; chk "RECOVERY of an operational failure: the same version and build are ready again after the CTO's written NOT-DELIVERED statement (0)" $?
+reset; run check-promotion --env production --pr 161
+! rc_is 0 && has "no run of the production delivery workflow is listed for the earlier attempt"; chk "an earlier attempt whose run cannot be found is unresolved, not assumed failed" $?
+reset; st "s['runs'].append({'id': 78, 'status': 'completed', 'conclusion': 'success', 'head_sha': '$ATTEMPT', 'path': '.github/workflows/ios-production-delivery.yml', 'html_url': 'u'})"; run check-promotion --env production --pr 161
+rc_is 10 && has "concluded SUCCESS: the upload is its last step" && has "never replaced" && ! has "RESULT: READY"; chk "an earlier attempt whose run SUCCEEDED delivered: the version is never replaced (10)" $?
+reset; st "s['runs'].append({'id': 79, 'status': 'in_progress', 'head_sha': '$ATTEMPT', 'path': '.github/workflows/ios-production-delivery.yml', 'html_url': 'u'})"; run check-promotion --env production --pr 161
+rc_is 10 && has "its outcome is UNRESOLVED, no retry while it is in progress" && ! has "RESULT: READY"; chk "an earlier attempt that is still in progress prevents a retry (10)" $?
+reset; st "s['runs'].append({'id': 80, 'status': 'completed', 'conclusion': 'failure', 'head_sha': '$ATTEMPT', 'path': '.github/workflows/ios-production-delivery.yml', 'html_url': 'u'}); s['comments']['7218186059']['body']='RECOVERY: NOT-DELIVERED\\nversion 1.0.5+10005005\\nRECOVERY-RECONCILIATION: App Store Connect checked'"; run check-promotion --env production --pr 161
+rc_is 10 && has "does not name every earlier attempt"; chk "a recovery statement that does not name the earlier attempt is refused (10)" $?
 use ok
 
 echo "== the written decision, the allocation and the pull request"

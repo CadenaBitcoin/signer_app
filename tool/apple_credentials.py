@@ -89,9 +89,10 @@ PROFILES = {
     "production": {
         "base": PRODUCTION_BASE, "source": PRODUCTION_SOURCE_BRANCH, "record": PRODUCTION_RECORD, "gate": PRODUCTION_GATE, "workflow": PRODUCTION_WORKFLOW_FILE, "prefix": "G2S-PRODUCTION-",
         "bundle": PRODUCTION_BUNDLE_ID,
+        # ACCEPTANCE (UNR-06, DEC-44) is required; RECOVERY (UNR-09, DEC-45) is optional and read only when the record carries the line.
         "keys": ("STATUS", "OPERATION", "BUNDLE-ID", "VERSION", "ACCEPTED-STAGING-COMMIT", "WORKFLOW-BLOB", "GATE-BLOB", "TOOL-BLOBS", "TEAM-ID", "APP-APPLE-ID", "CERT-SHA256",
-                 "DLC-WALLET-SHA256", "AUTHORIZATION"),
-        "required": ("ACCEPTED-STAGING-COMMIT", "TEAM-ID", "APP-APPLE-ID", "CERT-SHA256", "DLC-WALLET-SHA256", "AUTHORIZATION"),
+                 "DLC-WALLET-SHA256", "AUTHORIZATION", "ACCEPTANCE", "RECOVERY"),
+        "required": ("ACCEPTED-STAGING-COMMIT", "TEAM-ID", "APP-APPLE-ID", "CERT-SHA256", "DLC-WALLET-SHA256", "AUTHORIZATION", "ACCEPTANCE"),
         # What runs here, and must be byte-identical to the candidate's: the gate, the record parser, and the tools of the inheritance check that readiness runs (see inheritance_facts).
         "identical": ("tool/check_production_authorization.sh", "tool/check_signing_authorization.sh", "tool/production_inheritance.py", "tool/staging_inheritance.py", "tool/magic.py",
                       "tool/build_manifest.py"),
@@ -116,10 +117,12 @@ MANUAL_PREREQUISITES = {
         "The Maintainer who will merge, and the environment reviewer who will approve, are present and know the 4-hour exposure limit.",
     ),
     "production": (
-        "The written authorization comment shown above was written by the CTO and names exactly this version, build and accepted staging delivery, and the CTO has accepted that "
-        "delivery in writing (UNR-06).",
-        "App Store Connect: the PRODUCTION application exists, this version and build number have not been uploaded to it (PRD-09, FQ-06), and no earlier attempt is unresolved "
-        "(UNR-09). (These need the Apple key, so they cannot be checked while it is absent.)",
+        "The written authorization comment shown above was written by the CTO and names exactly this version, build and accepted staging delivery; the acceptance comment the "
+        "record cites is the CTO's OWN, separate and earlier acceptance of that staging delivery and cites the functional testing performed or reviewed (UNR-06, DEC-44). "
+        "This tool checks that it is authentic and applies to this delivery, never that the testing was adequate.",
+        "App Store Connect: the PRODUCTION application exists and this version and build number have NOT been delivered to it (PRD-09, FQ-06); for every earlier attempt of this "
+        "version the outcome is reconciled against App Store Connect and recorded in the CTO's written recovery statement (UNR-09, DEC-45). A run that failed is not proof "
+        "that nothing was uploaded. (These need the Apple key, so they cannot be checked while it is absent.)",
         "The Maintainer who will merge, and the environment reviewer who will approve, are present and know the 4-hour exposure limit; the credentials are the CTO's to provision "
         "and to remove (DEC-42), and the removal and the verification of absence follow the run whatever its result.",
         "The deployment branch of ios-hosted-signing is `production` (DP-06, DEC-43): a GitHub setting that only the CTO changes. This tool observes it and refuses readiness while it differs.",
@@ -585,7 +588,9 @@ def gate_facts(rep, source, repo, envkey="staging"):
     missing = [k for k in prof["required"] if not values[k]]
     (rep.fail if missing else rep.ok)("record lines %s" % (("missing or unreadable: " + ", ".join(missing)) if missing else (
         "TEAM-ID, APP-APPLE-ID, CERT-SHA256, DLC-WALLET-SHA256, AUTHORIZATION, DECISION-S1..S4 are each present exactly once" if envkey == "staging" else
-        "ACCEPTED-STAGING-COMMIT, TEAM-ID, APP-APPLE-ID, CERT-SHA256, DLC-WALLET-SHA256, AUTHORIZATION are each present exactly once")))
+        "ACCEPTED-STAGING-COMMIT, TEAM-ID, APP-APPLE-ID, CERT-SHA256, DLC-WALLET-SHA256, AUTHORIZATION, ACCEPTANCE are each present exactly once")))
+    if envkey == "production" and re.search(rb"^G2S-PRODUCTION-RECOVERY:", rec.stdout, re.M):
+        (rep.ok if values["RECOVERY"] else rep.fail)("record line RECOVERY is %s" % ("present exactly once" if values["RECOVERY"] else "present but not exactly once, or hidden: the strict parser refuses it"))
     m = RE_AUTH_URL.match(values["AUTHORIZATION"] or "")
     if not m:
         rep.fail("the record's authorization comment link is not a comment on Issue #54 or #71")
@@ -682,13 +687,50 @@ def magic_facts(rep, source, repo, values, version, version_ok):
             rep.ok("no earlier promotion on staging carried an AUTHORIZED record of %s: the version is not consumed" % version)
 
 
+def attempts_facts(rep, repo, target, version):
+    """UNR-09, DEC-45: the earlier ATTEMPTS of this version (production promotions whose AUTHORIZED record carried it) and what their runs say, read from the run list of the
+    delivery workflow by the commit each ran on. A run still queued or running is an UNRESOLVED delivery: no retry. A run that concluded SUCCESS delivered: a delivered version
+    is never replaced. A run that failed or was cancelled does not show that nothing reached Apple (an upload can be interrupted after it was sent): that outcome is reconciled
+    against App Store Connect by the CTO and written down, which production_inheritance.py requires (the recovery statement); this function only reports it."""
+    rc = git_local("log", "--first-parent", "--format=%H", target, "--", PRODUCTION_RECORD)
+    if rc.returncode != 0:
+        rep.unverified("the earlier production promotions cannot be established (git log of %s before %s failed)" % (PRODUCTION_RECORD, target))
+        return
+    attempts = []
+    for c in rc.stdout.decode("ascii", "replace").split():
+        rec = git_local("show", "%s:%s" % (c, PRODUCTION_RECORD))
+        text = rec.stdout.decode("utf-8", "replace") if rec.returncode == 0 else ""
+        st_, ver_ = re.search(r"^G2S-PRODUCTION-STATUS: (.*)$", text, re.M), re.search(r"^G2S-PRODUCTION-VERSION: (.*)$", text, re.M)
+        if st_ and ver_ and st_.group(1).strip() == "AUTHORIZED" and ver_.group(1).strip() == version:
+            attempts.append(c)
+    if not attempts:
+        rep.ok("no earlier production promotion carried an AUTHORIZED record of %s: this is the first attempt" % version)
+        return
+    for c in attempts:
+        r = api("repos/%s/actions/runs?head_sha=%s&per_page=100" % (repo, c))
+        if not (r.ok and isinstance(r.data, dict) and isinstance(r.data.get("workflow_runs"), list)):
+            rep.unverified("the runs of the earlier attempt %s cannot be read (%s): whether it delivered is not established" % (c[:12], r.reason() if not r.ok else "malformed answer"))
+            continue
+        runs = [x for x in r.data["workflow_runs"] if isinstance(x, dict) and str(x.get("path", "")).split("@")[0].endswith(PRODUCTION_WORKFLOW_FILE.rsplit("/", 1)[-1])]
+        if not runs:
+            rep.unverified("no run of the production delivery workflow is listed for the earlier attempt %s: its outcome is unresolved until the CTO has reconciled it" % c[:12])
+        for x in runs:
+            status, concl = x.get("status"), x.get("conclusion")
+            if status != "completed":
+                rep.fail("the run %s of the earlier attempt %s is %s: its outcome is UNRESOLVED, no retry while it is in progress (wait, or cancel it as the CTO decides)" % (x.get("id"), c[:12], status))
+            elif concl == "success":
+                rep.fail("the run %s of the earlier attempt %s concluded SUCCESS: the upload is its last step, so %s was DELIVERED and is never replaced" % (x.get("id"), c[:12], version))
+            else:
+                rep.ok("the run %s of the earlier attempt %s concluded %s; whether anything reached Apple is for the CTO's reconciliation against App Store Connect (the recovery statement)" % (x.get("id"), c[:12], concl))
+
+
 def inheritance_facts(rep, source, repo, values, version, version_ok):
     """What the PRODUCTION delivery will inherit, judged BEFORE the merge by the delivery's own check: tool/production_inheritance.py of THIS checkout (byte-identical to the
     candidate's: see PROFILES) is run on a SIMULATED promotion commit, a commit object with the tree of the source and the two parents of the real merge (the current tip of
     `production` and the source). The object is written to a temporary object directory that borrows the real objects: the repository is not touched, and no file of the
     candidate is executed. It judges the written decision, the accepted staging delivery and its committed evidence, the identical content (DEC-40), the version floor and the
-    consumption (Chapter 3's conservative default); it evaluates no acceptance policy (UNR-06), and what it cannot see before the merge (the merge itself, store-side state) is
-    left to the gate and to the operator."""
+    recovery rule for an earlier attempt of the same version (UNR-09, DEC-45) and the CTO's separate written acceptance (UNR-06, DEC-44: authentic and applicable, never
+    adequate); what it cannot see before the merge (the merge itself, store-side state) is left to the gate and to the operator."""
     accepted, auth = values["ACCEPTED-STAGING-COMMIT"], values["AUTHORIZATION"]
     if not (version_ok and accepted and RE_SHA.match(accepted) and auth):
         rep.fail("the version, the accepted staging delivery or the authorization link of the record is missing or malformed: the inheritance cannot be checked")
@@ -737,6 +779,7 @@ def inheritance_facts(rep, source, repo, values, version, version_ok):
     finally:
         shutil.rmtree(sim_dir, ignore_errors=True)
         shutil.rmtree(out_dir, ignore_errors=True)
+    attempts_facts(rep, repo, target, version)
 
 
 def readiness(repo, envkey, pr, expect, bind=None, full=True):

@@ -22,7 +22,7 @@ def opts(flag):
 
 repo = sc["repo"]
 if a[:1] == ["api"] and a[1].startswith("repos/%s/issues/comments/" % repo):
-    c = sc.get("comment")
+    c = sc.get("comments", {}).get(a[1].rsplit("/", 1)[1], sc.get("comment"))   # a scenario may hold several comments by id; the single "comment" answers any other id
     if c is None:
         fail("HTTP 404: Not Found")
     print(json.dumps(c))
