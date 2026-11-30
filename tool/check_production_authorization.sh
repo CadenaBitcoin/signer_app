@@ -45,11 +45,14 @@
 #   G2S-PRODUCTION-CERT-SHA256: <64 hex>              the RECORDED Apple Distribution certificate: the signed IPA must carry exactly this one
 #   G2S-PRODUCTION-DLC-WALLET-SHA256: <64 hex>        the native crypto library's framework of the PRODUCTION archive (PRD-04; never the staging pin)
 #   G2S-PRODUCTION-WORKFLOW-BLOB / -GATE-BLOB / -TOOL-BLOBS    the implementation this authorization was given for
-#   G2S-PRODUCTION-AUTHORIZATION: https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-<digits>
+#   G2S-PRODUCTION-AUTHORIZATION: https://github.com/CadenaBitcoin/signer_app/issues/<54|71>#issuecomment-<digits>
+#                                                     the established form of the staging gate. This gate checks the FORM only: it cannot show that the comment
+#                                                     exists, who wrote it or what it says. Judging the CTO's written decision (AUT-01) belongs to the production
+#                                                     inheritance tool, a later package, as tool/staging_inheritance.py does for staging
 # A change to the workflow, this gate or a bound tool invalidates the authorization: the reviewed pull request names the new blobs.
 #
 # DP-02, option A (CTO decision, 2026-11-30): the application content of the promoted commit must be IDENTICAL to the application content of the accepted
-# staging delivery's commit (CONTENT_PATHS below, no exception, no list of permitted differences). What is NOT application content, and so can differ
+# staging delivery's commit (CONTENT_PATHS below, which include the Flutter asset directory `assets`, no exception, no list of permitted differences). What is NOT application content, and so can differ
 # without any exception, is exactly what a delivery adds around the source: the authorization data (config/release/authorization/), the delivery records
 # and their evidence (docs/), the workflows and the tools. That separation is what keeps the comparison from being circular: recording the acceptance,
 # the delivery evidence or the authorization itself never changes the compared content. pubspec.yaml IS compared, so it is never edited to record
@@ -77,16 +80,17 @@ WORKFLOW_FILE=".github/workflows/ios-production-delivery.yml"
 TOOL_FILES="tool/build_manifest.py tool/check_signing_authorization.sh tool/ipa_inspect.py tool/magic.py tool/production_inheritance.py tool/validate_handover_archive.py tool/verify_artifact.sh tool/verify_build_config.sh tool/verify_ipa.py"
 # What does not exist yet: a missing one is a refusal (not a usage error, and never skipped).
 IMPLEMENTATION_PENDING="$WORKFLOW_FILE tool/production_inheritance.py"
-# What the promoted commit must have of the accepted staging delivery (the application: no documentation, no workflow, no authorization data). The same
-# list as the staging gate and the legacy workflow (CONTENT_PATHS).
-CONTENT_PATHS="lib ios flutter_plugin pubspec.yaml pubspec.lock config/build android"
+# What the promoted commit must have of the accepted staging delivery (the application: no documentation, no workflow, no authorization data). The list of the
+# staging gate and the legacy workflow PLUS `assets`: pubspec.yaml declares `assets: - assets/`, so the files of that directory are bundled into the app and are
+# application content. The staging gate and the legacy workflow do not compare it yet (FQ-07, STA-03 FW-DEFECT-08); they are not changed by this file.
+CONTENT_PATHS="lib ios flutter_plugin pubspec.yaml pubspec.lock config/build android assets"
 
 RE_SHA='^[0-9a-f]{40}$'
 RE_VERSION='^[0-9]+\.[0-9]+\.[0-9]+\+[0-9]+$'
 RE_TEAM='^[A-Z0-9]{10}$'
 RE_HEX64='^[0-9a-f]{64}$'
 RE_DIGITS='^[0-9]{6,15}$'
-RE_URL='^https://github\.com/CadenaBitcoin/signer_app/issues/54#issuecomment-[0-9]+$'
+RE_URL='^https://github\.com/CadenaBitcoin/signer_app/issues/(54|71)#issuecomment-[0-9]+$'
 RECORD_PATH="config/release/authorization/production.record"
 STAGING_RECORD_PATH="config/release/authorization/staging.record"
 DEV_REF="refs/production-gate/development"
@@ -192,7 +196,7 @@ if getfield G2S-PRODUCTION-APP-APPLE-ID; then
 fi
 shape G2S-PRODUCTION-CERT-SHA256 "$RE_HEX64" "the recorded SHA-256 of the Apple Distribution certificate (64 lower-case hex characters)"
 shape G2S-PRODUCTION-DLC-WALLET-SHA256 "$RE_HEX64" "a SHA-256 (64 lower-case hex characters)"
-shape G2S-PRODUCTION-AUTHORIZATION "$RE_URL" "a comment on Issue #54 (https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-<digits>); existence and author are not checked here"
+shape G2S-PRODUCTION-AUTHORIZATION "$RE_URL" "a comment on Issue #54 or #71 (https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-<digits>); existence and author are not checked here"
 getfield G2S-PRODUCTION-ACCEPTED-STAGING-COMMIT && accepted="$FIELD" || accepted=""
 if [ -n "$accepted" ] && ! isexact "$accepted" "$RE_SHA"; then no "G2S-PRODUCTION-ACCEPTED-STAGING-COMMIT must be the 40-character commit of the accepted staging delivery"; accepted=""; fi
 

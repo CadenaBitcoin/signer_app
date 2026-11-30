@@ -78,7 +78,7 @@ strec() { printf '# staging record (test, synthetic)\nG2S-STAGING-STATUS: %s\nG2
 #   PROD_REC   record that the production promotion carries (default: a valid one);   DEV_REC  record on the CURRENT tip of development (default: the same)
 #   STG_REC    staging record of the accepted staging delivery (default: AUTHORIZED, the version above, the staging bundle);  - : none
 #   PUBVER     pubspec version of the delivered source (default: the floor)
-#   CONTENT_DRIFT 1: application content changes after the delivery, before the production promotion;   PUBBUMP 1: only pubspec.yaml changes (a number "recorded" in it)
+#   CONTENT_DRIFT 1: application content changes after the delivery, before the production promotion;   ASSET_DRIFT 1: only the bundled asset (assets/) changes;   PUBBUMP 1: only pubspec.yaml changes (a number "recorded" in it)
 #   SIDE       staging (default) | dev (the merged side is a development commit that staging does not have) | ff (fast-forward)
 #   EVIL       1: the merge commit itself changes application content;   NEWER 1: another commit lands on production afterwards
 #   HEADSTAGING 1: the commit under test is the tip of staging, not of production;   NODEVREC 1: development has no production record
@@ -90,8 +90,8 @@ scenario() { # DIR -> sets HEAD_SHA, REPO, REMOTE, RECFILE, A_SHA, F_SHA
   ( cd "$REPO" || exit 1
     git checkout -q -b development
     git remote add origin "$REMOTE"
-    mkdir -p lib config/build android ios flutter_plugin config/release/authorization docs
-    echo a > lib/a.dart; echo x > ios/x; echo x > android/x; echo x > flutter_plugin/x; echo '{}' > config/build/staging.json; echo '{}' > config/build/production.json
+    mkdir -p lib config/build android ios flutter_plugin assets config/release/authorization docs
+    echo a > lib/a.dart; echo logo > assets/transparentLogo.png; echo x > ios/x; echo x > android/x; echo x > flutter_plugin/x; echo '{}' > config/build/staging.json; echo '{}' > config/build/production.json
     printf 'name: signer\nversion: 1.0.4+1000035\n' > pubspec.yaml; : > pubspec.lock
     git add -A; git commit -q -m base; git branch staging; git branch production
     # the staging delivery: application content, the staging record that authorized it
@@ -106,6 +106,7 @@ scenario() { # DIR -> sets HEAD_SHA, REPO, REMOTE, RECFILE, A_SHA, F_SHA
     if [ "${STG_REC:-}" != "-" ]; then strec WITHDRAWN "$VERSION" "$STAGE_BUNDLE" > config/release/authorization/staging.record; fi
     echo "synthetic delivery evidence" > docs/evidence.txt
     [ "${CONTENT_DRIFT:-0}" != 1 ] || echo drift >> lib/a.dart
+    [ "${ASSET_DRIFT:-0}" != 1 ] || echo changed-logo >> assets/transparentLogo.png
     [ "${PUBBUMP:-0}" != 1 ] || printf 'name: signer\nversion: %s\n' "1.0.5+1000031" > pubspec.yaml
     printf '%s\n' "${PROD_REC:-$(record)}" | fill > config/release/authorization/production.record
     git add -A; git commit -q -m "after the delivery"
@@ -134,7 +135,7 @@ scenario() { # DIR -> sets HEAD_SHA, REPO, REMOTE, RECFILE, A_SHA, F_SHA
 }
 # The same, with the record carried by the promotion and development both given as text (placeholders are filled in by the scenario).
 with_record() { PROD_REC="$1"; DEV_REC="$1"; }
-reset_env() { unset PROD_REC DEV_REC STG_REC PUBVER CONTENT_DRIFT PUBBUMP SIDE EVIL NEWER HEADSTAGING NODEVREC; }
+reset_env() { unset PROD_REC DEV_REC STG_REC PUBVER CONTENT_DRIFT ASSET_DRIFT PUBBUMP SIDE EVIL NEWER HEADSTAGING NODEVREC; }
 
 run_gate() { # [extra args...]; uses GATE TOOLS REPO REMOTE RECFILE HEAD_SHA
   bash "$GATE" --record "$RECFILE" --head "$HEAD_SHA" --remote "$REMOTE" --bundle-id "$BUNDLE" --team-id "$TEAM" --tools-root "$TOOLS" --repo "$REPO" "$@"
@@ -156,7 +157,7 @@ printf '%s\n' "$OUT" | grep -F 'IDENTICAL to that of the accepted staging delive
 changed="$(git -C "$REPO" diff --name-only "$A_SHA" "$HEAD_SHA" | cut -d/ -f1-2 | sort -u | tr '\n' ' ')"
 [ "$changed" = "config/release docs/evidence.txt " ]; chk "NO CIRCULARITY: between the accepted delivery and the promoted commit only the authorization data and the delivery evidence changed (found: $changed)" $?
 # shellcheck disable=SC2086
-git -C "$REPO" diff --quiet "$A_SHA" "$HEAD_SHA" -- lib ios flutter_plugin pubspec.yaml pubspec.lock config/build android; chk "NO CIRCULARITY: recording the acceptance, the evidence and the authorization changes no compared application content (pubspec.yaml included)" $?
+git -C "$REPO" diff --quiet "$A_SHA" "$HEAD_SHA" -- lib ios flutter_plugin pubspec.yaml pubspec.lock config/build android assets; chk "NO CIRCULARITY: recording the acceptance, the evidence and the authorization changes no compared application content (pubspec.yaml included)" $?
 
 echo "== the REAL gate refuses the same fully valid fixtures (DP-03, option B: fail closed until the acceptance policy is established)"
 use_tools "$tmp/tU"
@@ -200,8 +201,10 @@ for case in \
   "CERT-SHA256=-|G2S-PRODUCTION-CERT-SHA256 must appear exactly once" \
   "DLC-WALLET-SHA256=XYZ|64 lower-case hex" \
   "DLC-WALLET-SHA256=-|G2S-PRODUCTION-DLC-WALLET-SHA256 must appear exactly once" \
-  "AUTHORIZATION=https://example.com/x|a comment on Issue #54" \
-  "AUTHORIZATION=https://github.com/CadenaBitcoin/signer_app/issues/71#issuecomment-1|a comment on Issue #54" \
+  "AUTHORIZATION=https://example.com/x|a comment on Issue #54 or #71" \
+  "AUTHORIZATION=https://github.com/CadenaBitcoin/signer_app/issues/99#issuecomment-1|a comment on Issue #54 or #71" \
+  "AUTHORIZATION=https://github.com/CadenaBitcoin/signer_app/issues/171#issuecomment-1|a comment on Issue #54 or #71" \
+  "AUTHORIZATION=https://github.com/CadenaBitcoin/signer_app/issues/71#issuecomment-|a comment on Issue #54 or #71" \
   "AUTHORIZATION=-|G2S-PRODUCTION-AUTHORIZATION must appear exactly once" \
   ; do
   ov="${case%%|*}"; why="${case#*|}"
@@ -215,6 +218,9 @@ for k in WORKFLOW GATE TOOL; do
 done
 reset_env; with_record "$(printf '%s\n' "$r" | grep -v '^G2S-PRODUCTION-TOOL-BLOBS: ')"; scenario "$tmp/s3"; authorized
 expect_refused "refused: a record that lacks the implementation binding authorizes nothing" "G2S-PRODUCTION-TOOL-BLOBS must appear exactly once"
+reset_env; with_record "$(record AUTHORIZATION=https://github.com/CadenaBitcoin/signer_app/issues/71#issuecomment-987654321)"; scenario "$tmp/s3"; authorized
+[ "$RC" -eq 0 ]; chk "a comment on issue #71 is accepted, as the established convention of the staging gate (the form is checked, not the comment)" $? "$OUT"
+printf '%s\n' "$OUT" | grep -F 'existence and author are not checked here' >/dev/null || printf '%s\n' "$OUT" | grep -F 'G2S-PRODUCTION-AUTHORIZATION is a comment on Issue #54 or #71' >/dev/null; chk "and the gate says that it checked the form only" $?
 reset_env; with_record "$(printf '%s\n' "$r" | sed 's/^G2S-PRODUCTION-WORKFLOW-BLOB: .*/G2S-PRODUCTION-WORKFLOW-BLOB: MISSING/')"; scenario "$tmp/s3"; authorized
 expect_refused "refused: a binding to a MISSING workflow is no binding" "G2S-PRODUCTION-WORKFLOW-BLOB is"
 
@@ -263,6 +269,9 @@ reset_env; CONTENT_DRIFT=1; scenario "$tmp/s7"; authorized
 expect_refused "refused: application content changed after the accepted staging delivery (a newer content has no accepted delivery)" "differs from the accepted staging delivery"
 reset_env; PUBBUMP=1; scenario "$tmp/s7"; authorized
 expect_refused "refused: pubspec.yaml edited to carry a number is a content difference, so a number is never recorded there" "differs from the accepted staging delivery"
+reset_env; ASSET_DRIFT=1; scenario "$tmp/s7"; authorized
+expect_refused "refused: a bundled Flutter asset (assets/) changed after the accepted staging delivery (application content outside the older path list)" "differs from the accepted staging delivery"
+printf '%s\n' "$OUT" | grep -F "(lib ios flutter_plugin pubspec.yaml pubspec.lock config/build android assets)" >/dev/null; chk "and the compared paths named in the refusal include assets" $?
 reset_env; STG_REC="$(strec WITHDRAWN "$VERSION" "$STAGE_BUNDLE")"; scenario "$tmp/s7"; authorized
 expect_refused "refused: the named commit was not an AUTHORIZED staging delivery (its staging record says WITHDRAWN)" "was not an authorized staging delivery"
 reset_env; STG_REC="$(strec AUTHORIZED "$VERSION" "$BUNDLE")"; scenario "$tmp/s7"; authorized
@@ -311,6 +320,8 @@ sed -i '/^G2S-PRODUCTION-TOOL-BLOBS:/d' "$RECFILE"; authorized
 expect_refused "a record edited after the fact to drop the binding is refused" "G2S-PRODUCTION-TOOL-BLOBS must appear exactly once"
 # The patched copy differs from the real gate in exactly ONE line, so what the tests prove about it holds for the real gate.
 { diff "$realgate" "$tmp/tT/tool/check_production_authorization.sh" || true; } | grep -c '^[<>]' | grep -qx 2; chk "the patched copy differs from the real gate in exactly one line (the policy constant)" $?
+ps="$(sed -n 's/^CONTENT_PATHS="\(.*\)"$/\1/p' "$realgate")"; ss="$(sed -n 's/^CONTENT_PATHS="\(.*\)"$/\1/p' "$root/tool/check_staging_authorization.sh")"
+[ "$ps" = "$ss assets" ]; chk "STATIC: the compared paths are the staging gate's list plus assets (the staging gate and the legacy workflow are unchanged: FQ-07 records the difference)" $? "production '$ps', staging '$ss'"
 grep -qx 'ACCEPTANCE_POLICY="UNDEFINED"' "$realgate"; chk "STATIC: the real gate says ACCEPTANCE_POLICY=\"UNDEFINED\" (DP-03, option B)" $?
 [ "$(grep -c 'ACCEPTANCE_POLICY' <(grep -vE '^[[:space:]]*#' "$realgate"))" -eq 2 ]; chk "STATIC: in executable lines the policy is assigned once and compared once (no read from an argument, a record line or the environment)" $?
 ! grep -vE '^[[:space:]]*#' "$realgate" | grep -E '\$\{?(ACCEPTANCE|SKIP|FORCE|ALLOW|BYPASS)[A-Z_]*:-' >/dev/null; chk "STATIC: no executable line takes a default from the environment for a policy or a bypass" $?

@@ -196,7 +196,7 @@ The three kinds of verification are not interchangeable:
 | The older gate authorizes one manual operation for a commit already on `production`; the staging gate is the pattern.
 | CF: a production data file and a promotion-time gate with refusal tests (withdrawn, wrong identity, wrong delivery, version or source mismatch, consumed number, a staging record offered as production): **done except the consumed number** (package 1; 120 checks, real git, synthetic fixtures; the authorized path only on a patched copy). The refusal observed on the activation promotion. DR: a read-only readiness check of a promotion pull request.
 | The gate accepting one real, authorized promotion.
-| `UNR-06`; reconfirmation of the production identities; `FQ-05`, `FQ-07`; the consumption check (`PRD-09`, `UNR-09`).
+| `UNR-06`; reconfirmation of the production identities; `FQ-05`, `FQ-07` (the compared paths: `assets` found missing, `FW-DEFECT-08`); the consumption check (`PRD-09`, `UNR-09`).
 
 | `PRD-02` staging validation precondition
 | Nothing machine-readable; the delivery records are prose.

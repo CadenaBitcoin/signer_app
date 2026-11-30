@@ -634,7 +634,7 @@ They are implemented in the gate `tool/check_production_authorization.sh` and te
 | DEC-40
 a| *The promoted production application content is identical to the accepted staging delivery's.*
 
-The application content of the promoted production commit must be identical to the application content of the commit on which the accepted staging iOS delivery ran. The compared paths are `lib`, `ios`, `flutter_plugin`, `pubspec.yaml`, `pubspec.lock`, `config/build` and `android`.
+The application content of the promoted production commit must be identical to the application content of the commit on which the accepted staging iOS delivery ran. The compared paths are `lib`, `ios`, `flutter_plugin`, `pubspec.yaml`, `pubspec.lock`, `config/build`, `android` and `assets`. `assets` is the Flutter asset directory that `pubspec.yaml` declares and bundles into the application; it is application content. The older gates do not compare it yet (`FQ-07`; `FW-DEFECT-08` of `STA-03`).
 
 No list of permitted differences exists, and none may be introduced except by a reviewed amendment of this decision.
 
