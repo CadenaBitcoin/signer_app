@@ -50,4 +50,4 @@ build number, application identity, source revision and artifact digest does.
 
 ## Not decided here
 
-The identifiers of released builds beyond the Magic tags (`UNR-04`), the range of build numbers beyond the one verified (`FQ-03`), the production inheritance mechanism and the acceptance criteria of a staging delivery (`UNR-06`, `UNR-08`) are open; they are in the [outstanding requirements](70-state/outstanding-requirements.adoc).
+The identifiers of released builds beyond the Magic tags (`UNR-04`), the range of build numbers beyond the one verified (`FQ-03`), the acceptance criteria of a staging delivery (`UNR-06`, `UNR-08`) and the production delivery workflow that will run the production inheritance check (`tool/production_inheritance.py`, tested but not yet run by a workflow) are open; they are in the [outstanding requirements](70-state/outstanding-requirements.adoc).

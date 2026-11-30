@@ -8,7 +8,7 @@
 # authorization data), and a promotion merge of `staging` into `production`; then it runs the gate exactly as a workflow would (--remote). Nothing here
 # contacts Apple or GitHub and nothing needs a credential. Every identifier, version and hash below is synthetic.
 #
-# The real gate cannot authorize anything yet (the production workflow and inheritance tool do not exist, and the acceptance policy is not established:
+# The real gate cannot authorize anything yet (the production workflow does not exist, and the acceptance policy is not established:
 # DP-03, option B). So the AUTHORIZED path is exercised only on a COPY of the gate in a stubbed tool tree, in which exactly one line (the policy constant) is
 # changed; the REAL gate is then shown to refuse the very same fully valid fixtures. Exit 0 only if every check passes.
 set -uo pipefail
@@ -40,11 +40,11 @@ export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 mk_tools() { # DIR STUBS(0|1) PATCH(0|1)
   local d="$1" f
   rm -rf "$d"; mkdir -p "$d/tool" "$d/.github/workflows"
-  for f in build_manifest.py check_signing_authorization.sh ipa_inspect.py magic.py validate_handover_archive.py verify_artifact.sh verify_build_config.sh verify_ipa.py check_production_authorization.sh; do
+  for f in build_manifest.py check_signing_authorization.sh ipa_inspect.py magic.py production_inheritance.py staging_inheritance.py validate_handover_archive.py verify_artifact.sh verify_build_config.sh verify_ipa.py check_production_authorization.sh; do
     cp "$root/tool/$f" "$d/tool/$f"
   done
   cp "$root/.github/workflows/ios-hosted-signing.yml" "$d/.github/workflows/"
-  if [ "$2" = 1 ]; then echo "# stub of the production delivery workflow (test only)" > "$d/.github/workflows/ios-production-delivery.yml"; echo "# stub of the production inheritance tool (test only)" > "$d/tool/production_inheritance.py"; fi
+  if [ "$2" = 1 ]; then echo "# stub of the production delivery workflow (test only)" > "$d/.github/workflows/ios-production-delivery.yml"; fi
   if [ "$3" = 1 ]; then sed -i 's/^ACCEPTANCE_POLICY="UNDEFINED"$/ACCEPTANCE_POLICY="ESTABLISHED"/' "$d/tool/check_production_authorization.sh"; fi
 }
 mk_tools "$tmp/tT" 1 1   # complete and patched: the only tree in which a fixture can be AUTHORIZED
@@ -171,7 +171,7 @@ echo "== the implementation that does not exist yet is a refusal, not a skip (th
 use_tools "$root"
 reset_env; scenario "$tmp/s1r"; authorized
 expect_refused "refused: the production delivery workflow does not exist" "ios-production-delivery.yml does not exist"
-printf '%s\n' "$OUT" | grep -F 'tool/production_inheritance.py does not exist' >/dev/null; chk "refused: the production inheritance tool does not exist" $?
+printf '%s\n' "$OUT" | grep -F 'production_inheritance.py does not exist' >/dev/null; [ $? -ne 0 ]; chk "the production inheritance tool exists and is bound (only the workflow is still missing)" $?
 printf '%s\n' "$OUT" | grep -F 'acceptance policy of the production gate is not established' >/dev/null; chk "and the acceptance policy is not established" $?
 never_authorized; chk "the real gate on the real tree never prints an authorization" $?
 use_tools "$tmp/tT"
@@ -313,7 +313,7 @@ done
 # A tree in which only the policy line is patched but the implementation does not exist is still refused (the two refusals are independent).
 mk_tools "$tmp/tP" 0 1; use_tools "$tmp/tP"
 reset_env; scenario "$tmp/b3"; authorized
-expect_refused "the patched copy WITHOUT the workflow and the inheritance tool is refused: removing the policy refusal alone authorizes nothing" "ios-production-delivery.yml does not exist"
+expect_refused "the patched copy WITHOUT the workflow is refused: removing the policy refusal alone authorizes nothing" "ios-production-delivery.yml does not exist"
 use_tools "$tmp/tT"
 reset_env; scenario "$tmp/b4"
 sed -i '/^G2S-PRODUCTION-TOOL-BLOBS:/d' "$RECFILE"; authorized
@@ -335,6 +335,7 @@ bash "$GATE" --bogus >/dev/null 2>&1; [ $? -eq 2 ]; chk "an unknown argument is 
 bash "$GATE" --print-expected --tools-root "$tmp/nonexistent" >/dev/null 2>&1; [ $? -eq 2 ]; chk "a --tools-root without tool/ is a usage error" $?
 [ "$(printf '%s\n' "$expected" | grep -c '^G2S-PRODUCTION-\(WORKFLOW-BLOB\|GATE-BLOB\|TOOL-BLOBS\): ')" -eq 3 ]; chk "--print-expected prints the three blob lines" $?
 printf '%s\n' "$(bash "$realgate" --print-expected --tools-root "$root")" | grep -F 'G2S-PRODUCTION-WORKFLOW-BLOB: MISSING' >/dev/null; chk "--print-expected on the real tree says MISSING for the workflow that does not exist (a record can never bind it)" $?
+bash "$realgate" --print-expected --tools-root "$root" | grep -F 'G2S-PRODUCTION-TOOL-BLOBS: ' | grep -F MISSING >/dev/null; [ $? -ne 0 ]; chk "--print-expected on the real tree binds every tool, the inheritance tool included (none is MISSING)" $?
 v="$(bash "$GATE" --print-field G2S-PRODUCTION-VERSION --record "$RECFILE" --tools-root "$TOOLS")"; [ "$v" = "$VERSION" ]; chk "--print-field reads one effective line ($v)" $?
 bash "$GATE" --print-field G2S-STAGING-VERSION --record "$RECFILE" --tools-root "$TOOLS" >/dev/null 2>&1; [ $? -eq 2 ]; chk "--print-field accepts only G2S-PRODUCTION-... keys" $?
 
@@ -375,7 +376,8 @@ for k in WORKFLOW-BLOB GATE-BLOB TOOL-BLOBS; do
 done
 ! grep -F 'check_production_authorization' "$root/tool/check_staging_authorization.sh" "$root/tool/check_signing_authorization.sh" "$root/.github/workflows/ios-hosted-signing.yml" "$root/.github/workflows/ios-staging-delivery.yml" >/dev/null; chk "neither the staging gate, the older production gate nor the two signing workflows mention the new gate (it is bound by nothing that runs today)" $?
 [ ! -e "$root/.github/workflows/ios-production-delivery.yml" ]; chk "no production delivery workflow exists in this package (it is a later package of step P9)" $?
-[ ! -e "$root/tool/production_inheritance.py" ]; chk "no production inheritance tool exists in this package (a later package)" $?
+[ -x "$root/tool/production_inheritance.py" ]; chk "the production inheritance tool exists (package 2) and is executable" $?
+grep -E '^TOOL_FILES=.*tool/production_inheritance.py' "$realgate" | grep -F tool/staging_inheritance.py | grep -F tool/magic.py | grep -F tool/build_manifest.py >/dev/null; chk "STATIC: the gate binds the inheritance tool and the three tools it loads (staging_inheritance, magic, build_manifest)" $?
 want_blob="$(bash "$root/tool/check_signing_authorization.sh" --print-field G2S-WORKFLOW-BLOB --record "$root/docs/release-records/ios-1.0.4-1000035.md" --tools-root "$root" 2>/dev/null)"
 [ -n "$want_blob" ] && [ "$want_blob" = "$(git hash-object "$root/.github/workflows/ios-hosted-signing.yml")" ]; chk "the legacy hosted-signing workflow is byte-identical to the blob its release record binds" $?
 

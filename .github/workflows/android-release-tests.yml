@@ -138,6 +138,11 @@ jobs:
       - name: Test the production authorization gate (record lines, bound blobs, live withdrawal, staging-to-production source, identical content, fail-closed policy)
         run: tool/test_check_production_authorization.sh
 
+      # Version inheritance of the production delivery (Issue #171, step P9): the written decision, the accepted staging delivery and its evidence, identical content,
+      # consumption; a stand-in for `gh` and real throwaway git. The tool allocates nothing and evaluates no acceptance policy.
+      - name: Test the production version inheritance (decision, accepted staging delivery and evidence, identical content, consumption, no allocation)
+        run: tool/test_production_inheritance.sh
+
       # The credential-free preflight of the staging archive (Issues #54, #71): no secret, no signing, no upload, and the same archive steps as the delivery's build job.
       - name: Test the staging archive preflight (workflow shape, equivalence with the delivery build, comparison behaviour)
         run: tool/test_ios_staging_preflight.sh
