@@ -267,8 +267,62 @@ grep -E '^G2S-STATUS: WITHDRAWN$' "$root/docs/release-records/ios-1.0.4-1000035.
 ! grep -rE 'workflow_dispatch' "$wf" >/dev/null; chk "no workflow_dispatch: nothing can start a production delivery by hand" $?
 mg="$(grep -vE '^[[:space:]]*#' "$root/.github/workflows/magic.yml")"
 [ "$(printf '%s\n' "$mg" | sed -n '/^on:/,/^permissions:/p' | grep -E '^  [a-z_]+:' | tr -d ' :' | tr '\n' ' ')" = "workflow_dispatch " ]; chk "Magic remains manual-only (workflow_dispatch), the one allocation mechanism" $?
-st="$(grep -E '^G2S-PRODUCTION-STATUS: ' "$root/config/release/authorization/production.record" | sed 's/^[^:]*: //')"
-[ "$st" = "WITHDRAWN" ]; chk "the production record is WITHDRAWN: this workflow cannot deliver (and a record without a cited acceptance is refused as well)" $?
+# The committed production record is in one of the two legitimate states: WITHDRAWN (the resting state: nothing can be delivered), or AUTHORIZED for ONE delivery by a reviewed
+# record pull request, and then COMPLETE and bound: every line that names the delivery present exactly once for the strict parser, the acceptance and the authorization cited
+# as two lines, and the three bindings equal to the CURRENT blobs of the workflow, the gate and the tools. Any other status, and any AUTHORIZED record that lacks one of
+# these, fails. (The gate and the inheritance check still judge the record at run time; this only keeps the committed file from being a state nobody decided.)
+gate="$root/tool/check_production_authorization.sh"
+rec_field() { bash "$gate" --print-field "G2S-PRODUCTION-$2" --record "$1" --tools-root "$root" 2>/dev/null; }
+expected_bind="$(bash "$gate" --print-expected --tools-root "$root" 2>/dev/null)"
+record_state() { # $1 = a record file; prints the state, returns 0 for a legitimate one
+  local r="$1" s k v e
+  s="$(rec_field "$r" STATUS)" || return 1
+  case "$s" in
+    WITHDRAWN) echo WITHDRAWN; return 0 ;;
+    AUTHORIZED)
+      for k in OPERATION BUNDLE-ID TEAM-ID APP-APPLE-ID VERSION ACCEPTED-STAGING-COMMIT CERT-SHA256 DLC-WALLET-SHA256 ACCEPTANCE AUTHORIZATION; do
+        v="$(rec_field "$r" "$k")" || return 1; [ -n "$v" ] || return 1
+      done
+      [ "$(rec_field "$r" ACCEPTANCE)" != "$(rec_field "$r" AUTHORIZATION)" ] || return 1
+      for k in WORKFLOW-BLOB GATE-BLOB TOOL-BLOBS; do
+        v="$(rec_field "$r" "$k")" || return 1
+        e="$(printf '%s\n' "$expected_bind" | sed -n "s/^G2S-PRODUCTION-$k: //p")"
+        [ -n "$v" ] && [ "$v" = "$e" ] || return 1
+      done
+      echo AUTHORIZED; return 0 ;;
+    *) return 1 ;;
+  esac
+}
+committed_rec="$root/config/release/authorization/production.record"
+st="$(record_state "$committed_rec")"; rc=$?
+[ "$rc" -eq 0 ] && { [ "$st" = "WITHDRAWN" ] || [ "$st" = "AUTHORIZED" ]; }; chk "the committed production record is in a legitimate state (found: ${st:-none}): WITHDRAWN, or AUTHORIZED with every delivery line, two distinct decision comments and the current bindings" $?
+# The rule itself, on synthetic records (so that both states and each way of failing stay covered whatever the committed state is).
+rtmp="$(mktemp -d)"; trap 'rm -rf "$rtmp"' EXIT
+base_rec="$rtmp/base.record"
+{ printf 'G2S-PRODUCTION-OPERATION: sign-verify-and-upload\nG2S-PRODUCTION-BUNDLE-ID: com.app.cadenabitcoin\nG2S-PRODUCTION-TEAM-ID: D65458CPDP\nG2S-PRODUCTION-APP-APPLE-ID: 6753348211\n'
+  printf 'G2S-PRODUCTION-VERSION: 1.0.5+10005005\nG2S-PRODUCTION-ACCEPTED-STAGING-COMMIT: d2d847c84a152f0fa7e40f1e6175b766eafcdd5f\n'
+  printf 'G2S-PRODUCTION-CERT-SHA256: %064d\nG2S-PRODUCTION-DLC-WALLET-SHA256: %064d\n' 1 2
+  printf 'G2S-PRODUCTION-ACCEPTANCE: https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-1\nG2S-PRODUCTION-AUTHORIZATION: https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-2\n'
+  printf '%s\n' "$expected_bind"; } > "$base_rec"
+mk() { { printf 'G2S-PRODUCTION-STATUS: %s\n' "$1"; cat "$base_rec"; } > "$rtmp/$2.record"; }
+mk AUTHORIZED good; mk WITHDRAWN withdrawn; mk REVOKED unknown
+printf 'G2S-PRODUCTION-STATUS: WITHDRAWN\nG2S-PRODUCTION-OPERATION: sign-verify-and-upload\n' > "$rtmp/bare.record"
+record_state "$rtmp/good.record" >/dev/null; chk "RULE: a complete AUTHORIZED record with the current bindings is a legitimate state" $?
+record_state "$rtmp/withdrawn.record" >/dev/null; chk "RULE: a WITHDRAWN record is a legitimate state" $?
+record_state "$rtmp/bare.record" >/dev/null; chk "RULE: the bare WITHDRAWN resting record (facts only) is a legitimate state" $?
+! record_state "$rtmp/unknown.record" >/dev/null; chk "RULE: an unknown status is refused" $?
+for k in VERSION ACCEPTED-STAGING-COMMIT CERT-SHA256 DLC-WALLET-SHA256 ACCEPTANCE AUTHORIZATION WORKFLOW-BLOB GATE-BLOB TOOL-BLOBS; do
+  grep -v "^G2S-PRODUCTION-$k:" "$rtmp/good.record" > "$rtmp/no-$k.record"
+  ! record_state "$rtmp/no-$k.record" >/dev/null; chk "RULE: an AUTHORIZED record without $k is refused" $?
+done
+sed -E 's/^(G2S-PRODUCTION-WORKFLOW-BLOB: ).{40}$/\1'"$(printf '%040d' 0)"'/' "$rtmp/good.record" > "$rtmp/stale.record"
+! record_state "$rtmp/stale.record" >/dev/null; chk "RULE: an AUTHORIZED record whose workflow binding is stale is refused" $?
+sed -E 's/^(G2S-PRODUCTION-TOOL-BLOBS: .*)$/\1,tool\/extra.sh=0000000000000000000000000000000000000000/' "$rtmp/good.record" > "$rtmp/tools.record"
+! record_state "$rtmp/tools.record" >/dev/null; chk "RULE: an AUTHORIZED record whose tool bindings differ from the current ones is refused" $?
+sed -E 's#^(G2S-PRODUCTION-AUTHORIZATION: ).*#\1https://github.com/CadenaBitcoin/signer_app/issues/54\#issuecomment-1#' "$rtmp/good.record" > "$rtmp/same.record"
+! record_state "$rtmp/same.record" >/dev/null; chk "RULE: an AUTHORIZED record that cites one comment for the acceptance and the authorization is refused" $?
+{ cat "$rtmp/good.record"; echo 'G2S-PRODUCTION-VERSION: 1.0.5+10005006'; } > "$rtmp/dup.record"
+! record_state "$rtmp/dup.record" >/dev/null; chk "RULE: an AUTHORIZED record with a repeated line is refused (strict parser)" $?
 
 echo
 echo "ios-production-delivery: $pass passed, $failed failed"
