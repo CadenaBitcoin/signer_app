@@ -1,0 +1,20 @@
+# Production authorization: the ONLY machine-read source of the automatic iOS PRODUCTION delivery authorization (Issues #54, #171; step P9, window W4).
+#
+# Read by tool/check_production_authorization.sh (through the strict parser of tool/check_signing_authorization.sh --print-field), from the promoted commit and
+# from the current tip of `development`. Each key is on a line of its own at column 0, exactly once, LF only. Lines that start with # are not read.
+# The format is the one of config/release/authorization/staging.record. The meaning of every line is in the header of the gate.
+#
+# THE RESTING STATE IS WITHDRAWN, and this is the initial state: the file carries ONLY what is a fact of the repository (the status, the one operation, the
+# production application identity). It carries no version, no accepted staging delivery, no certificate, no native-library pin, no blob and no authorization:
+# those lines do not exist until a written CTO decision names them, and are then added, for ONE delivery and only then with STATUS AUTHORIZED, by a reviewed
+# pull request (the blobs by `tool/check_production_authorization.sh --print-expected`). A missing line refuses, so nothing is authorized by this file.
+# Withdrawing means a reviewed pull request that sets STATUS to WITHDRAWN on `development`; that stops every later production delivery at once.
+# Besides this file the gate cannot authorize anything yet: the production delivery workflow does not exist, and the
+# acceptance policy of the production gate is not established (UNR-06; CTO decision DP-03, option B, 2026-11-30).
+# The record carries no decision lines and no acceptance line: their form belongs to the P10 authorization and to the acceptance policy, which do not exist yet.
+# pubspec.yaml is never edited to record anything here: the inherited build number is applied on the runner only.
+G2S-PRODUCTION-STATUS: WITHDRAWN
+G2S-PRODUCTION-OPERATION: sign-verify-and-upload
+G2S-PRODUCTION-BUNDLE-ID: com.app.cadenabitcoin
+G2S-PRODUCTION-TEAM-ID: D65458CPDP
+G2S-PRODUCTION-APP-APPLE-ID: 6753348211

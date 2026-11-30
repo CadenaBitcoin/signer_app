@@ -1,0 +1,134 @@
+[[ch12]]
+= Revision history
+:description: A non-normative record of how this specification was formed: the staging reference, the CTO decisions of 2026-11-27, the acceptance audits and the CTO's chapter-by-chapter review.
+
+*Scope:* The origin and development of this specification and the disposition of the findings that shaped it.
+
+*Status:* Non-normative. Where this chapter and a normative chapter differ, the normative chapter governs.
+
+== Origin
+
+The first merge-triggered staging delivery (run 46005605593, `staging` `f31e598`) and its approved decisions are the reference implementation. This book extracts, formalizes and consolidates what is already established. It does not redesign it.
+
+== Revisions
+
+[cols="1,2,5",options="header"]
+|===
+| Revision | Date | Content
+
+| 1
+| 2026-11-27
+| First consolidation: established decisions, unresolved decisions, exceptions, requirement matrix, documentation hierarchy, machine-readable state, credential tool, migration, production extensions.
+
+| 2
+| 2026-11-27
+| Incorporates the CTO decision reconciliation: the sole credential sequence (DEC-28), the end of `rc.N` (DEC-29), the build-number encoding (DEC-30, DEC-31), Magic (DEC-32), the iOS-only staging promotion (DEC-33), the three-artifact production promotion (DEC-34), persistent artifacts and records (DEC-35) and the build-trigger matrix (DEC-36). Adds the build and release architecture chapter.
+
+| 3
+| 2026-11-27
+| Corrects the first acceptance audit (findings F-01 to F-09): safe historical initialization, controlled change windows for authorization-bound files, record durability, one authoritative version declaration with derived copies, the restriction of automatic validation builds, credential interruption procedures, separation of historical and normative text, structural conventions.
+
+| 4
+| 2026-11-28
+| Incorporates the CTO's chapter-by-chapter review of Chapters 2 to 11 as the authoritative architectural content. Those reviews reduced mandated mechanisms to invariants with investigations, made historical initialization acceptable through trustworthy numerical upper bounds, added the production-activation window W4 and branch-specific activation, and kept the eight-step credential sequence unchanged. Revision 4 reconciles Chapters 1 and 12 and the master index with them, applies native AsciiDoc cell styles in Chapter 2, unifies status terminology (resolved in principle) and renames this chapter to match its content.
+
+| 5
+| 2026-11-30
+| Records two CTO decisions of the production authorization gate (step P9, Issue #171): the identical application content of the promoted production commit and the accepted staging delivery (DEC-40, resolving `DP-02`) and the fail-closed gate until the acceptance policy is established (DEC-41, resolving `DP-03`). No other decision, requirement or classification changes; `UNR-06` stays open.
+
+| 6
+| 2026-11-30
+| Records two CTO decisions on the production credentials and signing environments (step P9, Issue #171): the temporary, CTO-only custody and provisioning of the production Apple credentials (DEC-42, resolving `UNR-02` in part) and the exclusive deployment branches of the two signing environments (DEC-43, resolving part of `DP-06`). Nothing else changes; `UNR-06`, `UNR-09` and the remaining parts of `UNR-02` and `DP-06` stay open.
+
+| 7
+| 2026-11-30
+| Records three CTO decisions of the final production readiness (step P9, Issue #171): the functional acceptance of a staging delivery (DEC-44, resolving `UNR-06`; superseding the fail-closed policy of DEC-41), the identity of a release and the recovery of an operational failure (DEC-45, resolving `UNR-09` for the iOS delivery) and the separation of the infrastructure activation from the first delivery (DEC-46, resolving `DP-01`), and the intended future three-artifact release architecture. Statements in other chapters that describe `UNR-06` or `UNR-09` as open, or the consumption of a build number by an authorized production promotion as unconditional, are read as superseded by DEC-44 and DEC-45. Nothing else changes.
+|===
+
+== Errata to revision 4
+
+The following corrections were made on 2026-11-28 after the adoption of revision 4 (pull request #155): E-01 to E-05 during step P1 and E-06 and E-07 during step P2. They correct or clarify statements that were unambiguous defects or gaps. They change no decision, requirement, classification or identifier meaning, so the revision number stays 4.
+
+[cols="1,3,4",options="header"]
+|===
+| Erratum | Chapters | Correction
+
+| E-01
+| Index, 1, 2, 3, 4, 5, 6, 7, 9, 10
+| The status declarations still read "Proposal for review" and "nothing is authoritative" after adoption. They now state that the book is adopted and authoritative as a statement of decisions and requirements, and that adoption does not mean the described mechanisms exist (Chapter 1, classification section).
+
+| E-02
+| 2, 5
+| The identifier `REC-01` denoted both the reconciliation item of Chapter 4 and "the delivery record template" (DEC-23, `EVD-03`). The template now has no identifier of its own and is named by its path. `REC-01` denotes only the reconciliation item.
+
+| E-03
+| 1, 6
+| `STA-01` was named but not defined. It is now identified as `docs/70-state/as-built.adoc` with its purpose stated in Chapter 6. The identifier table of Chapter 1 reflects this.
+
+| E-04
+| 6
+| Added the paths of the two record templates, the rule that until P8 the master book refers to the specification book by cross-reference (its chapters cannot be included from another directory without breaking their mutual references) with chapter anchors reserved to this book, and the finding that some tests assert narrative wording of documents.
+
+| E-05
+| 9
+| P1 named "the applicable initial parts of WP-B2" and "correct statements about versioning" while preserving `RELEASE_VERSIONING.md`. The scope clarification in P1 lists the reconciliation items P1 performs and where versioning corrections are made.
+
+| E-06
+| 5, 9
+| Scope of step P2 recorded: staging authorization data separated at P2; production separation, the production workflow and gate and the shared bound tools' comment references at W4; `AUT-01` assigned to P6 (WP-C2) and to be verified before the staging cutover. The `AUT-01` gap no longer names WP-A5.
+
+| E-07
+| 9
+| The binding set of the gates is stated as verified: it is printed with `--print-expected` and `--tools-root`, the sets differ, and the staging set includes the production gate, which is also the shared record parser.
+|===
+
+The rendering procedure is not part of this book. It is recorded in `docs/00-front/conventions.adoc`.
+
+== Disposition of the audit findings of revision 3
+
+[cols="1,4,3",options="header"]
+|===
+| Finding | Subject | Where it is now handled
+
+| F-01
+| Historical consumption of build numbers must be accounted for before Magic allocates.
+| `VER-13`, `VER-14`, DEC-37, `INV-09`, `FQ-12` (xref:ch11-build-and-release-architecture.adoc#ch11[Chapter 11]). Trustworthy upper bounds are acceptable.
+
+| F-02
+| The migration sequence and the rules for authorization-bound files must agree.
+| Windows W1 to W4 and the change conditions in xref:ch09-migration-sequence.adoc#ch09[Chapter 9].
+
+| F-03
+| Durable records for builds that never publish.
+| `EVD-05`, `EVD-07`, `INV-05`, `FQ-13`. The storage format remains an implementation question.
+
+| F-04
+| One authoritative version declaration, with derived copies.
+| DEC-38, `VER-15`, the single-source section of xref:ch11-build-and-release-architecture.adoc#ch11[Chapter 11].
+
+| F-05
+| Magic as the only routine staging APK delivery mechanism.
+| DEC-39, `DEL-08`, `INV-10`.
+
+| F-06
+| Production prerequisites for the Android signing and distribution decision.
+| UNR-01 (c) in xref:ch03-unresolved-decisions.adoc#ch03[Chapter 3] and step P10 in Chapter 9.
+
+| F-07
+| Recovery text consistent with the revised architecture.
+| DEC-24, DEC-28, `RCV-01`.
+
+| F-08
+| Interrupted, abandoned and cancelled signing operations.
+| xref:ch08-operator-credential-tool.adoc#ch08[Chapter 8], `CRD-09`, `FQ-14`, `INV-11`.
+
+| F-09
+| Structural documentation conventions.
+| Documentation conventions in xref:ch01-scope-and-method.adoc#ch01[Chapter 1].
+|===
+
+== References
+
+* xref:ch01-scope-and-method.adoc#ch01[Chapter 1]: conventions and the normative boundary.
+* xref:ch04-exceptions-and-reconciliation.adoc#ch04[Chapter 4]: the historical record of superseded requirements.
+* xref:ch09-migration-sequence.adoc#ch09[Chapter 9]: the implementation sequence.

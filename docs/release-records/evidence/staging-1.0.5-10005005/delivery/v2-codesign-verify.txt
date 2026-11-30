@@ -1,0 +1,2 @@
+/Users/runner/work/_temp/x/Payload/Runner.app: valid on disk
+/Users/runner/work/_temp/x/Payload/Runner.app: satisfies its Designated Requirement

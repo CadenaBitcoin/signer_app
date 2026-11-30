@@ -1,0 +1,3 @@
+Executable=/Users/runner/work/_temp/x/Payload/Runner.app/Runner
+warning: Specifying ':' in the path is deprecated and will not work in a future release
+<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "https://www.apple.com/DTDs/PropertyList-1.0.dtd"><plist version="1.0"><dict><key>application-identifier</key><string>D65458CPDP.com.app.cadenabitcoin.staging</string><key>beta-reports-active</key><true/><key>com.apple.developer.team-identifier</key><string>D65458CPDP</string><key>get-task-allow</key><false/></dict></plist>

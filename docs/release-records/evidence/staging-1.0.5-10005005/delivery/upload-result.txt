@@ -1,0 +1,9 @@
+ipa_sha256=19f3339a978ae606d9aaf55993f1d4c06fe07f99a68ae04279fe8b22211d8496
+bundle_id=com.app.cadenabitcoin.staging
+version=1.0.5
+build=10005005
+tool_syntax=package
+validate_exit=0
+upload_exit=0
+uploaded=yes
+finished_utc=2026-11-29T17:21:06Z

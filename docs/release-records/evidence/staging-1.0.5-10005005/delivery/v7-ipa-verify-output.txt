@@ -1,0 +1,74 @@
+verify_ipa: signer.ipa (staging)
+  INFO  IPA SHA-256 19f3339a978ae606d9aaf55993f1d4c06fe07f99a68ae04279fe8b22211d8496
+  PASS  container: a single Runner.app, safe member names, no unsafe links
+  PASS  bundle identifier is com.app.cadenabitcoin.staging
+  PASS  display name is 'Cadena Signer STAGING'
+  PASS  version 1.0.5 matches pubspec.yaml
+  PASS  build number 10005005 matches pubspec.yaml
+  PASS  built for iphoneos (a device build)
+  WARN  Info.plist has no ITSAppUsesNonExemptEncryption: App Store Connect will ask the export-compliance question
+  PASS  profile CMS signature is valid
+  PASS  profile platform is iOS
+  PASS  profile type is app-store (no device list, get-task-allow false)
+  PASS  profile TeamIdentifier is D65458CPDP
+  PASS  profile App ID is exactly D65458CPDP.com.app.cadenabitcoin.staging
+  PASS  profile is valid for 221 more days
+  PASS  main executable Runner: signature intact (page hashes, special slots, CMS, bound cdhashes)
+  PASS  signing certificate is a distribution certificate (Apple Distribution: Cadena Bitcoin S.A. de C.V. (D65458CPDP))
+  PASS  signing certificate belongs to Team ID D65458CPDP
+  PASS  signing certificate issuer NAME is 'Apple Worldwide Developer Relations Certification Authority' (a name is not proof: see the pin and the trust anchors)
+  WARN  no --trust-anchors: the issuer is checked by name only; a certificate chain to Apple was not verified
+  PASS  signing certificate is valid now (until 2027-07-09T14:51:08Z)
+  PASS  certificate fingerprint 7ee3f6ce78eea83748e198102f6ab66527c626296baaea437c3a90db81ef418e is pinned
+  PASS  the profile contains the signing certificate
+  PASS  entitlement application-identifier is D65458CPDP.com.app.cadenabitcoin.staging
+  PASS  entitlement team identifier is D65458CPDP
+  PASS  get-task-allow is absent or false (not debuggable)
+  PASS  entitlement aps-environment is absent, as required
+  WARN  Info.plist declares the remote-notification background mode but the app has no aps-environment entitlement
+  PASS  every entitlement is granted by the provisioning profile
+  PASS  Frameworks/App.framework/App: signature intact (page hashes, special slots, CMS, bound cdhashes)
+  PASS  Frameworks/App.framework: CodeResources match the files
+  PASS  Frameworks/FingerprintPro.framework/FingerprintPro: signature intact (page hashes, special slots, CMS, bound cdhashes)
+  PASS  Frameworks/FingerprintPro.framework: CodeResources match the files
+  PASS  Frameworks/Flutter.framework/Flutter: signature intact (page hashes, special slots, CMS, bound cdhashes)
+  PASS  Frameworks/Flutter.framework: CodeResources match the files
+  PASS  Frameworks/IdensicMobileSDK.framework/IdensicMobileSDK: signature intact (page hashes, special slots, CMS, bound cdhashes)
+  PASS  Frameworks/IdensicMobileSDK.framework: CodeResources match the files
+  PASS  Frameworks/IdensicMobileSDK_Fisherman.framework/IdensicMobileSDK_Fisherman: signature intact (page hashes, special slots, CMS, bound cdhashes)
+  PASS  Frameworks/IdensicMobileSDK_Fisherman.framework: CodeResources match the files
+  PASS  Frameworks/dlc_wallet.framework/dlc_wallet: signature intact (page hashes, special slots, CMS, bound cdhashes)
+  PASS  Frameworks/dlc_wallet.framework: CodeResources match the files
+  PASS  Frameworks/flutter_idensic_mobile_sdk_plugin.framework/flutter_idensic_mobile_sdk_plugin: signature intact (page hashes, special slots, CMS, bound cdhashes)
+  PASS  Frameworks/flutter_idensic_mobile_sdk_plugin.framework: CodeResources match the files
+  PASS  Frameworks/flutter_local_notifications.framework/flutter_local_notifications: signature intact (page hashes, special slots, CMS, bound cdhashes)
+  PASS  Frameworks/flutter_local_notifications.framework: CodeResources match the files
+  PASS  Frameworks/flutter_secure_storage.framework/flutter_secure_storage: signature intact (page hashes, special slots, CMS, bound cdhashes)
+  PASS  Frameworks/flutter_secure_storage.framework: CodeResources match the files
+  PASS  Frameworks/fluttertoast.framework/fluttertoast: signature intact (page hashes, special slots, CMS, bound cdhashes)
+  PASS  Frameworks/fluttertoast.framework: CodeResources match the files
+  PASS  Frameworks/libswift_Concurrency.dylib: signature intact (page hashes, special slots, CMS, bound cdhashes)
+  PASS  Frameworks/mobile_scanner.framework/mobile_scanner: signature intact (page hashes, special slots, CMS, bound cdhashes)
+  PASS  Frameworks/mobile_scanner.framework: CodeResources match the files
+  PASS  Frameworks/package_info_plus.framework/package_info_plus: signature intact (page hashes, special slots, CMS, bound cdhashes)
+  PASS  Frameworks/package_info_plus.framework: CodeResources match the files
+  PASS  Frameworks/path_provider_foundation.framework/path_provider_foundation: signature intact (page hashes, special slots, CMS, bound cdhashes)
+  PASS  Frameworks/path_provider_foundation.framework: CodeResources match the files
+  PASS  Frameworks/shared_preferences_foundation.framework/shared_preferences_foundation: signature intact (page hashes, special slots, CMS, bound cdhashes)
+  PASS  Frameworks/shared_preferences_foundation.framework: CodeResources match the files
+  PASS  Frameworks/workmanager_apple.framework/workmanager_apple: signature intact (page hashes, special slots, CMS, bound cdhashes)
+  PASS  Frameworks/workmanager_apple.framework: CodeResources match the files
+  INFO  16 nested Mach-O file(s) checked
+  PASS  bundle: CodeResources cover the bundle (110 files hash-checked)
+  PASS  no file of the unsigned build is missing from the IPA
+  PASS  the IPA adds no file beyond the profile and the signatures
+  PASS  the IPA is the unsigned build plus signatures only (17 executables identical apart from the signature, 81 other files byte-identical, and the top-level Info.plist re-serialized with identical content and types)
+  INFO  Info.plist: the top-level file differs from the unsigned build in SERIALIZATION ONLY and is accepted: binary property list, 2589 byte(s) -> 2589 byte(s), SHA-256 14fc4c9f1f3da7b0d4499c81a17253c1e748512c34212b4036090197da87375f -> 8921ad7920fd86bf2bd96516d41c087fc7ace9debf3df01bc9e2f6776f0452ef, identical keys, values and types: equal in content, NOT byte for byte (docs/IOS_SIGNING.md section 3.1e)
+
+NOT VERIFIED by this tool (needs a real Apple-signed IPA, Apple's trust anchors or Apple):
+  - the certificate chain to an Apple root, and revocation (no Apple trust anchors are used here)
+  - that App Store Connect accepts the build (its own validation, ITMS checks, processing)
+  - that the app installs and runs on a device (runtime compatibility is a separate release requirement)
+  - the exact layout of CodeResources for nested bundles as produced by Apple's codesign (each nested bundle is verified on its own; the outer linkage is not)
+
+verify_ipa: all 59 checks passed (3 warning(s))

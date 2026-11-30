@@ -1,0 +1,37 @@
+ipa_sha256=19f3339a978ae606d9aaf55993f1d4c06fe07f99a68ae04279fe8b22211d8496
+ipa_bytes=22654052
+environment=staging
+bundle_id=com.app.cadenabitcoin.staging
+display_name=Cadena Signer STAGING
+version_name=1.0.5
+version_code=10005005
+team_id=D65458CPDP
+minimum_os_version=14.0
+sdk_name=iphoneos26.2
+profile_name=iOS Team Store Provisioning Profile: com.app.cadenabitcoin.staging
+profile_uuid=1b85937f-c6a7-4814-8ae9-c5f4b8d1e90e
+profile_type=app-store
+profile_expires=2027-07-09T14:51:08Z
+profile_days_left=221
+signer_subject=C=SV, CN=Apple Distribution: Cadena Bitcoin S.A. de C.V. (D65458CPDP), O=Cadena Bitcoin S.A. de C.V., OU=D65458CPDP, UID=D65458CPDP
+signer_issuer=C=US, CN=Apple Worldwide Developer Relations Certification Authority, O=Apple Inc., OU=G3
+signer_sha256=7ee3f6ce78eea83748e198102f6ab66527c626296baaea437c3a90db81ef418e
+signer_sha1=cd121c430bfeb3c650d3de75a6bb2bdd04a5d6f3
+signer_not_before=2026-07-09T14:51:09Z
+signer_not_after=2027-07-09T14:51:08Z
+entitlement_keys=application-identifier,beta-reports-active,com.apple.developer.team-identifier,get-task-allow
+entitlement.application-identifier='D65458CPDP.com.app.cadenabitcoin.staging'
+entitlement.beta-reports-active=True
+entitlement.com.apple.developer.team-identifier='D65458CPDP'
+entitlement.get-task-allow=False
+nested_code_count=16
+code_resources_files_checked=110
+unsigned_app_digest=30c3f78fc4029e81f4cfcaf5a1030b8eaeacd5b01561f949db18ffb9a9ed8c72
+same_code_macho_files=17
+same_code_other_files=81
+same_code_info_plist=reserialized_identical_content_and_types
+same_code_info_plist_sha256=unsigned 14fc4c9f1f3da7b0d4499c81a17253c1e748512c34212b4036090197da87375f signed 8921ad7920fd86bf2bd96516d41c087fc7ace9debf3df01bc9e2f6776f0452ef
+checks_passed=59
+checks_failed=0
+checks_warned=3
+verified_by=tool/verify_ipa.py

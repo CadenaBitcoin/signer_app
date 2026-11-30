@@ -89,6 +89,8 @@ def app(dest, a):
               "DTSDKBuild", "MinimumOSVersion"):
         if a.get(k) is not None:
             info[k] = a[k]
+    if a.get("icon"):  # the launcher icon set the app declares (Issue #139); the staging set by default
+        info["CFBundleIcons"] = {"CFBundlePrimaryIcon": {"CFBundleIconFiles": [a["icon"] + "60x60"], "CFBundleIconName": a["icon"]}}
     with open(dest + "/Info.plist", "wb") as f:
         plistlib.dump(info, f)
     write(dest + "/Runner", thin("arm64", a["exe_platform"], a["exe_minos"], a["exe_sdk"]))
@@ -155,7 +157,7 @@ mkapp() {
 import sys, json, shutil, os
 sys.path.insert(0, sys.argv[1]); import mk
 dest, short, build, url = sys.argv[2:6]
-a = {"bundle_id": "com.app.cadenabitcoin.staging", "name": "Cadena Signer STAGING", "short": short,
+a = {"bundle_id": "com.app.cadenabitcoin.staging", "name": "Cadena Signer STAGING", "short": short, "icon": "AppIcon-Staging",
      "build": build, "url": url, "DTPlatformName": "iphoneos", "DTSDKName": "iphoneos26.2",
      "DTPlatformVersion": "26.2", "DTXcode": "2630", "DTXcodeBuild": "17C529", "DTSDKBuild": "23C53",
      "MinimumOSVersion": "14.0", "exe_platform": "ios", "exe_minos": "14.0", "exe_sdk": "26.2",
@@ -225,6 +227,12 @@ mkapp mismatch MinimumOSVersion=15.0
 rejects "MinimumOSVersion different from the executable's minimum OS is rejected" "$tmp/app_mismatch" "executable slice arm64 needs iOS 14.0 but Info.plist MinimumOSVersion is '15.0'" --min-sdk 26
 mkapp nomin MinimumOSVersion=__none__
 rejects "a missing MinimumOSVersion is rejected" "$tmp/app_nomin" "Info.plist has no MinimumOSVersion" --min-sdk 26
+mkapp prodicon icon=AppIcon
+rejects "the production icon set in a staging app is rejected" "$tmp/app_prodicon" "launcher icon set is 'AppIcon'" --min-sdk 26
+mkapp noicon icon=__none__
+rejects "an app declaring no launcher icon set is rejected" "$tmp/app_noicon" "launcher icon set is ''" --min-sdk 26
+mkapp lookalike icon=AppIcon-Staging-Old
+rejects "a different icon set that merely starts with the staging name is rejected" "$tmp/app_lookalike" "launcher icon set is 'AppIcon-Staging-Old'" --min-sdk 26
 mkapp below12 MinimumOSVersion=12.0 exe_minos=12.0
 rejects "a minimum OS below Apple's iOS 13 floor is rejected" "$tmp/app_below12" "App Store Connect needs 13.0 or later" --min-sdk 26
 mkapp is13 MinimumOSVersion=13.0 exe_minos=13.0
@@ -373,6 +381,33 @@ else bad "lock drift and another change are both reported" "rc=$rc $out"; fi
 d="$(mkrepo noenv)"; printf 'COCOAPODS: 1.16.2\n' >"$d/ios/Podfile.lock"; out="$(env -u GITHUB_ENV bash "$check_drift" "$d" 2>&1)"; rc=$?
 [ "$rc" -eq 1 ] && ok "it also works outside GitHub Actions (no GITHUB_ENV)" || bad "it also works outside GitHub Actions (no GITHUB_ENV)" "rc=$rc $out"
 bash -n "$check_drift" && ok "the drift check is valid bash" || bad "the drift check is valid bash"
+
+# The one change an inheriting build expects (the staging iOS delivery): the build number of the version line of pubspec.yaml, and only when CADENA_ALLOW_PUBSPEC_BUILD names it.
+pubrepo() { # NAME : a throwaway repository with a pubspec.yaml whose version line carries a comment
+  local d; d="$(mkrepo "$1")"; printf 'name: x\nversion: 1.0.5+10005002 # floor\n' >"$d/pubspec.yaml"
+  ( cd "$d" && git add pubspec.yaml && git -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m pubspec ); echo "$d"
+}
+inherit_drift() { # REPO ALLOWED : output, status in $?
+  local envf="$1/.env_out"; : >"$envf"; CADENA_ALLOW_PUBSPEC_BUILD="$2" GITHUB_ENV="$envf" bash "$check_drift" "$1" 2>&1
+}
+d="$(pubrepo pub_ok)"; sed -i.bak 's/+10005002/+10005004/' "$d/pubspec.yaml"; rm -f "$d/pubspec.yaml.bak"; out="$(inherit_drift "$d" 10005004)"; rc=$?
+if [ "$rc" -eq 0 ] && [[ "$out" == *"carries the inherited build number 10005004"* ]]; then ok "the inherited build number in pubspec.yaml is the one expected change, when it is named"
+else bad "the inherited build number in pubspec.yaml is the one expected change, when it is named" "rc=$rc $out"; fi
+d="$(pubrepo pub_unnamed)"; sed -i.bak 's/+10005002/+10005004/' "$d/pubspec.yaml"; rm -f "$d/pubspec.yaml.bak"; out="$(drift "$d")"; rc=$?
+if [ "$rc" -eq 1 ] && [[ "$out" == *"tracked files other than ios/Podfile.lock"* ]] && [[ "$out" == *"pubspec.yaml"* ]]; then ok "without CADENA_ALLOW_PUBSPEC_BUILD every change of pubspec.yaml is drift, as before"
+else bad "without CADENA_ALLOW_PUBSPEC_BUILD every change of pubspec.yaml is drift, as before" "rc=$rc $out"; fi
+d="$(pubrepo pub_other)"; sed -i.bak 's/+10005002/+10005004/' "$d/pubspec.yaml"; rm -f "$d/pubspec.yaml.bak"; out="$(inherit_drift "$d" 10005005)"; rc=$?
+[ "$rc" -eq 1 ] && ok "another build number than the named one is drift" || bad "another build number than the named one is drift" "rc=$rc $out"
+d="$(pubrepo pub_name)"; sed -i.bak 's/1.0.5+10005002/1.0.6+10005004/' "$d/pubspec.yaml"; rm -f "$d/pubspec.yaml.bak"; out="$(inherit_drift "$d" 10005004)"; rc=$?
+[ "$rc" -eq 1 ] && ok "a changed version NAME is drift even with the number named" || bad "a changed version NAME is drift even with the number named" "rc=$rc $out"
+d="$(pubrepo pub_more)"; sed -i.bak 's/+10005002/+10005004/' "$d/pubspec.yaml"; rm -f "$d/pubspec.yaml.bak"; printf 'extra: 1\n' >>"$d/pubspec.yaml"; out="$(inherit_drift "$d" 10005004)"; rc=$?
+[ "$rc" -eq 1 ] && ok "any further change of pubspec.yaml is drift" || bad "any further change of pubspec.yaml is drift" "rc=$rc $out"
+d="$(pubrepo pub_lock)"; sed -i.bak 's/+10005002/+10005004/' "$d/pubspec.yaml"; rm -f "$d/pubspec.yaml.bak"; printf 'COCOAPODS: 1.16.2\n' >"$d/ios/Podfile.lock"; out="$(inherit_drift "$d" 10005004)"; rc=$?
+if [ "$rc" -eq 1 ] && [[ "$out" == *"drift::"* ]]; then ok "the allowance does not hide Podfile.lock drift"; else bad "the allowance does not hide Podfile.lock drift" "rc=$rc $out"; fi
+d="$(pubrepo pub_bad)"; out="$(inherit_drift "$d" '1;rm')"; rc=$?
+if [ "$rc" -eq 0 ]; then ok "a clean tree passes whatever is named"; else bad "a clean tree passes whatever is named" "rc=$rc $out"; fi
+d="$(pubrepo pub_bad2)"; printf 'x\n' >>"$d/pubspec.yaml"; out="$(inherit_drift "$d" '1;rm')"; rc=$?
+if [ "$rc" -eq 1 ] && [[ "$out" == *"must be digits only"* ]]; then ok "a non-numeric allowance is refused"; else bad "a non-numeric allowance is refused" "rc=$rc $out"; fi
 
 echo
 echo "$pass passed, $failed failed"

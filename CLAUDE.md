@@ -9,6 +9,18 @@ Transport/logging security rules: `docs/SECURITY_BOUNDARY.md`.
 Branch model, authority levels and contribution rules: `GOVERNANCE.md`,
 `CONTRIBUTING.md`.
 
+**Newly initialized assistant: start with the documentation, not with guesses.** For anything
+about builds, versions, authorization, signing, delivery or promotion, read in this order:
+`docs/index.adoc` (entry point and the role of every document), then the state pages
+`docs/70-state/as-built.adoc` (what exists and what has been demonstrated),
+`docs/70-state/production-baseline.adoc` (the production gap overview) and
+`docs/70-state/outstanding-requirements.adoc` (open decisions and blockers), and the
+normative specification `docs/release-process/index.adoc`. The durable record of the last
+staging delivery is `docs/release-records/staging-delivery-1.0.5-10005005.adoc`. Where
+documents differ, the specification governs what is required and the as-built overview
+governs what the repository does today. The specification and the state pages are
+maintained; this file only summarizes policy and never overrides them.
+
 ## 1. What this repository is
 
 - **Cadena Bitcoin Signer**: a Flutter mobile app (Android and iOS) that signs
@@ -122,6 +134,12 @@ Rules:
   scripts, temp files or command output.
 - Never log secrets. The never-log list and the HTTPS-only transport rule are in
   `docs/SECURITY_BOUNDARY.md`; do not weaken either, in any build mode.
+- Apple delivery credentials: never read an Apple `.p8` key file or the key and
+  issuer IDs, and never run `tool/apple_credentials.py provision` or `cleanup`
+  (except `--dry-run`). Those are performed by the human operator
+  (`docs/60-operations/apple-credential-runbook.adoc`). `status`,
+  `check-promotion`, `verify` and `--dry-run` read only metadata and may be run.
+  This is a governance instruction, not an access-control mechanism.
 
 ## 6. Sensitive code — investigate first, never "clean up"
 
@@ -227,8 +245,22 @@ authorization:
   Every build also writes a JSON build manifest (source commit, run, version, toolchain,
   artifact SHA-256, signing status; `tool/build_manifest.py`), and
   `config/release/published_versions.json` records the version codes already published:
-  never reuse one (`docs/RELEASE_VERSIONING.md`). The application version changes only by a
-  reviewed edit of `pubspec.yaml`; no workflow may write or override it.
+  never reuse one (`docs/RELEASE_VERSIONING.md`). The committed version declaration (`version:` in
+  `pubspec.yaml`) changes only by a reviewed edit and is the floor of the build-number sequence; no
+  workflow commits to it or overrides the version on a command line. Build numbers are allocated
+  only by **Magic** (a manual workflow on `development`, recorded as the git tags `magic/X.Y.Z+N`,
+  never created, moved or deleted by hand); a staging promotion inherits the version of the one Magic
+  build the authorization record names and applies the number to the runner's own copy only, and
+  allocates nothing; every allocated number is consumed and never reused
+  (`docs/RELEASE_VERSIONING.md`). The staging iOS delivery, its credentials and its authorization are
+  in `docs/IOS_STAGING_DELIVERY.md` and `docs/60-operations/apple-credential-runbook.adoc`; the state
+  of everything is `docs/70-state/as-built.adoc`. A promotion merge into `staging` starts a delivery:
+  never merge one, and never delete `development`, `staging` or `production`, on your own initiative.
+- **Retained artifacts** (Stage 2 of #54, `docs/RETAINED_ARTIFACTS.md`): a `build-variants` run can keep the
+  verified Android APK/AAB and the unsigned iOS `.xcarchive`, but only **age-encrypted to public keys**
+  (`config/release/artifact_recipients.txt`, empty today; or a public key given to a manual run) with checksums,
+  manifests and evidence. Never upload a readable artifact, never write a private key into the repository,
+  a log or a chat, and never add a signing credential to these workflows.
 - Android release signing is **explicit** (Issue #72, `docs/ANDROID_RELEASE.md`): without
   `CADENA_SIGNING` the release build type is debug-signed (the credential-free CI validation;
   never distributable); `CADENA_SIGNING=release` signs with a keystore supplied from outside

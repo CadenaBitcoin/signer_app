@@ -1,0 +1,348 @@
+= Staging delivery 1.0.5+10005005: delivery record
+:description: Durable, non-sensitive record of the first staging iOS delivery that inherited its version from a selected Magic build (TestFlight upload), with the Android Magic APK it inherited from.
+:revdate: 2026-11-29
+:issue: https://github.com/CadenaBitcoin/signer_app/issues/54
+:run: https://github.com/CadenaBitcoin/signer_app/actions/runs
+
+// Written from the workflow's own evidence (downloaded 2026-11-29, before the one-month artifact expiry) and from reads of the repository and of the GitHub API.
+// The non-sensitive text evidence is kept in this repository: docs/release-records/evidence/staging-1.0.5-10005005/ (SHA256SUMS.evidence.txt seals it).
+
+This page records what the staging delivery of `1.0.5+10005005` did, what evidence supports each statement, and what it does **not** show.
+It contains no credential and no secret value. GitHub Actions artifacts expire (see <<artifacts>>); this page and the evidence directory next to it are the durable copy.
+It follows `staging-delivery-1.0.5-10005002.adoc`, the first delivery, and it is the first delivery whose version was **inherited** from a selected Magic build
+(DEC-33) instead of being edited into `pubspec.yaml`.
+
+**A technically successful delivery is not functional acceptance, and neither is production eligibility or a production authorization.** Section <<handoff>> keeps them apart.
+
+[[status]]
+== Status: what is verified and what is not
+
+[cols="2,1,3",options="header"]
+|===
+| Statement | State | Evidence
+
+| The merge of `development` into `staging` (pull request #166) started the delivery workflow, and it finished with success (authorization gate, eligibility, unsigned archive, signing and upload)
+| VERIFIED
+| <<runs>>
+
+| The version `1.0.5+10005005` was inherited from the Magic build `magic/1.0.5+10005005` (tag, published release, APK digest, manifest, evidence, written decision) and read back from the APK itself
+| VERIFIED
+| <<inheritance>>
+
+| The corrected AUT-01 check (author association `COLLABORATOR` under the workflow token) accepted the CTO's decision comment
+| VERIFIED live
+| <<inheritance>>, <<history>>
+
+| The unsigned iOS archive was built from the promotion commit with the inherited number applied on the runner only, and its `dlc_wallet` framework equalled the authorized pin
+| VERIFIED
+| <<build>>
+
+| The IPA was signed with the pinned Apple Distribution certificate and passed verification V1 to V9
+| VERIFIED
+| <<signing>>
+
+| Apple validated and accepted the upload of the same IPA (delivery UUID recorded)
+| VERIFIED
+| <<upload>>
+
+| The Magic APK was installed on a device, launched, and paired with the staging backend
+| CTO-REPORTED (the CTO's decision comment, 2026-11-29)
+| <<android>>
+
+| Apple finished processing build `10005005` and the export-compliance questions were completed
+| CTO-REPORTED
+| <<testflight>> (nothing in the repository or the workflow reads App Store Connect, so it cannot be re-verified from here)
+
+| The build is assigned to the internal tester group, installed through TestFlight and works
+| **NOT CONFIRMED**
+| outstanding, <<acceptance>>
+
+| The three temporary Apple secrets existed only between 15:18:36Z and 17:18:16Z (presence and promotion binding verified at 15:19:39Z, before the merge), and are absent at every level now
+| VERIFIED by API read (names and counts only)
+| <<credentials>>
+
+| The staging authorization is withdrawn and the version `1.0.5+10005005` is consumed
+| VERIFIED (record on `development`)
+| <<withdrawal>>
+
+| The delivered build is functionally accepted, or eligible for, or authorized for, production
+| **NO**
+| <<handoff>>
+|===
+
+[[identity]]
+== Identity and source
+
+[cols="1,3"]
+|===
+| Product version, build | `1.0.5`, `10005005`: the version of the Magic build `magic/1.0.5+10005005`; `pubspec.yaml` stays at its floor `1.0.5+10005002` and was **not** edited
+| Application | "Cadena Signer STAGING", iOS bundle ID `com.app.cadenabitcoin.staging`, Android application ID `com.cadenabitcoin.mobile.signer.staging`
+| Apple | team `D65458CPDP`, App Store Connect application (Apple ID) `6839776198`
+| Configuration | `config/build/staging.json`: `APP_ENV` `staging`, network `signet`, `USE_TESTNET` true, backend `https://staging.purabitcoin.com/app` (SHA-256 of the file in the Magic build: `564b3a1d7cbe9dadde6a8fa5ef3b338d79d7226100a032b1dcf3d79ad4f7b9b6`)
+| Magic build | tag `magic/1.0.5+10005005`, Magic run {run}/46270468172[46270468172], source commit `080ccf84c36c9ce5dbc8bca2f96d6bb4c4c4182a` (the `development` tip at that run: the merge of pull request #164), manifest classification `compile-validation`, debug-signed, not distributable
+| Magic APK | `app-staging-release.apk`, SHA-256 `2f331070390e271416d9471a64fb537a32efd46d37df07d47454bcbe60bfd01a`, 100,406,016 bytes; `versionName` 1.0.5, `versionCode` 10005005; signer certificate SHA-256 `c592ca5273ddab83c58c2a137c1ba68d95b0af21df440b632a242e72ebab5a60` (the Android debug certificate)
+| Promotion | pull request #166, approved by `CadenaWizard` at 2026-11-29T14:59:08Z and merged by `CadenaWizard` at 15:20:37Z; merge commit `d2d847c84a152f0fa7e40f1e6175b766eafcdd5f` (parents `c4861464519301d42bde9f55499bff8c1ad64d93`, the previous `staging`, and `afa6f5a6e80f714909861c17ff6f2420d1e22824`)
+| Promoted `development` | `afa6f5a6e80f714909861c17ff6f2420d1e22824` (the merge of pull request #165, the authorization); the tree of the merge commit (`e332a35c749c2b5622b4adc39224c56097bbbc41`) equals the tree of `afa6f5a`
+| Authorization | the CTO's written decision {issue}#issuecomment-7257195107 (by `CadenaWizard`, created and last updated 2026-11-29T14:17:59Z, names the tag and the version); record merged by pull request #165
+| Implementation bound by the record | workflow blob `5151f4606ca4c38eb481c0d0a7bc26c90e944cc9`, gate blob `7e3a0226aa264575843eaa613c69192dd308afa9`, tool blobs listed in `config/release/authorization/staging.record` (equal to the checkout at the promotion commit; `tool/staging_inheritance.py` includes the correction of pull request #164)
+|===
+
+=== Application-content comparison
+
+* The Magic APK was built from `080ccf8`. The promoted source is `afa6f5a`. `git diff 080ccf8 afa6f5a` touches four files only (the authorization record, `docs/70-state/as-built.adoc`, `docs/release-records/ios-staging-authorization.md`, `tool/test_ios_staging_delivery.sh`).
+* Over the application content (`lib ios flutter_plugin pubspec.yaml pubspec.lock config/build android`) the two commits are **identical**: `promoted_source_relation=identical`, `changed_application_files=0`, the APK source is an ancestor of the promoted source, and no newer successful Magic build existed (`newer_successful_magic_builds=none`). It was reported before the promotion by `tool/apple_credentials.py check-promotion` (pull request #166, `RESULT: READY`) and again by the `inherit` job.
+* `staging` and `development` had identical application content before the promotion.
+* So the Android APK the CTO installed and paired is built from the same application content as the iOS archive. It is **not** the same artifact, and the two were built on different runners.
+
+[[inheritance]]
+== Version inheritance and the written decision
+
+The `inherit` job (`tool/staging_inheritance.py`, no secret, no environment) ran from 15:20:55Z to 15:21:07Z. Its evidence is `inheritance/` in the evidence directory.
+
+* Recorded version `1.0.5+10005005` equals the version of the selected tag `magic/1.0.5+10005005`.
+* **AUT-01 under the GitHub Actions token.** The decision comment {issue}#issuecomment-7257195107 was read with the workflow's `GITHUB_TOKEN`: "written by CadenaWizard (COLLABORATOR)", accepted by the corrected rule (pull request #164: `OWNER`, `MEMBER` or `COLLABORATOR`, and the exact account `CadenaWizard`). This is the first successful live use of the corrected check (<<history>>).
+* The comment names the whole tag; no earlier promotion of the version had reached `staging` under an `AUTHORIZED` record.
+* The tag points at the recorded source commit; the release is a published pre-release with exactly Magic's four assets; the APK digest agrees in the record, `SHA256SUMS.txt` and the manifest; the manifest names the allocation, the staging application, debug signing and the digest; the build evidence names the same tag and commit.
+* The version was read from the APK itself (`aapt2`, with the same identity, signing, icon and environment checks as Magic's build): `version_name=1.0.5`, `version_code=10005005`, application ID `com.cadenabitcoin.mobile.signer.staging`, `distributable=no`.
+* The `build` job applied the inherited number to the **runner's** `pubspec.yaml` only (`runner_pubspec_version=1.0.5+10005005`), and the drift check accepted exactly that change. No build number was allocated by the promotion.
+
+[[runs]]
+== Workflow runs started by pull request #166 (`staging` `d2d847c`)
+
+[cols="2,1,1,2",options="header"]
+|===
+| Workflow | Run | Result | Window (UTC)
+
+| iOS staging delivery | {run}/46277878157[46277878157] | success | 15:20:39 to 17:21:15
+| Android CI validation build (compile only, no APK kept) | {run}/46277878230[46277878230] | success | 15:20:39 to 15:28:53
+| iOS CI validation build | {run}/46277878163[46277878163] | success | 15:20:39 to 15:26:13
+| Push on staging (CodeQL) | {run}/46277879804[46277879804] | success | 15:20:40 to 15:23:38
+| Build variants (compile validation) | {run}/46277878159[46277878159] | **failure** (see <<history>>; independent of the delivery) | 15:20:39 to 15:24:16
+|===
+
+Jobs of the delivery run:
+
+[cols="3,1,2",options="header"]
+|===
+| Job | Result | Window (UTC)
+
+| Authorization gate (reads the staging record and the source; no secret) | success | 15:20:42 to 15:20:54
+| Eligibility of the selected Magic build, source comparison (no secret, no environment) | success | 15:20:55 to 15:21:07
+| Unsigned archive of the promotion commit (no secret, no environment) | success | 15:21:09 to 15:25:24
+| Sign, verify and upload (environment `ios-hosted-signing-stg`, approved by `CadenaWizard`) | success | 17:16:40 to 17:21:14
+|===
+
+The `sign` job started 1 hour 51 minutes after `build` finished (it waited for the environment approval), inside the one-day life of the unsigned archive.
+
+[[build]]
+== Unsigned archive
+
+* Command: `flutter build ipa --release --no-codesign --flavor staging --dart-define-from-file=config/build/staging.json`.
+* Toolchain: Xcode 26.3 (17C529), iPhoneOS SDK 26.2, Flutter 3.35.3 (revision `a402d9a437`), Dart 3.9.2, CocoaPods 1.17.0, runner image `macos15 20261123.0558.1` (arm64).
+* `tool/verify_version.sh`: Android and iOS read the same name `1.0.5` and build `10005005`; the unsigned app: bundle ID `com.app.cadenabitcoin.staging`, display name "Cadena Signer STAGING", `unsigned`.
+* Archive tar: SHA-256 `84357258be97cd250de5b10d8cc2749cec10be4e290f7db241d6a0a98b26133a`, 214,053,376 bytes (one-day artifact; expired).
+* `dlc_wallet` framework of the archive: SHA-256 `92231f38c71864833cd6bcdf03c4849c72e6e0a7d66bd59b826dd2798680646d`, equal to the authorized pin; pinned Rust library `203dcd7abe4187de0b756638a55f691b2d5c680b17d4fbfa7dda550ed703949b`, equal to the expected value.
+* Runner state before signing: 0 valid code-signing identities, 0 installed provisioning profiles.
+
+[[signing]]
+== Signing and verification
+
+The `sign` job exported the archive with Apple's cloud-managed Distribution signing, then verified the exported IPA before any upload.
+
+[cols="1,1,4",options="header"]
+|===
+| Check | Result | Facts
+
+| Signed IPA
+| n/a
+| SHA-256 `19f3339a978ae606d9aaf55993f1d4c06fe07f99a68ae04279fe8b22211d8496`, 22,654,052 bytes; the digest was equal after export, after verification and at upload. GitHub does not retain the IPA; Apple holds the uploaded copy.
+
+| V1 identity | pass | `com.app.cadenabitcoin.staging`, version `1.0.5`, build `10005005`, display name "Cadena Signer STAGING"
+| V2 seals | pass | `codesign`: valid on disk, satisfies its Designated Requirement
+| V3 certificate | pass | Apple Distribution: Cadena Bitcoin S.A. de C.V. (D65458CPDP); issuer Apple Worldwide Developer Relations CA (G3); serial `6e0b1fc31a51b362a9fc9378161167d6`; valid 2026-07-09 to 2027-07-09; SHA-256 `7ee3f6ce78eea83748e198102f6ab66527c626296baaea437c3a90db81ef418e` (equal to the recorded pin); SHA-1 `cd121c430bfeb3c650d3de75a6bb2bdd04a5d6f3`
+| V4 profile | pass | app-store profile "iOS Team Store Provisioning Profile: com.app.cadenabitcoin.staging", UUID `1b85937f-c6a7-4814-8ae9-c5f4b8d1e90e`, expires 2027-07-09, no devices, `get-task-allow` false
+| V5 entitlements | pass | `application-identifier` `D65458CPDP.com.app.cadenabitcoin.staging`, `beta-reports-active`, `com.apple.developer.team-identifier`, `get-task-allow` false; no `aps-environment`
+| V6 environment | pass | the staging URL occurs once in `App.framework`, the production URL 0 times
+| V7 repository verifier, pinned on the certificate | pass | 59 passed, 0 failed, 3 warnings; minimum OS 14.0; SDK `iphoneos26.2`; 16 nested code objects
+| V8 "signatures only" comparison | pass | 17 executables identical apart from the signature, 81 other files byte-identical, the top-level `Info.plist` re-serialized with identical content and types; the IPA adds only the profile and signatures
+| V9 native library | pass | exactly the nine expected exports, 0 forbidden names; signed `dlc_wallet` binary SHA-256 `9120df6e5f72bfb8dc6b8796638364c272ef09d43b68c4f83752b88df07cfc24` (the archive's unsigned framework hash is the pin above)
+|===
+
+The authorization gate ran again before the first step that holds secrets, and once more at 17:18:05Z before the upload step. The three warnings of V7 and the V9 notes are the same as for the first delivery (no trust anchors; no `ITSAppUsesNonExemptEncryption`; `remote-notification` without `aps-environment`; the known `create_deterministic_nonce` export, #22; no privacy manifest for `dlc_wallet`, decision X2 open).
+
+[[upload]]
+== Upload to App Store Connect
+
+* `altool` validated (`validate_exit` 0) and then uploaded (`upload_exit` 0) the same IPA; digest re-checked immediately before.
+* Result: "UPLOAD SUCCEEDED with no errors, 2 warnings"; 22,654,052 bytes transferred; finished 2026-11-29T17:21:06Z.
+* **Apple delivery UUID: `ba96a2e7-1f89-4ea7-8c64-3e4006533e8e`.**
+* The two warnings are Apple 90068 and 90725 (<<apple-maintenance>>). They are printed in full in `upload.log`.
+
+[[testflight]]
+== TestFlight status (reported by the CTO, 2026-11-29)
+
+The CTO reports (a human observation, recorded here as reported, not as repository-verified evidence):
+
+* App Store Connect showed version `1.0.5`, build `10005005`, first with the status "Processing"; **Apple processing has since completed**;
+* **the export-compliance questions have been completed**.
+
+The CTO has **not** reported, and this record does not claim, the internal tester-group assignment, an installation through TestFlight or any functional test of build `10005005` (<<acceptance>>).
+
+[[android]]
+== Android: the Magic APK that was inherited from
+
+* The APK is the one released by Magic as `magic/1.0.5+10005005` (<<identity>>). The promotion built, published and kept **no** Android artifact: `Android CI validation build` only compiles and keeps a notice (`CI-VALIDATION-NOT-A-DELIVERY_...`, 987 bytes; its name carries the `pubspec.yaml` floor `1.0.5+10005002`, not the delivered number).
+* The CTO reports, in the decision comment of 2026-11-29, that this APK was **installed, launched and paired with the staging backend**. That is the whole of the Android acceptance reported so far.
+
+[[acceptance]]
+== Functional acceptance: what is reported and what is outstanding
+
+[cols="1,1,3",options="header"]
+|===
+| Platform | State | Detail
+
+| Android (Magic APK) | CTO-REPORTED, limited | installed, launched, paired with the staging backend. Wallet creation and recovery, manual and automatic signing of funding, refund and CET transactions, notifications and the rest of the functionality have not been reported.
+| iOS (TestFlight build `10005005`) | **OUTSTANDING** | technical delivery, Apple processing and export compliance are reported or verified, but the internal tester-group assignment, an installation and any functional acceptance of this build have **not** been confirmed to the author of this record. They stay outstanding until the CTO supplies explicit evidence.
+| Both | NOT TESTED | comprehensive wallet and DLC functionality is separate work with its own plan.
+|===
+
+A successful delivery proves that the build was signed, verified and accepted by Apple. It does not prove that the application works.
+
+[[credentials]]
+== Credential security evidence
+
+Only the three secrets of the environment `ios-hosted-signing-stg` were used, in the two steps designed for them. All times are UTC, 2026-11-29. The first column says where the time comes from.
+
+[cols="1,1,3",options="header"]
+|===
+| Source | Time | Event
+
+| CTO operator audit | 15:18:36 | the three temporary credentials were provisioned (provisioning started); mandatory cleanup deadline 19:18:36 (four hours)
+| CTO operator audit (supplied to the author of this record by the CTO, 2026-11-29) | 15:19:39 | presence of the three credentials and the unchanged promotion binding were verified before the merge: `AUDIT ts=2026-11-29T15:19:39Z operator=CadenaWizard repo=CadenaBitcoin/signer_app env=ios-hosted-signing-stg op=verify-present names=APPLE_API_KEY_P8,APPLE_API_KEY_ID,APPLE_API_ISSUER_ID result=verified-present pr=166` (the line is operator-supplied audit evidence; this record could not read the operator's machine). It lies 63 seconds after provisioning started and 58 seconds before the merge at 15:20:37.
+| GitHub | 15:20:37 | pull request #166 merged
+| GitHub | 17:16:40 | the `sign` job started after the environment approval
+| GitHub | 17:17:07 to 17:17:57 | step "Export and sign" (the first step with secrets); key file removed and checked at 17:17:57
+| GitHub | 17:18:05 to 17:21:06 | step "Validate and upload" (the second and last step with secrets); gate re-checked at 17:18:05
+| CTO operator audit | **17:18:16** | credential cleanup completed: **the three secrets were removed from GitHub while the upload step was running** (11 seconds after it began)
+| Workflow evidence | 17:21:06 | upload finished; key file confirmed removed after the upload step
+| GitHub | 17:21:14 | the `sign` job completed (the run 17:21:15)
+| CTO operator audit | 17:27:50 | independent absence verification: absent
+| Developer read-only check | 18:20:47 | `tool/apple_credentials.py verify --env staging --expect absent`: `VERIFIED ABSENT` in all five scopes
+| Developer read-only check | 18:38:46 | the same check again while preparing this record: `VERIFIED ABSENT`; no signing or delivery run queued, running or waiting; the delivery run terminated
+|===
+
+* **Exposure window** from the start of provisioning to the cleanup: 1 hour 59 minutes 40 seconds, inside the four-hour operator limit (deadline 19:18:36).
+* **Observation, not a finding of safety.** The cleanup removed the secrets from GitHub while the upload step, which had already received them, was running. The step and the job were **not interrupted** and succeeded. This is what the runbook states (removing a secret from GitHub does not remove it from a job that already started); it was observed here, once, for a step that had started before the removal. It is not shown for a step that starts after the removal, and it must not be read as acceptance of the interruption behaviour.
+* **Not FQ-14 or INV-11 acceptance.** The platform-level failure simulations (cancellation before approval, during signing, during key-file use and during the upload; timeout; forced termination; runner disposal) are still deferred and unproven. The CTO's limited acceptance covered this delivery only (`docs/release-records/ios-staging-authorization.md`, M3 and N5). The prescribed sequence stays: delivery completion, immediate credential cleanup, independent absence verification. Cleanup after the run **concluded** (17:21:15) would have followed that sequence strictly.
+* **What "absent" means.** The checks establish the absence of the three names in two environments, repository Actions, repository Dependabot and the organization Actions secrets visible to the repository (organization Dependabot secrets are outside the check by decision, WP-A1). It is a state of GitHub at the time of each check.
+** *Repository-side absence* is what was verified.
+** *Runner-side disposal*: the key file was removed by the job (`key_file_removed` and `key_file_removed_after_upload_step` both yes) and the hosted runner is ephemeral; GitHub's disposal of the runner is not observable from here.
+** *Apple key revocation*: **not performed and not verified.** Removing the GitHub secrets does not revoke the Apple Admin API key. The key itself is held offline by the CTO; its custody and any revocation are a separate CTO decision (UNR-02), and this session cannot see Apple's state.
+
+[[history]]
+== Operational history of this delivery
+
+[cols="1,3",options="header"]
+|===
+| Event | Facts
+
+| Consumed attempt `1.0.5+10005004`
+| Pull request #162 was merged (2026-11-29T11:06:57Z, merge commit `c4861464519301d42bde9f55499bff8c1ad64d93`) before the credentials were provisioned and before `check-promotion` was READY. Run {run}/46255626195[46255626195]: the authorization gate passed, the `inherit` job **refused**, `build` and `sign` were skipped. Nothing was built, signed or uploaded and no credential was provisioned, read or exposed. The version is **consumed** and was never reused; the CTO granted no exception. Withdrawn by pull request #163.
+
+| AUT-01 association incompatibility
+| The failing check: the decision comment's `author_association` is `MEMBER` with a user's token (the pre-promotion checks) and `COLLABORATOR` with the workflow's `GITHUB_TOKEN`; the tool accepted only `OWNER` and `MEMBER`. Corrected by pull request #164 (merged 13:57:18Z): `COLLABORATOR` is accepted next to `OWNER` and `MEMBER`; the exact account `CadenaWizard`, the unedited comment, the whole-tag naming, the issue and the consumption rule are unchanged; `tool/apple_credentials.py` applies the same rule. **Verified live by this delivery** (<<inheritance>>).
+
+| Parallel validation failure, run {run}/46277878159[46277878159]
+| `Build variants (compile validation)` on the push of pull request #166: job `Required variants compiled and verified` failed because its `Plan` job failed at the step "Test the Apple credential operator tool" (182 passed, 45 failed). Cause: the test fixtures took lines from the real, mutable `staging.record` (the Magic tag selected by pull request #165 no longer matched the fixture's hard-coded version). The earlier run {run}/46255626336[46255626336] failed the same step through the same coupling. Not caused by, and without effect on, the delivered application, the tool or the gate; the run is historical and was not rerun.
+
+| Test fixture independence
+| Pull request #167 (merged 18:20:08Z): the suite's authorization data are synthetic constants written by the test, never read from the real record or `pubspec.yaml`; the suite (227 checks) now also runs on every pull request in the job "iOS signing security tests" of `android-release-tests.yml`. **The corrected validation workflow has not yet been exercised by another actual promotion into `staging`.**
+|===
+
+[[withdrawal]]
+== Withdrawal of the authorization and consumption
+
+* The staging authorization (`config/release/authorization/staging.record`) is set to `WITHDRAWN` by the pull request that adds this record. The gate reads that file on the current tip of `development`, so no further staging delivery can start under it.
+* The record keeps the lines of the completed delivery (version, Magic tag, source commit, APK digest, decision comment, decision lines) as history. The `AUTHORIZED` record that carried the delivery stays in the history of `staging` (`d2d847c`) and is not rewritten.
+* The implementation bindings are unchanged.
+* **`1.0.5+10005005` is consumed for staging iOS delivery and is never reallocated or reused for another staging delivery attempt.** The `inherit` job and `tool/apple_credentials.py check-promotion` refuse it from now on, whatever the outcome. The same version may be inherited by a future, explicitly authorized **production** promotion (<<handoff>>); that is a different record and a different authorization.
+* The production authorization (`docs/release-records/ios-1.0.4-1000035.md`, `G2S-STATUS`) stays `WITHDRAWN`; this work touched nothing of production.
+
+[[handoff]]
+== The production handoff boundary
+
+This section states what a future production promotion could rely on and what it could not. It designs no production mechanism.
+
+[cols="2,1,3",options="header"]
+|===
+| Concept | Demonstrated by this delivery? | What exists
+
+| **Artifact identity**
+| YES
+| For the iOS staging build: IPA SHA-256 `19f3339a…8496`, Apple delivery UUID, bundle ID, version and build `1.0.5 (10005005)`, signed with the pinned certificate (SHA-256 `7ee3f6ce…418e`), `dlc_wallet` framework `92231f38…0646d`. For the Android staging build: APK SHA-256 `2f331070…bd01a`, manifest and evidence in the persistent Magic release. These are **staging** artifacts: Signet configuration, the staging bundle ID and application ID. A production artifact is a different build (mainnet configuration, production identities and signing).
+
+| **Source identity**
+| YES
+| Magic source `080ccf84c36c9ce5dbc8bca2f96d6bb4c4c4182a`; promoted `development` `afa6f5a`; `staging` merge `d2d847c` with the same tree; application content identical across them; build manifest and delivery evidence in this repository.
+
+| **Technically successful delivery**
+| YES
+| Every step of the workflow, V1 to V9, Apple's validation and upload (<<status>>).
+
+| **Functional acceptance**
+| **NO, outstanding**
+| iOS: tester assignment, installation and functional acceptance not confirmed. Android: installed, launched and paired only. Nothing here is a test of wallet or DLC functionality.
+
+| **Eligibility for production promotion**
+| **NO, not established**
+| No document or tool has declared this build eligible. Eligibility would need at least the functional acceptance above, an explicit selection of this specific delivery, and the production-side mechanism that is not designed or implemented (migration step P9, controlled-change window W4; `tool/apple_credentials.py` refuses production promotion readiness until then).
+
+| **Explicit production authorization**
+| **NO**
+| The production authorization is `WITHDRAWN`. The CTO's decision of 2026-11-29 "does not authorize production delivery or subsequent staging deliveries".
+|===
+
+Evidence gaps that would prevent a production authorization today (none is closed by this record):
+
+. **Functional acceptance** of the iOS build (and of the Android build beyond pairing): the evidence is the CTO's, not yet supplied.
+. **Platform-level interruption and cleanup behaviour** (FQ-14, INV-11): deferred and unproven; accepted for one supervised staging delivery only. The observation above is a single data point.
+. **Persistent staging signing identity and access policy** (UNR-01): deferred by the CTO as a precondition of the staging cutover; not established for production.
+. **Production credential, signing and custody arrangements** (Android upload key, Apple credentials: UNR-02): not part of this record; the Apple Admin API key is held offline and its use for production is undecided.
+. **The production workflow and gate** were not exercised by this work and their state is as documented; production promotion readiness is undefined until P9.
+. **Apple maintenance deadlines** (<<apple-maintenance>>): from April 2027 an upload built with the iOS 26.2 SDK or targeting iOS 14.0 will not be accepted; any production plan after that date depends on them.
+. **Open evidence limits of this very record:** the unsigned archive and the IPA are not retained (only their digests); Actions artifacts expire (<<artifacts>>); the App Store Connect facts are the CTO's reports; the App Privacy answers for the staging application are not part of this record.
+
+[[apple-maintenance]]
+== Apple maintenance requirements (warnings 90725 and 90068)
+
+Apple reported two warnings on this upload (and on the first delivery). Neither blocked it. **No toolchain or deployment-target change is authorized by this record.** WP-C3 reconciles them with the outstanding project work.
+
+[cols="1,3,3",options="header"]
+|===
+| Code | Warning | Repository facts
+
+| 90725
+| SDK version issue. This app was built with the iOS 26.2 SDK. Starting April 2027, iOS and iPadOS apps must be built with the iOS 27 SDK or later, included in Xcode 27 or later, in order to be uploaded to App Store Connect or submitted for distribution.
+| The delivery used Xcode 26.3 (17C529) and the iPhoneOS 26.2 SDK; `EXPECTED_XCODE` is a deliberate pin of the bound workflow and gate. A change needs a controlled change of the bound files, fresh preflight evidence (the `dlc_wallet` hash embeds compiler paths) and a refreshed authorization binding, and a separately approved issue (toolchain changes are not part of unrelated work).
+
+| 90068
+| Deployment target too low. Your app targets iOS 14.0. Starting in April 2027, iOS apps must target 15.0 or later to be uploaded to App Store Connect or submitted for distribution.
+| `ios/Runner.xcodeproj` declares `IPHONEOS_DEPLOYMENT_TARGET = 14.0`; the `Podfile` declares 15.5. A change is application content (a new Magic build and a new comparison) and needs the toolchain verifier and the deployment-target checks to be updated together.
+|===
+
+Both warnings are printed in full, with their codes, in `delivery/upload.log` of the evidence directory.
+
+[[artifacts]]
+== Evidence and its retention
+
+* **In this repository** (durable): `docs/release-records/evidence/staging-1.0.5-10005005/`, sealed by `SHA256SUMS.evidence.txt`. It holds the delivery record and upload result, the identity, certificate, profile, environment, verifier, comparison and native-library results, the digests, the key-file checks, the upload and validation logs, the unsigned-build and version checks, the toolchain, the inheritance evidence (decision, tag, release, digest, manifest) and `GITHUB-ARTIFACTS.txt` with the artifact names, sizes and digests. It contains no secret and no credential (the job scans its evidence before sealing, and the copy was checked again). It holds **no** binary.
+* **Off GitHub, outside the repository** (operator-local, not independently verifiable by others): a read-only archive of the full downloaded text evidence of run 46277878157, `_signer_app_evidence_staging_1.0.5+10005005/run-46277878157-text-evidence_downloaded-2026-11-29.tar.gz`, in the directory beside the developer's checkout (SHA-256 `84b6e5cd5c2d2d51e874a7ef0a916fc0cb8aaebd6161280aa0fa1eabc93427fc`).
+* **GitHub Actions artifacts** of the run (`GITHUB-ARTIFACTS.txt`): the three text artifacts expire between 2026-12-29T15:21:05Z and 17:21:09Z; the unsigned archive expired on 2026-11-30.
+* **The Magic release** `magic/1.0.5+10005005` (APK, manifest, evidence, `SHA256SUMS.txt`) is persistent.
+* **Not retained anywhere in the repository:** the unsigned archive, the signed IPA (Apple holds it) and the Magic APK (the Magic release holds it). Their SHA-256 digests are recorded above.
+
+== Remaining work after this record
+
+. Functional acceptance: the CTO's explicit evidence for the iOS tester-group assignment, installation and acceptance of build `10005005`, and for the Android functionality beyond pairing.
+. The warnings of <<apple-maintenance>> before April 2027, as separately approved work.
+. WP-C3 (documentation reconciliation) and the production work are separate packages; nothing here starts them.
