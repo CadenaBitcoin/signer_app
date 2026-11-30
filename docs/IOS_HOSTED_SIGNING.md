@@ -1,6 +1,21 @@
 # iOS hosted signing: sign and verify only (Issue #71)
 
-> **Status: implemented; G2S authorization recorded (conditional); credential-free preflight done; NOT yet run with credentials.**
+> **Status reconciliation (WP-C3, 2026-11-29).** The status statements in this document were written before the iOS deliveries
+> and describe the state of that time; the text below is kept unchanged as history and as the reasoning behind the mechanisms.
+> What exists and has been exercised is stated in the [as-built overview (STA-01)](70-state/as-built.adoc): the production-identity
+> build `1.0.4 (1000035)` was signed and uploaded to internal TestFlight through the hosted workflow (authorization E, consumed and
+> withdrawn; [record](release-records/ios-1.0.4-1000035.md)); the staging build `1.0.5+10005002` and, with an inherited version,
+> `1.0.5+10005005` were signed, verified and uploaded ([delivery records](release-records/)). The authoritative current procedure for
+> staging is [IOS_STAGING_DELIVERY.md](IOS_STAGING_DELIVERY.md); the production pipeline is described in the
+> [production baseline (STA-02)](70-state/production-baseline.adoc). Where this document and those disagree, they govern.
+
+> **Status: RETIRED (Issue #171, step P9, package 5; PRD-16).** The manual workflow `ios-hosted-signing.yml` described in this document no longer exists on `development`; the automatic
+> `.github/workflows/ios-production-delivery.yml` replaces it (design: [STA-02](70-state/production-baseline.adoc)). Its signing, verification and upload steps are this workflow's, through
+> the staging delivery, and its tests are this workflow's tests moved over (`tool/test_ios_production_signing_static.sh`, `tool/test_ios_production_signing_behavior.sh`). A frozen copy
+> (`tool/fixtures/ios-hosted-signing.before-retirement.yml.txt`, blob `03d4bf70c909c840f45ee5e57518db5ca053150d`) keeps the identity that the release record `ios-1.0.4-1000035.md` names. The
+> text below is the design and history of that workflow and of the environment `ios-hosted-signing`, which the replacement uses.
+>
+> *Status when it was written:* implemented; G2S authorization recorded (conditional); credential-free preflight done; NOT yet run with credentials.
 > `.github/workflows/ios-hosted-signing.yml` can sign and verify the approved iOS 1.0.4 (1000035) build on a GitHub-hosted runner with Apple's
 > cloud-managed Distribution certificate. The CTO authorized **one** such run (**G2S**, release record sections 4.2 and 6.1, comment
 > https://github.com/CadenaBitcoin/signer_app/issues/71#issuecomment-7038341975); it becomes effective only when that record is merged on `development` and the gate passes. It **cannot sign** until the

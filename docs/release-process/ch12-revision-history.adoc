@@ -31,6 +31,18 @@ The first merge-triggered staging delivery (run 46005605593, `staging` `f31e598`
 | 4
 | 2026-11-28
 | Incorporates the CTO's chapter-by-chapter review of Chapters 2 to 11 as the authoritative architectural content. Those reviews reduced mandated mechanisms to invariants with investigations, made historical initialization acceptable through trustworthy numerical upper bounds, added the production-activation window W4 and branch-specific activation, and kept the eight-step credential sequence unchanged. Revision 4 reconciles Chapters 1 and 12 and the master index with them, applies native AsciiDoc cell styles in Chapter 2, unifies status terminology (resolved in principle) and renames this chapter to match its content.
+
+| 5
+| 2026-11-30
+| Records two CTO decisions of the production authorization gate (step P9, Issue #171): the identical application content of the promoted production commit and the accepted staging delivery (DEC-40, resolving `DP-02`) and the fail-closed gate until the acceptance policy is established (DEC-41, resolving `DP-03`). No other decision, requirement or classification changes; `UNR-06` stays open.
+
+| 6
+| 2026-11-30
+| Records two CTO decisions on the production credentials and signing environments (step P9, Issue #171): the temporary, CTO-only custody and provisioning of the production Apple credentials (DEC-42, resolving `UNR-02` in part) and the exclusive deployment branches of the two signing environments (DEC-43, resolving part of `DP-06`). Nothing else changes; `UNR-06`, `UNR-09` and the remaining parts of `UNR-02` and `DP-06` stay open.
+
+| 7
+| 2026-11-30
+| Records three CTO decisions of the final production readiness (step P9, Issue #171): the functional acceptance of a staging delivery (DEC-44, resolving `UNR-06`; superseding the fail-closed policy of DEC-41), the identity of a release and the recovery of an operational failure (DEC-45, resolving `UNR-09` for the iOS delivery) and the separation of the infrastructure activation from the first delivery (DEC-46, resolving `DP-01`), and the intended future three-artifact release architecture. Statements in other chapters that describe `UNR-06` or `UNR-09` as open, or the consumption of a build number by an authorized production promotion as unconditional, are read as superseded by DEC-44 and DEC-45. Nothing else changes.
 |===
 
 == Errata to revision 4

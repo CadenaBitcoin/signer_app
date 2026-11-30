@@ -50,37 +50,53 @@ want_p8="$(sha_of "$(printf -- '-----BEGIN PRIVATE KEY-----\n%s\n%s\n-----END PR
 want_kid="$(sha_of "$S_KID")"; want_iss="$(sha_of "$S_ISS")"
 
 # ------------------------------------------------------------------ the repositories that stand for the promoted commit
+# SYNTHETIC AUTHORIZATION DATA. Everything a fixture says about the delivery (version, Magic tag and source, APK digest, decision comment, status, pubspec floor, certificate and
+# identities) is fixed here and written by mkrepo. NOTHING is read from the real config/release/authorization/staging.record or the real pubspec.yaml, so a later authorization,
+# withdrawal or new Magic selection can never change what these cases mean (the first such coupling broke the suite after PR #165, run 46277878159). What IS taken from this
+# checkout, on purpose, is the IMPLEMENTATION under test: the gate, its parser, the bound tools and the staging workflow (their blobs are computed from the copy in the fixture).
+FX_FLOOR="1.0.5+10005002"       # pubspec.yaml of the promoted commit: the floor of the sequence
+FX_VERSION="1.0.5+10005004"     # the inherited version (the Magic build the fixture record names)
+FX_TAG="magic/$FX_VERSION"
+FX_APK_SHA="$(printf 'a%.0s' $(seq 1 64))"
+FX_COMMENT="https://github.com/CadenaBitcoin/signer_app/issues/71#issuecomment-7218186057"   # the fixture's own decision comment (state of the fake gh below)
 # Three commits, as on the real branches: the staging tip (one shared root: identical in every fixture), the Magic APK source (the application content that was built),
 # and the promoted commit (everything else, the record, and in mode `differs` a change of the application content after the APK was built).
 export GIT_AUTHOR_DATE="2026-11-29T00:00:00Z" GIT_COMMITTER_DATE="2026-11-29T00:00:00Z"
 mkrepo() { # NAME MODE(authorized|withdrawn|badblob|badversion|differs|inherited10005002|badtag) -> prints the promoted commit
   local d="$tmp/repos/$1" mode="$2" magic; mkdir -p "$d/lib"
   git -C "$d" init -q -b development; echo base > "$d/README"; git -C "$d" add -A; git -C "$d" commit -q -m "staging tip"
-  git -C "$root" show HEAD:pubspec.yaml > "$d/pubspec.yaml"; echo "app" > "$d/lib/app.dart"; git -C "$d" add -A; git -C "$d" commit -q -m "magic source"
+  printf 'name: fixture\nversion: %s\n' "$FX_FLOOR" > "$d/pubspec.yaml"; echo "app" > "$d/lib/app.dart"; git -C "$d" add -A; git -C "$d" commit -q -m "magic source"
   magic="$(git -C "$d" rev-parse HEAD)"
-  git -C "$root" archive HEAD tool .github/workflows config/release/authorization | tar -x -C "$d"
+  git -C "$root" archive HEAD tool .github/workflows | tar -x -C "$d"; mkdir -p "$d/config/release/authorization"   # the implementation only; the record is written below
   [ "$mode" != differs ] || echo "app changed after the APK was built" > "$d/lib/app.dart"
   cp "$tool" "$d/tool/apple_credentials.py"   # the checkout the tool runs from is the fixture: its gate is the one that is executed
-  rm -rf "$d/tool/test_apple_credentials.sh" "$d/tool/fixtures/apple_credentials"   # the fixtures need the tool and the gates, not the tests (whose source holds the sentinel literals)
+  rm -rf "$d/tool/test_apple_credentials.sh" "$d/tool/test_apple_credentials_production.sh" "$d/tool/fixtures/apple_credentials"   # the fixtures need the tool and the gates, not the tests (whose source holds the sentinel literals)
   local exp ver; exp="$(bash "$d/tool/check_staging_authorization.sh" --print-expected --tools-root "$d")"
-  # The Magic build 1.0.5+10005004 is INHERITED; pubspec.yaml of the promoted commit stays at its floor (1.0.5+10005002): the two differ on purpose.
-  ver="1.0.5+10005004"
+  # The Magic build FX_VERSION is INHERITED; pubspec.yaml of the promoted commit stays at its floor FX_FLOOR: the two differ on purpose.
+  ver="$FX_VERSION"
   [ "$mode" != badversion ] || ver="9.9.9+1"
-  python3 -I - "$d/config/release/authorization/staging.record" "$mode" "$ver" "$exp" "$magic" <<'PY'
+  python3 -I - "$d/config/release/authorization/staging.record" "$mode" "$ver" "$exp" "$magic" "$FX_TAG" "$FX_APK_SHA" "$FX_COMMENT" <<'PY'
 import sys
-path, mode, ver, exp, magic = sys.argv[1:6]
+path, mode, ver, exp, magic, tag, apk, comment = sys.argv[1:9]
 blobs = dict(l.split(": ", 1) for l in exp.splitlines())
-out = []
-for line in open(path).read().splitlines():
-    key = line.split(": ", 1)[0]
-    if key == "G2S-STAGING-STATUS": line = "G2S-STAGING-STATUS: " + ("WITHDRAWN" if mode == "withdrawn" else "AUTHORIZED")
-    elif key == "G2S-STAGING-VERSION": line = "G2S-STAGING-VERSION: " + ver
-    elif key == "G2S-STAGING-AUTHORIZATION": line = "G2S-STAGING-AUTHORIZATION: https://github.com/CadenaBitcoin/signer_app/issues/71#issuecomment-7218186057"   # the fixture's own comment, whatever the real record names
-    elif key == "G2S-STAGING-MAGIC-COMMIT": line = "G2S-STAGING-MAGIC-COMMIT: " + magic
-    elif key == "G2S-STAGING-MAGIC-TAG" and mode == "badtag": line = "G2S-STAGING-MAGIC-TAG: magic/1.0.5+10005003"
-    elif key in blobs: line = "%s: %s" % (key, blobs[key])
-    out.append(line)
-open(path, "w").write("\n".join(out) + "\n")
+lines = [
+    ("STATUS", "WITHDRAWN" if mode == "withdrawn" else "AUTHORIZED"),
+    ("OPERATION", "sign-verify-and-upload"),
+    ("VERSION", ver),
+    ("MAGIC-TAG", "magic/1.0.5+10005003" if mode == "badtag" else tag),
+    ("MAGIC-COMMIT", magic),
+    ("MAGIC-APK-SHA256", apk),
+    ("BUNDLE-ID", "com.app.cadenabitcoin.staging"),
+    ("TEAM-ID", "FIXTURE001"),
+    ("APP-APPLE-ID", "1000000001"),
+    ("CERT-SHA256", "b" * 64),
+    ("DLC-WALLET-SHA256", "c" * 64),
+    ("WORKFLOW-BLOB", blobs["G2S-STAGING-WORKFLOW-BLOB"]),
+    ("GATE-BLOB", blobs["G2S-STAGING-GATE-BLOB"]),
+    ("TOOL-BLOBS", blobs["G2S-STAGING-TOOL-BLOBS"]),
+    ("AUTHORIZATION", comment),
+] + [("DECISION-S%d" % i, "Decided by CadenaWizard on 2026-01-01") for i in (1, 2, 3, 4)]
+open(path, "w").write("".join("G2S-STAGING-%s: %s\n" % kv for kv in lines))
 PY
   [ "$mode" != badblob ] || echo "# a later change to a bound tool" >> "$d/tool/verify_ipa.py"
   git -C "$d" add -A && git -C "$d" commit -q -m "promoted commit ($mode)" && git -C "$d" rev-parse HEAD
@@ -110,7 +126,7 @@ now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"
 def env(branch): return {"exists": True, "reviewers": 2, "admin_bypass": False, "custom": True, "protected": False, "branches": [branch], "items": {"UNRELATED_SECRET": {"updated_at": now}}}
 state = {
   "login": "CadenaWizard", "repo": "CadenaBitcoin/signer_app",
-  "envs": {"ios-hosted-signing-stg": env("staging"), "ios-hosted-signing": env("development")},
+  "envs": {"ios-hosted-signing-stg": env("staging"), "ios-hosted-signing": env("production")},
   "repo_actions": {"UNRELATED_REPO_SECRET": {"updated_at": now}}, "repo_dependabot": {}, "org_actions": {},
   "runs": [], "refs": {"staging": tip, "development": src},
   "comments": {"7218186057": {"user": {"login": "CadenaWizard"}, "author_association": "MEMBER", "created_at": now, "updated_at": now,
@@ -264,7 +280,9 @@ reset; run check-promotion --env staging --pr 999;       rc_is 10 && has "cannot
 reset; st "s['runs'].append({'id': 5, 'status': 'in_progress', 'path': '.github/workflows/ios-staging-delivery.yml', 'html_url': 'u'})"; run check-promotion --env staging --pr 160
 rc_is 10 && has "conflicting signing-workflow run"; chk "a running delivery blocks readiness (10)" $?
 reset; st "s['runs'].append({'id': 6, 'status': 'queued', 'path': '.github/workflows/ios-hosted-signing.yml', 'html_url': 'u'})"; run check-promotion --env staging --pr 160
-rc_is 10; chk "a queued production signing run also blocks (10)" $?
+rc_is 10; chk "a queued run of the retired hosted-signing workflow (still on staging) also blocks (10)" $?
+reset; st "s['runs'].append({'id': 8, 'status': 'queued', 'path': '.github/workflows/ios-production-delivery.yml', 'html_url': 'u'})"; run check-promotion --env staging --pr 160
+rc_is 10 && has "conflicting signing-workflow run"; chk "a queued run of the production delivery workflow blocks too (10)" $?
 reset; st "s['runs'].append({'id': 7, 'status': 'in_progress', 'path': '.github/workflows/build-variants.yml', 'html_url': 'u'})"; run check-promotion --env staging --pr 160
 rc_is 0; chk "an unrelated running workflow does not block (0)" $?
 reset; st "${E_STG}[\"items\"].update({'$KID': sec()})"; run check-promotion --env staging --pr 160
@@ -295,7 +313,7 @@ rc_is 10 && has "authorization comment" && has "cannot be read"; chk "an unreada
 reset; use ok; CUR=withdrawn; run check-promotion --env staging --pr 160; CUR=ok
 rc_is 10 && has "not in the checkout this tool runs from" && ! has "RESULT: READY"; chk "a source commit that is not in the checkout the tool runs from is unverified (10), not assumed" $?
 reset; run check-promotion --env production --pr 160
-rc_is 10 && has "not defined until P9"; chk "production promotion readiness fails closed (10)" $?
+rc_is 10 && has "target branch is 'staging' (expected 'production')" && has "source is branch 'development' of this repository (expected 'staging')" && has "RESULT: NOT READY"; chk "a STAGING promotion can never satisfy PRODUCTION readiness (the pull request, the record and the gate are the production ones) (10)" $?
 
 echo "== readiness executes no candidate code"
 mkcand() { # NAME FILE MODE -> the candidate commit. MODE commit: the candidate commit changes FILE and is NOT checked out; dirty: the checked-out FILE is changed, uncommitted
@@ -320,7 +338,19 @@ for c in "candgate|tool/check_staging_authorization.sh|commit|the candidate's ow
 done
 CUR=ok; SRC="$SRC_OK"; reset; run check-promotion --env staging --pr 160
 rc_is 0 && has "no candidate file is executed"; chk "the ordinary case says which code ran: this checkout's, identical to the candidate's" $?
-! grep -E "export_commit|mkdtemp|git.*archive|cat-file.*--batch" "$tool" >/dev/null; chk "the source has no code that exports a candidate commit to disk" $?
+! grep -E "export_commit|git.*archive|cat-file.*--batch" "$tool" >/dev/null; chk "the source has no code that exports a candidate commit to disk" $?
+# The one exception, stated and bounded: the production readiness runs the delivery's own inheritance check on a SIMULATED promotion commit. That function makes two temporary
+# directories: a private object directory (it holds only the one commit object the simulation creates; the real objects are borrowed read-only) and the output directory of the
+# inheritance tool (its own text). No candidate file is ever written there; both are removed. Nowhere else may the source make a temporary directory.
+python3 -I - "$tool" <<'PY'
+import re, sys
+src = open(sys.argv[1]).read()
+m = re.search(r"^def inheritance_facts\(.*?(?=^def )", src, re.S | re.M)
+body = m.group(0) if m else ""
+outside = src.replace(body, "")
+sys.exit(0 if src.count("mkdtemp") == 2 and body.count("mkdtemp") == 2 and "mkdtemp" not in outside and body.count("rmtree") == 2 else 1)
+PY
+chk "the only temporary directories of the source are the two of the simulated-promotion check (an object directory of one synthetic commit, and the inheritance tool's text output), both removed" $?
 
 echo "== provision: dry run"
 reset; use ok; run provision --env staging --repo $REPO --pr 160 --dry-run --p8-file /nonexistent/never-opened
@@ -331,7 +361,7 @@ rc_is 0 && has "A real run would be REFUSED for this account"; chk "dry run unde
 use withdrawn; reset; run provision --env staging --repo $REPO --pr 160 --dry-run
 rc_is 10 && has "PROVISION REFUSED"; chk "dry run on a not-ready promotion is refused (10)" $?
 use ok; reset; run provision --env production --repo $REPO --pr 160 --dry-run
-rc_is 10 && has "not supported until P9"; chk "production provisioning fails closed even as a dry run (10)" $?
+rc_is 10 && has "PROVISION REFUSED" && [ "$(writes)" -eq 0 ]; chk "production provisioning of a staging promotion is refused even as a dry run (10), with no write" $?
 
 echo "== provision: refusals before anything is read or uploaded"
 reset; run provision --env staging --repo $REPO --pr 160 --source $SRC --target $TIP0 --p8-file "$P8FILE" --key-id-file "$KIDFILE" --issuer-id-file "$ISSFILE"
@@ -345,7 +375,7 @@ reset; st "s['faults']['user_forbidden']=True"
 tty -- provision --env staging --repo $REPO --pr 160 --source $SRC --target $TIP0 --p8-file "$P8FILE" --key-id-file "$KIDFILE" --issuer-id-file "$ISSFILE"
 rc_is 12 && [ "$(writes)" -eq 0 ]; chk "an unidentifiable account is refused (12)" $?
 reset; tty -- provision --env production --repo $REPO --pr 160 --source $SRC --target $TIP0 --p8-file "$P8FILE" --key-id-file "$KIDFILE" --issuer-id-file "$ISSFILE"
-rc_is 10 && has "not supported until P9" && [ "$(writes)" -eq 0 ]; chk "production provisioning is refused on a terminal too (10)" $?
+rc_is 10 && has "PROVISION REFUSED" && [ "$(writes)" -eq 0 ]; chk "production provisioning of a staging promotion is refused on a terminal too (10), with no write" $?
 reset; tty -- provision --env staging --repo $REPO --pr 160 --p8-file "$P8FILE"
 rc_is 2 && has "--source, --target"; chk "provision without the checked source and target is refused (2)" $?
 use withdrawn; reset; tty -- provision --env staging --repo $REPO --pr 160 --source $SRC --target $TIP0 --p8-file "$P8FILE" --key-id-file "$KIDFILE" --issuer-id-file "$ISSFILE"

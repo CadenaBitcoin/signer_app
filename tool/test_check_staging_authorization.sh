@@ -218,6 +218,23 @@ expect_refused "refused: the workflow cannot hand the gate the production bundle
 reset_env; HEAD_REC="$(record BUNDLE-ID=com.app.cadenabitcoin APP-APPLE-ID=6753348211)"; DEV_REC="$HEAD_REC"; scenario "$tmp/s8"; authorized
 expect_refused "refused: a record that names the production bundle and application cannot make a staging build go there" "PRODUCTION application"
 
+echo "== the legacy hosted-signing workflow is not needed (the strict parser reads records without it; Issue #171, step P9)"
+nowf="$tmp/tools_nowf"; rm -rf "$nowf"; mkdir -p "$nowf/tool" "$nowf/.github/workflows"
+cp "$root"/tool/{check_signing_authorization.sh,check_staging_authorization.sh,build_manifest.py,ipa_inspect.py,magic.py,staging_inheritance.py,validate_handover_archive.py,verify_artifact.sh,verify_build_config.sh,verify_ipa.py} "$nowf/tool/"
+cp "$root/.github/workflows/ios-staging-delivery.yml" "$nowf/.github/workflows/"
+[ ! -e "$nowf/.github/workflows/ios-hosted-signing.yml" ]; chk "the tools root of these checks holds no legacy workflow" $?
+reset_env; scenario "$tmp/n1"
+OUT="$(bash "$nowf/tool/check_staging_authorization.sh" --record "$RECFILE" --head "$HEAD_SHA" --remote "$REMOTE" --bundle-id "$BUNDLE" --team-id "$TEAM" --tools-root "$nowf" --repo "$REPO" 2>&1)"; RC=$?
+[ "$RC" -eq 0 ]; chk "the staging gate AUTHORIZES a valid promotion in a tools root without the legacy workflow" $? "$OUT"
+reset_env; HEAD_REC="$(record STATUS=WITHDRAWN)"; DEV_REC="$HEAD_REC"; scenario "$tmp/n2"
+OUT="$(bash "$nowf/tool/check_staging_authorization.sh" --record "$RECFILE" --head "$HEAD_SHA" --remote "$REMOTE" --bundle-id "$BUNDLE" --team-id "$TEAM" --tools-root "$nowf" --repo "$REPO" 2>&1)"; RC=$?
+[ "$RC" -eq 1 ] && printf '%s\n' "$OUT" | grep -F "G2S-STAGING-STATUS is 'WITHDRAWN'" >/dev/null; chk "and still REFUSES a withdrawn record there, for the same reason" $?
+reset_env; HEAD_REC="$(printf '%s\n' "$(record)" | sed 's/^G2S-STAGING-STATUS: AUTHORIZED$/ G2S-STAGING-STATUS: AUTHORIZED/')"; DEV_REC="$HEAD_REC"; scenario "$tmp/n3"
+OUT="$(bash "$nowf/tool/check_staging_authorization.sh" --record "$RECFILE" --head "$HEAD_SHA" --remote "$REMOTE" --bundle-id "$BUNDLE" --team-id "$TEAM" --tools-root "$nowf" --repo "$REPO" 2>&1)"; RC=$?
+[ "$RC" -eq 1 ] && printf '%s\n' "$OUT" | grep -F 'must appear exactly once' >/dev/null; chk "and still REFUSES a malformed record (an indented status line) there" $?
+v="$(bash "$nowf/tool/check_staging_authorization.sh" --print-field G2S-STAGING-VERSION --record "$RECFILE" --tools-root "$nowf")"; [ -n "$v" ] || v="(none)"
+bash "$nowf/tool/check_staging_authorization.sh" --print-field G2S-STAGING-VERSION --record "$root/config/release/authorization/staging.record" --tools-root "$nowf" >/dev/null 2>&1; chk "--print-field of the committed staging record works there, as the credential tool uses it" $?
+
 echo "== usage and the helper modes"
 reset_env; scenario "$tmp/s9"
 bash "$gate" --record "$RECFILE" --head notasha --remote "$REMOTE" --bundle-id "$BUNDLE" --team-id "$TEAM" --tools-root "$root" --repo "$REPO" >/dev/null 2>&1; [ $? -eq 2 ]; chk "a malformed --head is a usage error (exit 2), not an authorization" $?

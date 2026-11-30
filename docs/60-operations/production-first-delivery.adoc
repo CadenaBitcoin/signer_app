@@ -1,0 +1,128 @@
+[[prod-first-delivery]]
+= Production activation and the first iOS delivery
+:description: The procedure that leads from the merged production infrastructure to the first automatic production IPA upload: the activation (DEC-46), the acceptance and authorization (DEC-44), the credentials (DEC-42, DEC-43) and the recovery of an operational failure (DEC-45).
+
+*Status:* operational procedure. Nothing in it has been carried out. It adopts no decision of its own: it orders the decisions that are recorded in `docs/release-process/ch02-established-decisions.adoc` (`DEC-28`, `DEC-40` to `DEC-46`). The credential commands are in the xref:apple-credential-runbook.adoc#cred-runbook[Apple credential runbook]. An AI assistant takes none of the actions below that are the CTO's (the acceptance, the authorization, the GitHub setting, the credentials, the approvals and the merges).
+
+== The two operations
+
+*Activation* promotes the completed infrastructure and delivers nothing. *The first delivery* is authorized afterwards and separately. Keeping them apart is what lets both automatic workflows show that an unauthorized promotion is refused, before anything can be delivered (`DEC-46`).
+
+== Which release: `1.0.5+10005005`
+
+The staging delivery of `1.0.5+10005005` (accepted staging commit `d2d847c84a152f0fa7e40f1e6175b766eafcdd5f`, Magic tag `magic/1.0.5+10005005`, evidence `docs/release-records/evidence/staging-1.0.5-10005005/`) is **technically eligible**. Checked read-only on 2026-11-30 against the real repository with `tool/production_inheritance.py` on a simulated promotion: the staging record, the allocation tag, the committed delivery evidence and its sums, the version floor of `pubspec.yaml` and the identical application content (`lib ios flutter_plugin pubspec.yaml pubspec.lock config/build android assets`) of `development` all hold. The check found only what the CTO has not yet written: the acceptance and the authorization comments. The iOS floor of `config/release/published_versions.json` is empty, so the number is not compared with the store: the CTO confirms in App Store Connect that no build of the production application is at or above `10005005`.
+
+It stays eligible only while the application content of `development` equals that of the accepted commit. A change of application content ends that: the correction starts at development, with a new Magic build, a new staging delivery and a new acceptance (`DEC-40`, `DEC-45`).
+
+== Phase A: activation (no credential, no delivery, nothing allocated)
+
+[cols="1,6,3",options="header"]
+|===
+| Step | Action | Who
+
+| A1
+| Review and merge the pending pull requests into `development` (they change only tools, tests, documents and comments of the workflow; the application content is untouched). Both authorization records stay `WITHDRAWN`.
+| CTO and Maintainers
+
+| A2
+| State check: `python3 tool/apple_credentials.py status` and `verify --expect absent` show the three credentials absent in every scope; no signing-workflow run is queued or running.
+| Anyone with `gh`
+
+| A3
+| Promotion `development` to `staging` by a reviewed pull request with a merge commit. Expected: `ios-staging-delivery` refuses at `authorize` (staging record `WITHDRAWN`), nothing is signed or consumed.
+| Maintainers
+
+| A4
+| Promotion `staging` to `production`. Expected: `ios-production-delivery` refuses at `authorize` (production record `WITHDRAWN`); `sign` is skipped and asks for no approval; `build-variants` compiles the production variants. Keep the run as the evidence of the refusal.
+| Maintainers
+
+| A5
+| The CTO changes the deployment branch of the environment `ios-hosted-signing` from `development` to `production` (replacing it), and leaves `ios-hosted-signing-stg` on `staging` only (`DEC-43`). Then `python3 tool/apple_credentials.py status` shows both environments as expected.
+| CTO (a GitHub setting; the tool and the assistant never change it)
+|===
+
+== Phase B: acceptance, authorization and the record (credential-free)
+
+[cols="1,6,3",options="header"]
+|===
+| Step | Action | Who
+
+| B1
+| Run *iOS production archive preflight* (Actions, workflow dispatch, branch `development`, the current tip). It builds the same unsigned production archive as the delivery's `build` job and reports the hash of `Frameworks/dlc_wallet.framework/dlc_wallet`. It builds with the floor of `pubspec.yaml` and not with the inherited number; the number is not part of that binary (the staging preflights at the floor matched the deliveries at `10005002` and `10005005`), and the delivery enforces the pin before any secret is used. Take the reported value as the production pin.
+| A Maintainer or the CTO
+
+| B2
+| The CTO writes the *acceptance* as a comment on issue #54 (or #71), by the account `CadenaWizard`, and does not edit it afterwards. It is a decision of its own and comes first:
+
+`ACCEPTANCE: ACCEPTED` +
+`Staging release 1.0.5+10005005, accepted staging commit d2d847c84a15 (or more of it).` +
+`FUNCTIONAL-TESTING: <the testing performed or reviewed: a link, an issue, a document or a sentence of at least eight characters>`
+
+The infrastructure checks that this comment is authentic and names this very release. It does not judge the testing.
+| CTO
+
+| B3
+| The CTO confirms in App Store Connect that the production application exists and has no build at or above `10005005`, and reads the Apple Distribution certificate SHA-256 to be recorded (the signed IPA must carry exactly that certificate).
+| CTO (needs the Apple key; the assistant never reads it)
+
+| B4
+| The CTO writes the *authorization* as a second, later comment: version `1.0.5+10005005` and the accepted staging commit `d2d847c84a15...`, to be delivered to the production application.
+| CTO
+
+| B5
+| The reviewed record pull request on `development` sets `config/release/authorization/production.record` for this one delivery: `STATUS AUTHORIZED`, `VERSION`, `ACCEPTED-STAGING-COMMIT`, `TEAM-ID`, `APP-APPLE-ID` (`6753348211`), `CERT-SHA256`, `DLC-WALLET-SHA256` (B1), `AUTHORIZATION` (B4), `ACCEPTANCE` (B2) and the three blob lines of `bash tool/check_production_authorization.sh --print-expected --tools-root .`. No other file changes. The bound files (the workflow, the gate, the listed tools) must not change after this pull request, or the binding is stale and the record is renewed.
+| CTO and Maintainers
+|===
+
+== Phase C: the delivery (DEC-28 and DEC-42: the CTO provisions and removes the credentials)
+
+[cols="1,6,3",options="header"]
+|===
+| Step | Action | Who
+
+| C1
+| Promote `development` to `staging` again (the record change). The staging workflow refuses (its record is `WITHDRAWN`). Open the pull request `staging` into `production`; do not merge it.
+| Maintainers
+
+| C2
+| `python3 tool/apple_credentials.py check-promotion --env production --pr N` must end with `RESULT: READY`. Resolve every `FAIL`, `STATE` and `UNVERIFIED` line; the `MANUAL` lines are for the CTO.
+| CTO
+
+| C3
+| `python3 tool/apple_credentials.py provision --env production --repo CadenaBitcoin/signer_app --pr N --source SHA --target SHA --p8-file KEY.p8`, then `verify --env production --expect present --pr N --source SHA --target SHA`. The 4-hour exposure limit starts here. The CTO types the Key ID and the Issuer ID at the hidden prompts.
+| CTO, on a trusted computer, in a terminal
+
+| C4
+| The Maintainer merges the pull request (a merge commit). The workflow starts by itself: `authorize`, `inherit` and `build` run without a secret; `sign` waits for the approval of the environment `ios-hosted-signing`.
+| Maintainer
+
+| C5
+| The environment reviewer approves the deployment (the approval confirms the deployment only). The run signs, verifies and uploads the same IPA once. The upload is where it ends: no tester assignment, no App Review, no release.
+| Reviewer
+
+| C6
+| Whatever the result: `python3 tool/apple_credentials.py cleanup --env production --repo CadenaBitcoin/signer_app`, then `verify --expect absent` (`VERIFIED ABSENT`).
+| CTO
+
+| C7
+| After a successful upload: a reviewed pull request commits the delivery evidence as `docs/release-records/evidence/production-1.0.5-10005005/` (with `delivery/delivery-record.txt`), records the iOS build in `config/release/published_versions.json`, and sets the production record to `WITHDRAWN`. From then on the version can never be replaced.
+| CTO and Maintainers
+|===
+
+== Recovery of an operational failure (DEC-45)
+
+If the run fails for a reason that needs no change of the accepted application content (a lost connection, a runner failure, a deleted artifact, a missing credential or authorization, a temporary failure of an external service):
+
+. Do not use GitHub's Re-run. The gate refuses it once `production` has moved, and it could upload twice.
+. Remove the credentials and verify their absence (C6). Establish that the run has concluded: `check-promotion --env production` refuses while an earlier attempt is queued or running, and refuses an earlier attempt whose run concluded successfully (it delivered).
+. The CTO reconciles the outcome against App Store Connect. A failed run is not proof that nothing reached Apple: an upload can be interrupted after it was sent. A build that is there was delivered: go to C7.
+. If nothing was delivered, the CTO writes the *recovery statement*, a new comment of its own, unedited, naming the version and every earlier attempt (the promotion commits of the earlier `AUTHORIZED` records, at least twelve characters each):
+
+`RECOVERY: NOT-DELIVERED` +
+`Version 1.0.5+10005005; earlier attempt(s): <commit> [<commit> ...]` +
+`RECOVERY-RECONCILIATION: <how the outcome was reconciled against App Store Connect>`
+
+. The CTO writes a new authorization comment (later than the recovery statement). A reviewed record pull request adds `G2S-PRODUCTION-RECOVERY` (the statement) and the new `AUTHORIZATION`, and renews the blobs if a bound file changed. Then C1 to C7 again, for a new promotion of the same version and number.
+. If the accepted application content must change, none of this applies: the correction starts at development, with a new Magic build, a new staging delivery, a new acceptance and a new authorization.
+
+Nothing is allocated at any point. The comprehensive recovery across the IPA, the AAB and the APK is the future architecture of Chapter 2 and is not implemented.

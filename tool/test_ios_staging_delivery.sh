@@ -14,7 +14,8 @@ set -uo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 wf="${STAGING_DELIVERY_WORKFLOW:-$root/.github/workflows/ios-staging-delivery.yml}"
-prod="$root/.github/workflows/ios-hosted-signing.yml"
+# The retired manual hosted-signing workflow (PRD-16), as the frozen copy that keeps its blob identity: the reference that the staging delivery was compared with.
+prod="$root/tool/fixtures/ios-hosted-signing.before-retirement.yml.txt"
 acv="$root/.github/workflows/android-ci-validation.yml"
 pass=0; failed=0
 ok() { pass=$((pass + 1)); echo "ok   $1"; }
@@ -182,7 +183,7 @@ done
 echo "== the production workflow is untouched"
 want_blob="$(bash "$root/tool/check_signing_authorization.sh" --print-field G2S-WORKFLOW-BLOB --record "$root/docs/release-records/ios-1.0.4-1000035.md" --tools-root "$root" 2>/dev/null)"
 have_blob="$(git hash-object "$prod")"
-[ -n "$want_blob" ] && [ "$want_blob" = "$have_blob" ]; chk "ios-hosted-signing.yml is byte-identical to the blob its production release record binds ($have_blob)" $? "record names '$want_blob'"
+[ -n "$want_blob" ] && [ "$want_blob" = "$have_blob" ]; chk "the frozen copy of the retired ios-hosted-signing.yml is byte-identical to the blob its production release record binds ($have_blob)" $? "record names '$want_blob'"
 trg="$(grep -vE '^[[:space:]]*#' "$prod" | sed -n '/^on:/,/^permissions:/p' | grep -E '^  [a-z_]+:' | tr -d ' :' | tr '\n' ' ')"
 [ "$trg" = "workflow_dispatch " ]; chk "and it is still manual-only (found: $trg)" $?
 
@@ -256,12 +257,10 @@ if [ "$ver" = "1.0.5+10005004" ]; then
   [ "$st" = "WITHDRAWN" ] && grep -Fx 'G2S-STAGING-MAGIC-TAG: magic/1.0.5+10005004' "$rec" >/dev/null; chk "1.0.5+10005004 is consumed: the data file may name it only while WITHDRAWN" $?
 fi
 if [ "$ver" = "1.0.5+10005005" ]; then
-  grep -Fx 'G2S-STAGING-MAGIC-TAG: magic/1.0.5+10005005' "$rec" >/dev/null && grep -Fx 'G2S-STAGING-MAGIC-COMMIT: 080ccf84c36c9ce5dbc8bca2f96d6bb4c4c4182a' "$rec" >/dev/null && grep -Fx 'G2S-STAGING-MAGIC-APK-SHA256: 2f331070390e271416d9471a64fb537a32efd46d37df07d47454bcbe60bfd01a' "$rec" >/dev/null; chk "the record names the selected Magic build 1.0.5+10005005 (tag, source commit, APK digest)" $?
-  if [ "$st" = "AUTHORIZED" ]; then
-    [ "$(grep -cE '^G2S-STAGING-DECISION-S[1-4]: Decided by CadenaWizard on 2026-11-29$' "$rec")" -eq 4 ] && grep -Fx 'G2S-STAGING-AUTHORIZATION: https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-7257195107' "$rec" >/dev/null; chk "AUTHORIZED for 1.0.5+10005005 by the CTO's decision of 2026-11-29 (Issue #54, comment 7257195107) and no other" $?
-  else
-    ok "the record is WITHDRAWN: the build is only named, nothing is authorized"
-  fi
+  # delivered (run 46277878157) and consumed: the data file may name it only as the history of a WITHDRAWN record
+  [ "$st" = "WITHDRAWN" ] && grep -Fx 'G2S-STAGING-MAGIC-TAG: magic/1.0.5+10005005' "$rec" >/dev/null && grep -Fx 'G2S-STAGING-MAGIC-COMMIT: 080ccf84c36c9ce5dbc8bca2f96d6bb4c4c4182a' "$rec" >/dev/null && grep -Fx 'G2S-STAGING-MAGIC-APK-SHA256: 2f331070390e271416d9471a64fb537a32efd46d37df07d47454bcbe60bfd01a' "$rec" >/dev/null; chk "1.0.5+10005005 is delivered and consumed: the data file keeps it (tag, source commit, APK digest) only as history of a WITHDRAWN record" $?
+  [ -f "$root/docs/release-records/staging-delivery-1.0.5-10005005.adoc" ] && grep -F 'ba96a2e7-1f89-4ea7-8c64-3e4006533e8e' "$root/docs/release-records/staging-delivery-1.0.5-10005005.adoc" >/dev/null && grep -F 'NOT CONFIRMED' "$root/docs/release-records/staging-delivery-1.0.5-10005005.adoc" >/dev/null; chk "the durable delivery record of 1.0.5+10005005 exists, names the Apple delivery UUID and keeps the functional acceptance outstanding" $?
+  (cd "$root/docs/release-records/evidence/staging-1.0.5-10005005" && sha256sum -c SHA256SUMS.evidence.txt >/dev/null 2>&1); chk "the sealed evidence of 1.0.5+10005005 matches its checksums" $?
 fi
 adoc="$root/docs/release-records/staging-delivery-1.0.5-10005002.adoc"
 [ -f "$adoc" ]; chk "the durable delivery record exists as AsciiDoc (docs/release-records/staging-delivery-1.0.5-10005002.adoc)" $?

@@ -75,8 +75,8 @@ production
 | Branch | Role |
 |---|---|
 | `development` | GitHub default branch and normal pull-request target. The active integration branch and normal issue completion point. Ordinary issues are **Done** when accepted into it, unless the issue explicitly carries staging or production scope. It does **not** automatically produce or deploy distributable application builds. Automatic CI verification (analyze, tests) may be added later and is distinct from application builds. |
-| `staging` | Signet promotion branch. Promotion target from `development`; not a place for ordinary feature development. It is protected now. A merge triggers the compile and validation workflows (the CI validation workflows and the two-build `build-variants` workflow, [docs/RELEASE_TRIGGERS.md](docs/RELEASE_TRIGGERS.md)), which sign nothing, and the iOS staging delivery workflow. That delivery signs and uploads the separate staging application (Signet) to restricted TestFlight testing only when the reviewed staging authorization record is `AUTHORIZED` for that exact version; its signing job runs in a protected environment whose approval confirms the deployment. The record is `WITHDRAWN` otherwise. The approved target architecture changes this trigger (Magic builds the Android staging APK; the promotion delivers iOS only). What exists today and what is target is stated in the [as-built overview](docs/70-state/as-built.adoc); the policy is [docs/RELEASE_POLICY.md](docs/RELEASE_POLICY.md) section 2.3, as amended. |
-| `production` | Mainnet release branch and promotion target from `staging`. It exists and is protected. It was created at the adopted initial baseline `7b63c97` (Issue #68), the best-supported historical commit and not an exact reconstruction of the published application. A merge into it triggers the production build pipeline (Android APK, Android AAB, iOS). Today only unsigned, compile-only workflows run on a merge into `production` ([docs/RELEASE_TRIGGERS.md](docs/RELEASE_TRIGGERS.md)); iOS production signing exists only as a manually started, gated workflow whose authorization is withdrawn ([as-built overview](docs/70-state/as-built.adoc)). The intended design is that a reviewed promotion carrying the CTO's written, version-bound decision authorizes the complete production pipeline (build, retain, verify, sign, verify again, upload to the configured non-public destinations, record; [docs/RELEASE_POLICY.md](docs/RELEASE_POLICY.md) section 2.3, as amended). It is not implemented, and an actual production release needs its own explicit authorization. Automatic App Review submission and public publication are outside the configured scope; Apple's and Google's own review and acceptance still apply. Creation requirements and the promotion procedure: [docs/RELEASE_POLICY.md](docs/RELEASE_POLICY.md) section 2. |
+| `staging` | Signet promotion branch. Promotion target from `development`; not a place for ordinary feature development. It is protected now. A merge triggers the compile and validation workflows (the CI validation workflows and the two-build `build-variants` workflow, [docs/RELEASE_TRIGGERS.md](docs/RELEASE_TRIGGERS.md)), which sign nothing, and the iOS staging delivery workflow. That delivery signs and uploads the separate staging application (Signet) to restricted TestFlight testing only when the reviewed staging authorization record is `AUTHORIZED` for that exact version; its signing job runs in a protected environment whose approval confirms the deployment. The record is `WITHDRAWN` otherwise, and then the delivery workflow refuses and signs nothing; the independent validation workflows started by the same push run regardless. Since the staging cutover (step P6) the Android staging APK is not made by the promotion: it is made by Magic, a manual build on `development`, and the promotion delivers iOS only, inheriting the version of the one Magic build the authorization names (`DEC-33`, `DEC-36`, `DEC-39`; demonstrated by `1.0.5+10005005`). What exists today is stated in the [as-built overview](docs/70-state/as-built.adoc); the policy is [docs/RELEASE_POLICY.md](docs/RELEASE_POLICY.md) section 2.3, as amended. |
+| `production` | Mainnet release branch and promotion target from `staging`. It exists and is protected. It was created at the adopted initial baseline `7b63c97` (Issue #68), the best-supported historical commit and not an exact reconstruction of the published application. A merge into it triggers the production build pipeline (Android APK, Android AAB, iOS). Today only unsigned, compile-only workflows run on a merge into `production` ([docs/RELEASE_TRIGGERS.md](docs/RELEASE_TRIGGERS.md)); iOS production signing exists only as a manually started, gated workflow whose authorization is withdrawn ([as-built overview](docs/70-state/as-built.adoc)). The adopted target (`DEC-34`, `PRD-01`) is that a reviewed promotion from `staging`, carrying the CTO's written, version-bound decision that names the specifically accepted staging delivery, starts the production delivery of the Android APK, the Android AAB and the iOS application, all from one source and all carrying the inherited version ([docs/RELEASE_POLICY.md](docs/RELEASE_POLICY.md) section 2.3, as amended). That pipeline is not implemented, and an actual production release needs its own explicit authorization. Building, signing, uploading to a store and publishing are different operations, and authorization of one is not authorization of another: see *Publication terms* in section 4. Creation requirements and the promotion procedure: [docs/RELEASE_POLICY.md](docs/RELEASE_POLICY.md) section 2. |
 
 Rules for all work:
 
@@ -104,52 +104,99 @@ Promotion is a pull request between adjacent branches, merged by an authorized
 maintainer. Environment differences must be explicit and controlled, and must
 not become arbitrary source divergence.
 
-It must be possible to prove whether a staging build and a production build
-contain identical application logic. The authority is the **exact source Git
-commit SHA and build provenance**, not the displayed version number.
+It must be possible to establish whether a staging build and a production build
+were made from identical application source. The authority for that is the **exact
+source Git commit and the comparison of the application content** (different commits can
+hold identical content), recorded with the build evidence, not the displayed version
+number. A commit identity and a record identify the source a build was made from. They do
+not by themselves prove that two binaries are equivalent (byte-identical artifacts are not
+claimed), and they do not authenticate who built an artifact: a checksum or record that the
+same actor can replace proves neither (specification, Chapter 11, `FQ-05`).
 
-Known gap: today the environment is selected by constants in
-`lib/src/ui/controllers/appController.dart` (the committed values are the
-production ones). A pipeline-controlled configuration mechanism is needed so
-promotion does not require editing source. It belongs to the build and release
-pipeline work.
+The environment is selected explicitly for every build by a configuration file and a
+matching flavor (`config/build/staging.json` or `production.json`, `BuildConfig`), so
+promotion requires no source edit ([docs/BUILD_CONFIGURATION.md](docs/BUILD_CONFIGURATION.md)).
+The build number is inherited by a promotion and never allocated by it
+([docs/RELEASE_VERSIONING.md](docs/RELEASE_VERSIONING.md)).
+
+**A promotion merge is not a feature merge.** An issue branch is short-lived and is deleted
+after its merge. `development`, `staging` and `production` are long-lived: they are never
+deleted, never used as feature branches, and never deleted as a step of a promotion (the
+branch-deletion button that GitHub offers after the merge of a promotion pull request must
+not be used). A promotion pull request takes the whole of one branch into the next by merge
+commit. A merge into `staging` starts the staging delivery and consumes its version
+whatever the outcome, so it is made only at the end of the procedure of
+[docs/IOS_STAGING_DELIVERY.md](docs/IOS_STAGING_DELIVERY.md) (section 1.5).
 
 ## 4. Versions and provenance
 
-- The **production version is authoritative.**
-- Every staging build targets a defined future production version.
-- Several staging builds may exist for one target production release.
-- Staging builds need an unambiguous candidate/build identifier.
-- Every staging and production artifact must record its exact Git commit SHA.
-- Build numbers / version codes are managed monotonically.
-- **Product version, platform build number and release identifier are three
-  different things.** The product version `X.Y.Z` is the same on Android and iOS
-  for one release and is always numeric. Build numbers may differ between the
-  platforms where necessary. The release identifier names a staging candidate
-  (`vX.Y.Z-rc.N`) or a production release (`vX.Y.Z`); it is shown by the staging
-  apps and recorded in release metadata, never in Apple's numeric version fields.
-- Staging and production are different applications with different application
-  identities, backends and Bitcoin networks. The five signed artifacts, the
-  version rules, the release record and the distinction between CI validation
-  builds, pipeline builds and independent builds are defined in
-  [docs/RELEASE_POLICY.md](docs/RELEASE_POLICY.md). Signing is described in
-  [docs/RELEASE_SIGNING_ARCHITECTURE.md](docs/RELEASE_SIGNING_ARCHITECTURE.md) and
-  the order of work in
-  [docs/RELEASE_IMPLEMENTATION_PLAN.md](docs/RELEASE_IMPLEMENTATION_PLAN.md).
+The binding rules are the adopted decisions `DEC-29` to `DEC-39` of the
+[release-framework specification](docs/release-process/index.adoc); the entry point is
+[docs/RELEASE_VERSIONING.md](docs/RELEASE_VERSIONING.md), and what the repository implements
+is stated in the [as-built overview](docs/70-state/as-built.adoc). They are:
 
-Illustrative example only (not a requirement):
+- **One semantic product version `X.Y.Z`** for all platforms and environments. It is
+  changed only by a reviewed change of the version declaration (`pubspec.yaml`).
+  Staging and production are different applications with different application
+  identities, backends and Bitcoin networks; they are not different versions.
+- **One shared numerical build-number sequence** for all platforms and environments. The
+  build number encodes the version and a development revision (`XX.YY.ZZ.RRR`). There is
+  no independent platform-specific or environment-specific allocation, no override, and no
+  release-candidate counter: the `vX.Y.Z-rc.N` scheme is ended (`DEC-29`).
+- **Magic is the sole routine allocator** of new build numbers. Allocation is persistent and
+  precedes compilation. An allocated number is consumed whatever happens to the attempt and
+  is never reused (`DEC-32`).
+- **A promotion inherits and never allocates.** A promotion into `staging` inherits the
+  version of the explicitly selected, successfully published Magic build (`DEC-33`). A
+  promotion into `production` inherits the version of the specifically identified, accepted
+  staging delivery (`DEC-34`). Neither consults the development counter, selects "the
+  latest" build, or increments anything.
+- **Identity and provenance.** Every staging and production artifact records its
+  environment, version, build number and exact Git commit SHA. The commit and the build
+  evidence, not the displayed version, identify the source of an artifact and allow the
+  application content of two builds to be compared; they do not independently prove binary
+  equivalence or authenticate the build. Production artifacts originate from one approved
+  source.
+- The version rules, the release record and the distinction between CI validation builds,
+  pipeline builds and independent builds are in
+  [docs/RELEASE_POLICY.md](docs/RELEASE_POLICY.md), which the specification governs where
+  they differ. Signing is described in
+  [docs/RELEASE_SIGNING_ARCHITECTURE.md](docs/RELEASE_SIGNING_ARCHITECTURE.md) and the
+  order of work in [docs/RELEASE_IMPLEMENTATION_PLAN.md](docs/RELEASE_IMPLEMENTATION_PLAN.md)
+  (both historical).
 
-```text
-release identifier     embedded product version + build
-staging:     v1.3.0-rc.1    1.3.0 (build 1000101)
-             v1.3.0-rc.2    1.3.0 (build 1000102)
-production:  v1.3.0         1.3.0 (build 1000103)
-```
+Illustrative example of one build (an actual one, not a requirement): Magic allocated
+`1.0.5+10005005` (tag `magic/1.0.5+10005005`) and the staging promotion delivered that
+same version to the staging iOS application. Nothing in this example makes that build
+eligible for production: a production promotion would inherit it only if the CTO
+separately accepts that specific staging delivery and authorizes the production release.
 
-Every built artifact must eventually record enough to identify its environment,
-public version, build number, exact source commit, build date and
-pipeline/run identifier. The Git SHA and provenance are what prove two
-artifacts contain the same application logic.
+**Legacy implementation that remains (not a requirement).** Some validation tools and
+policy text still reflect the earlier scheme: `tool/verify_version.sh`,
+`tool/build_manifest.py` and their tests still accept `-rc.N` identifiers, and
+[docs/RELEASE_POLICY.md](docs/RELEASE_POLICY.md) sections 3.1 and 7 still describe
+platform-specific build numbers, a manual build-number advance on every merge into
+`staging` and the `-rc.N` identifier; each carries a marked note that the specification
+governs. The recorded history (release records, evidence, the archive) is not rewritten.
+Their removal belongs to steps P8 and P9.
+
+### Publication terms
+
+Four different operations are called "release" or "publication" in everyday speech. They
+are distinct, and authorization of one is never authorization of another. In particular,
+authorization to build, sign or upload an artifact is not authorization to publish it, and
+the possession of a signing credential authorizes nothing (`PRD-11`, `PRD-19`).
+
+| Operation | Adopted target | Automatic? | Authorization |
+|---|---|---|---|
+| Persistent public production APK publication (GitHub Releases) | `DEC-35`, `PRD-10`, `PRD-19`: persistent and public after the first successful publication, and only after build, verification and the production authorization; GitHub Releases is preferred, not mandated | Not decided | The production authorization; its scope is open (`UNR-01` (c), `UNR-09`) |
+| Google Play upload, submission and publication | `PRD-19`: the AAB through the approved signing and Play upload procedure | Not decided; the track, rollout and publication policy must still be established | Separate from the APK; open (`UNR-01` (c)) |
+| App Store Connect upload and TestFlight distribution | `PRD-07`, `PRD-19`: internal TestFlight is the established automated destination | Upload after the authorized promotion; tester assignment is a separate human step | The version-bound production authorization and the protected environment approval |
+| Public Apple App Store submission and publication | Outside the established automated scope (`PRD-07`) | No | A distribution policy that is not established; none may be inferred |
+
+The current implementation of each row, the decisions that are open and the authority
+that each step needs are in the
+[production baseline (STA-02)](docs/70-state/production-baseline.adoc).
 
 ## 5. Issues and completion
 
@@ -240,14 +287,13 @@ the published Google Play package in Issue #72; the signing lineage is still ope
 
 ## Pending follow-ups
 
-- Establish the production release/build semantics: the branch exists
-  (Issue #68), but its pipeline is compile-only and signing and publication are
-  not established.
+The open requirements, decisions and issues of the release work are kept in one register,
+[docs/70-state/outstanding-requirements.adoc](docs/70-state/outstanding-requirements.adoc);
+the starting point of the production pipeline is
+[docs/70-state/production-baseline.adoc](docs/70-state/production-baseline.adoc). Governance items that stay here:
+
 - Decide what to do with the legacy `main` branch.
-- Designate continuity signing custodians (no approval role).
-- Build the staging and production release pipelines (five signed artifacts), the
-  explicit pipeline-controlled build configuration, the separate staging
-  application identities and the signing infrastructure, in the order of
-  [docs/RELEASE_IMPLEMENTATION_PLAN.md](docs/RELEASE_IMPLEMENTATION_PLAN.md).
+- Designate continuity signing custodians (no approval role); this belongs to the
+  Android signing and Apple credential decisions of the register.
 - Where useful, add required CI/status checks and automated promotion-source
   verification to the branch rulesets.

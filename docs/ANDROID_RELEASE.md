@@ -8,6 +8,8 @@
 > authorization to publish. Context: [RELEASE_POLICY.md](RELEASE_POLICY.md),
 > [RELEASE_SIGNING_ARCHITECTURE.md](RELEASE_SIGNING_ARCHITECTURE.md),
 > [RELEASE_VERSIONING.md](RELEASE_VERSIONING.md), [BUILD_CONFIGURATION.md](BUILD_CONFIGURATION.md).
+>
+> **Publication terms (WP-C5).** Where this document says "website", the adopted target for the persistent public production APK is GitHub Releases (`DEC-35`, `PRD-10`), and which APK it is (the locally signed one or the Play-signed universal APK, sections 1 and 8) is the open decision `UNR-01` (c). Building and verifying an artifact, uploading the AAB to Google Play, and publishing the APK are different operations, and authorization of one is not authorization of another (`GOVERNANCE.md` section 4, _Publication terms_; the production baseline STA-02).
 
 ## 1. The signing strategy (decided, Issue #72)
 

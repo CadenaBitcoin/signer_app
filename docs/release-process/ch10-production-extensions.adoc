@@ -186,6 +186,8 @@ The delivered source must satisfy the production branch and promotion restrictio
 
 The promoted production application content must correspond to the source used for the accepted staging iOS delivery, subject to explicitly permitted environment-specific differences.
 
+*Decided (DEC-40, 2026-11-30):* no source differences are permitted; the compared application content is identical.
+
 The associated Android staging source comparison remains part of the acceptance evidence.
 
 The gate must not silently select the latest staging build or delivery.
@@ -222,6 +224,8 @@ The acceptance evidence must identify:
 * The applicable acceptance decision.
 
 The final validation requirements remain subject to UNR-06.
+
+*Decided (DEC-41, 2026-11-30):* until UNR-06 establishes them, the production gate cannot authorize.
 
 The production gate verifies the required acceptance evidence once its normative definition has been established.
 

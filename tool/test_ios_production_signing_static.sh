@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
-# Static tests of the hosted iOS signing workflow of Issue #71: .github/workflows/ios-hosted-signing.yml
-# (docs/IOS_HOSTED_SIGNING.md). They READ the file; they run nothing on macOS, contact no Apple service and start nothing
-# on GitHub.
+# Static tests of the signing, verification and upload steps of the automatic iOS PRODUCTION delivery: .github/workflows/ios-production-delivery.yml
+# (docs/IOS_HOSTED_SIGNING.md, Issues #71 and #171). They are the tests of the retired manual hosted-signing workflow (ios-hosted-signing.yml, PRD-16), moved to the
+# workflow that replaces it; the structure tests of the promotion trigger are tool/test_ios_production_delivery.sh. They READ the file; they run nothing on macOS,
+# contact no Apple service and start nothing on GitHub.
 #
-#   tool/test_ios_hosted_signing.sh
+#   tool/test_ios_production_signing_static.sh
 #
-# What they protect: the workflow must stay manual, development-only and gated by the release record; it uploads NOTHING unless the record's
+# What they protect: the workflow must stay a push to `production`, gated by the production record; it uploads NOTHING unless the record's
 # operation is sign-verify-and-upload, and then only through ONE gated step after every verification; and the two steps that hold the Apple API key
 # (export, upload) must stay small, isolated and cleaned up. Exit 0 only if every check passes.
 # (No `grep -q` at the end of a pipeline: under pipefail an early-closed pipe is a SIGPIPE failure.)
 set -uo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-wf="${HOSTED_SIGNING_WORKFLOW:-$root/.github/workflows/ios-hosted-signing.yml}"
+wf="${PRODUCTION_DELIVERY_WORKFLOW:-$root/.github/workflows/ios-production-delivery.yml}"
 pass=0; failed=0
 ok() { pass=$((pass + 1)); echo "ok   $1"; }
 bad() { failed=$((failed + 1)); echo "FAIL $1"; [ -z "${2:-}" ] || echo "     $2"; }
@@ -27,18 +28,18 @@ job_text() { printf '%s\n' "$jobs" | awk -v j="$1" '$0 ~ "^  "j":$" {f=1; next} 
 step_of() { # JOB_TEXT NAME_FRAGMENT -> the text of the step whose "- name:" line contains the fragment
   printf '%s\n' "$1" | awk -v n="$2" '/^      - name:/ {f = (index($0, n) > 0)} f'
 }
-authorize="$(job_text authorize)"; build="$(job_text build)"; sign="$(job_text sign)"
-[ -n "$authorize" ] && [ -n "$build" ] && [ -n "$sign" ]; chk "the workflow has exactly the jobs authorize, build and sign" $?
-[ "$(printf '%s\n' "$jobs" | grep -cE '^  [a-z][a-z-]*:$')" -eq 3 ]; chk "and no other job" $?
+authorize="$(job_text authorize)"; inherit="$(job_text inherit)"; build="$(job_text build)"; sign="$(job_text sign)"
+[ -n "$authorize" ] && [ -n "$inherit" ] && [ -n "$build" ] && [ -n "$sign" ]; chk "the workflow has exactly the jobs authorize, inherit, build and sign" $?
+[ "$(printf '%s\n' "$jobs" | grep -cE '^  [a-z][a-z-]*:$')" -eq 4 ]; chk "and no other job" $?
 
 # ---- triggers and permissions ----
 triggers="$(printf '%s\n' "$code" | sed -n '/^on:/,/^permissions:/p' | grep -E '^  [a-z_]+:' | tr -d ' :' | tr '\n' ' ')"
-[ "$triggers" = "workflow_dispatch " ]; chk "starts only by hand (workflow_dispatch), not on push, pull request or schedule (found: $triggers)" $?
-! printf '%s\n' "$code" | grep -E 'pull_request|workflow_run|schedule:|repository_dispatch|workflow_call' >/dev/null; chk "no pull_request, pull_request_target, workflow_run, schedule, repository_dispatch or workflow_call" $?
+[ "$triggers" = "push " ]; chk "starts only on a push, never by hand, pull request or schedule (found: $triggers)" $?
+! printf '%s\n' "$code" | grep -E 'workflow_dispatch|pull_request|workflow_run|schedule:|repository_dispatch|workflow_call' >/dev/null; chk "no workflow_dispatch, pull_request, pull_request_target, workflow_run, schedule, repository_dispatch or workflow_call" $?
 perm="$(printf '%s\n' "$code" | sed -n '/^permissions:/,/^concurrency:/p' | grep -E '^  [a-z-]+:' | tr -d ' ' | tr '\n' ' ')"
 [ "$perm" = "contents:read " ]; chk "the workflow permissions are exactly contents: read (found: $perm)" $?
 ! printf '%s\n' "$code" | grep -E '^[[:space:]]+(permissions:|id-token|contents: write|actions: write|packages:|pull-requests:|issues:|checks:|statuses:|deployments:)' | grep -v '^permissions:' >/dev/null; chk "no job widens the permissions and the OIDC token is never requested" $?
-printf '%s\n' "$code" | grep -E '^  group: ios-hosted-signing$' >/dev/null && printf '%s\n' "$code" | grep -E '^  cancel-in-progress: false$' >/dev/null; chk "one run at a time (concurrency group, never cancelled mid-signing)" $?
+printf '%s\n' "$code" | grep -E '^  group: ios-production-delivery$' >/dev/null && printf '%s\n' "$code" | grep -E '^  cancel-in-progress: false$' >/dev/null; chk "one run at a time (concurrency group, never cancelled mid-signing)" $?
 for j in build sign; do
   t="$(job_text $j)"
   printf '%s\n' "$t" | grep -E '^    runs-on: macos-15$' >/dev/null; chk "job $j runs on macos-15 (not macos-latest)" $?
@@ -50,8 +51,8 @@ printf '%s\n' "$authorize" | grep -E '^    runs-on: ubuntu-latest$' >/dev/null &
 # ---- actions, inputs ----
 bad_uses="$(printf '%s\n' "$code" | grep -E '^[[:space:]]*-?[[:space:]]*uses:' | grep -vE '@[0-9a-f]{40}( |$)' || true)"
 [ -z "$bad_uses" ]; chk "every action is pinned to a full commit SHA" $?
-loose="$(printf '%s\n' "$code" | grep -E '\$\{\{[[:space:]]*(inputs|github\.event\.inputs)' | grep -vE '^[[:space:]]+[A-Z][A-Z0-9_]*: \$\{\{ inputs\.[a-z0-9_]+ \}\}$' | grep -vE '^[[:space:]]+ref: \$\{\{ inputs\.approved_sha \}\}$' || true)"
-[ -z "$loose" ]; chk "workflow inputs reach the shell only through env variables (the one other use is a validated checkout ref)" $? "$loose"
+loose="$(printf '%s\n' "$code" | grep -E '\$\{\{[[:space:]]*(inputs|github\.event\.inputs)' || true)"
+[ -z "$loose" ]; chk "the workflow takes no input of any kind (no version, commit or build number can be typed)" $? "$loose"
 ! printf '%s\n' "$code" | grep -E 'github\.event\.(pull_request|head_commit|comment|issue|review)|github\.head_ref' >/dev/null; chk "no attacker-controllable event field is used" $?
 ! printf '%s\n' "$code" | grep -E -- '--build-name|--build-number' >/dev/null; chk "no version override of any kind" $?
 
@@ -69,13 +70,13 @@ secret_step="$(printf '%s\n' "$sign" | awk -v n="      - name: $step_name" '$0==
 [ "$(printf '%s\n' "$secret_step" | grep -c 'secrets\.')" -eq 3 ]; chk "all three secrets are in that step, at step level (env) and nowhere else" $?
 printf '%s\n' "$sign" | grep -E '^    environment: ios-hosted-signing$' >/dev/null; chk "the signing job uses the protected environment ios-hosted-signing" $?
 [ "$(printf '%s\n' "$code" | grep -c 'environment:')" -eq 1 ]; chk "and it is the only job with an environment" $?
-printf '%s\n' "$sign" | grep -E "^    if: needs\.authorize\.outputs\.authorized == 'true'$" >/dev/null && printf '%s\n' "$sign" | grep -E '^    needs: \[authorize, build\]$' >/dev/null; chk "the signing job runs only when the authorize job said yes, after the build" $?
-printf '%s\n' "$code" | grep -F '"$GITHUB_REF" != "refs/heads/development"' >/dev/null && printf '%s\n' "$sign" | grep -F '"$GITHUB_REF" = "refs/heads/development"' >/dev/null; chk "both gates refuse any ref other than refs/heads/development" $?
+printf '%s\n' "$sign" | grep -E "^    if: needs\.authorize\.outputs\.authorized == 'true'$" >/dev/null && printf '%s\n' "$sign" | grep -E '^    needs: \[authorize, inherit, build\]$' >/dev/null; chk "the signing job runs only when the authorize job said yes, after the inheritance and the build" $?
+printf '%s\n' "$authorize" | grep -F '"$GITHUB_REF" != "refs/heads/production"' >/dev/null && printf '%s\n' "$sign" | grep -F '"$GITHUB_REF" = "refs/heads/production"' >/dev/null; chk "both the authorize job and the signing job refuse any ref other than refs/heads/production" $?
 # ordering inside the signing job: the re-check of the authorization precedes the secret step
-l_gate="$(printf '%s\n' "$sign" | grep -n 'check_signing_authorization.sh' | head -1 | cut -d: -f1)"
+l_gate="$(printf '%s\n' "$sign" | grep -n 'check_production_authorization.sh' | head -1 | cut -d: -f1)"
 l_sec="$(printf '%s\n' "$sign" | grep -n 'secrets\.' | head -1 | cut -d: -f1)"
 [ -n "$l_gate" ] && [ -n "$l_sec" ] && [ "$l_gate" -lt "$l_sec" ]; chk "the authorization is re-checked before the first secret reference" $?
-printf '%s\n' "$authorize" | grep 'check_signing_authorization.sh' >/dev/null; chk "the authorize job runs tool/check_signing_authorization.sh" $?
+printf '%s\n' "$authorize" | grep 'check_production_authorization.sh' >/dev/null; chk "the authorize job runs tool/check_production_authorization.sh" $?
 # the step content
 ss() { printf '%s\n' "$secret_step" | grep -E -- "$1" >/dev/null; }
 ss '^          umask 077$' && ss 'chmod 600 "\$KEYFILE"'; chk "the key file is created with umask 077 and mode 600" $?
@@ -87,10 +88,10 @@ ss '<key>destination</key><string>export</string>' && ! ss '<string>upload</stri
 ss '<key>manageAppVersionAndBuildNumber</key><false/>' && ss '<key>testFlightInternalTestingOnly</key><false/>'; chk "Xcode may not manage the build number, and the build is not 'TestFlight Internal Only' (D9)" $?
 ! ss 'signingCertificate|provisioningProfiles|signingStyle</key><string>manual'; chk "no manual certificate or profile is named in the export options" $?
 ss 'redact\.py' && ss '\[REDACTED\]'; chk "everything kept from the step passes through the redaction filter" $?
-ss '^          unset APPLE_API_KEY_P8$' && ss 'env -u APPLE_API_KEY_P8 -u APPLE_API_KEY_ID -u APPLE_API_ISSUER_ID'; chk "the key text leaves the environment before xcodebuild, and no secret is in xcodebuild's environment (behaviour: test_ios_hosted_signing_behavior.sh)" $?
+ss '^          unset APPLE_API_KEY_P8$' && ss 'env -u APPLE_API_KEY_P8 -u APPLE_API_KEY_ID -u APPLE_API_ISSUER_ID'; chk "the key text leaves the environment before xcodebuild, and no secret is in xcodebuild's environment (behaviour: test_ios_production_signing_behavior.sh)" $?
 l_unset="$(printf '%s\n' "$secret_step" | grep -n '^          unset APPLE_API_KEY_P8$' | head -1 | cut -d: -f1)"; l_chmod="$(printf '%s\n' "$secret_step" | grep -n '^          chmod 600 "\$KEYFILE"$' | head -1 | cut -d: -f1)"; l_print="$(printf '%s\n' "$secret_step" | grep -n 'printf .%s.n. "\$APPLE_API_KEY_P8"' | head -1 | cut -d: -f1)"
 [ -n "$l_unset" ] && [ -n "$l_chmod" ] && [ -n "$l_print" ] && [ "$l_print" -lt "$l_unset" ] && [ "$l_unset" -lt "$l_chmod" ]; chk "the key text is unset right after it is written and BEFORE any other process starts (chmod included)" $?
-ss 'eyJ' && ss '\(bearer\|authorization'; chk "the redaction filter knows JWT-shaped and bearer tokens (behaviour: test_ios_hosted_signing_behavior.sh)" $?
+ss 'eyJ' && ss '\(bearer\|authorization'; chk "the redaction filter knows JWT-shaped and bearer tokens (behaviour: test_ios_production_signing_behavior.sh)" $?
 ss '^          set \+e$'; chk "the credential step does not run under errexit (a failing xcodebuild must still leave redacted evidence)" $?
 ! ss 'xcodebuild .*\| *tee|echo .*APPLE_API|printf .*APPLE_API_KEY_ID|set -x|set -[a-z]*x'; chk "the step prints neither the secrets nor an unredacted xcodebuild log, and does not trace" $?
 [ "$(printf '%s\n' "$sign" | grep -cE '^[[:space:]]+xcodebuild -exportArchive')" -eq 1 ] && [ "$(printf '%s\n' "$secret_step" | grep -cE '^[[:space:]]+xcodebuild -exportArchive')" -eq 1 ]; chk "xcodebuild -exportArchive runs once, in the secret step only" $?
@@ -112,23 +113,23 @@ printf '%s\n' "$sign" | grep -E 'sha256|shasum' >/dev/null && printf '%s\n' "$si
 # ---- the hand-over from the build job is validated before and after extraction, and no code of it runs ----
 printf '%s\n' "$sign" | grep -F 'validate_handover_archive.py list' >/dev/null && printf '%s\n' "$sign" | grep -F 'validate_handover_archive.py tree' >/dev/null; chk "the archive is validated before and after extraction by tool/validate_handover_archive.py" $?
 ! printf '%s\n' "$sign" | grep -E 'approved/tool|bash approved|python3? .*approved/|cd approved' >/dev/null; chk "no script of the approved commit is executed in the signing job" $?
-printf '%s\n' "$sign" | grep -F 'name: Enforce the authorized dlc_wallet framework hash (no secret yet)' >/dev/null && printf '%s\n' "$sign" | grep -F -- '--print-field G2S-DLC-WALLET-SHA256' >/dev/null && printf '%s\n' "$sign" | grep -F '[ "$actual" != "$authorized" ]' >/dev/null; chk "the archive's dlc_wallet binary is compared with the authorized hash before the secret step (behaviour: test_ios_hosted_signing_behavior.sh)" $?
+printf '%s\n' "$sign" | grep -F 'name: Enforce the authorized dlc_wallet framework hash (no secret yet)' >/dev/null && printf '%s\n' "$sign" | grep -F -- '--print-field G2S-PRODUCTION-DLC-WALLET-SHA256' >/dev/null && printf '%s\n' "$sign" | grep -F '[ "$actual" != "$authorized" ]' >/dev/null; chk "the archive's dlc_wallet binary is compared with the authorized hash before the secret step (behaviour: test_ios_production_signing_behavior.sh)" $?
 printf '%s\n' "$sign" | grep -F -- '--repo "$VERIFIER_REPO"' >/dev/null; chk "the verifier's repository view is the assembled one (script of this commit, pubspec of the approved commit as data)" $?
-printf '%s\n' "$code" | grep -F 'git ls-remote' >/dev/null && ! printf '%s\n' "$code" | grep -E 'git ls-remote .*(push|--heads .*://[^e])' >/dev/null; chk "the current tip of development is read with git ls-remote (stale-run check)" $?
+printf '%s\n' "$authorize" | grep -F -- '--remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"' >/dev/null && printf '%s\n' "$sign" | grep -F -- '--remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"' >/dev/null && ! printf '%s\n' "$code" | grep -E 'git ls-remote' >/dev/null; chk "the live tips of production, staging and development are read by the gate from the repository's own URL (the stale-run check lives in the gate; nothing else reads a remote)" $?
 
 # ---- nothing is uploaded, nothing is released ----
 # ONLY the approved upload steps may name Apple's upload tool; every other line of the workflow stays free of it, and nothing anywhere may use another route.
 up_names=('Probe Apple' 'Re-check the upload authorization' 'Validate and upload the verified IPA')
 rest="$(printf '%s\n' "$code" | awk -v a="${up_names[0]}" -v b="${up_names[1]}" -v c="${up_names[2]}" '/^      - name:/ { skip = (index($0, a) > 0 || index($0, b) > 0 || index($0, c) > 0) } !skip')"
-! printf '%s\n' "$rest" | grep -iE 'altool|iTMSTransporter|Transporter\.app|--upload|upload-app|upload-package|validate-app|api\.appstoreconnect|appstoreconnect\.apple|reviewSubmissions|betaAppReview|submitForReview|fastlane|pilot|deliver' >/dev/null; chk "outside the three approved upload steps: no upload, validation, review, TestFlight or App Store Connect call of any kind" $?
-! printf '%s\n' "$code" | grep -iE 'iTMSTransporter|Transporter\.app|api\.appstoreconnect|appstoreconnect\.apple|reviewSubmissions|betaAppReview|submitForReview|fastlane|pilot|deliver|<string>upload</string>|destination.*upload' >/dev/null; chk "nowhere: no Transporter, no direct App Store Connect API call, no review or tester call, no export destination upload" $?
+! printf '%s\n' "$rest" | grep -iE 'altool|iTMSTransporter|Transporter\.app|--upload|upload-app|upload-package|validate-app|api\.appstoreconnect|appstoreconnect\.apple|reviewSubmissions|betaAppReview|submitForReview|fastlane|pilot|(^|[^A-Za-z])deliver([^A-Za-z]|$)' >/dev/null; chk "outside the three approved upload steps: no upload, validation, review, TestFlight or App Store Connect call of any kind" $?
+! printf '%s\n' "$code" | grep -iE 'iTMSTransporter|Transporter\.app|api\.appstoreconnect|appstoreconnect\.apple|reviewSubmissions|betaAppReview|submitForReview|fastlane|pilot|(^|[^A-Za-z])deliver([^A-Za-z]|$)|<string>upload</string>|destination.*upload' >/dev/null; chk "nowhere: no Transporter, no direct App Store Connect API call, no review or tester call, no export destination upload" $?
 probe_step="$(step_of "$sign" 'Probe Apple')"; pre_step="$(step_of "$sign" 'Re-check the upload authorization')"; up_step="$(step_of "$sign" 'Validate and upload the verified IPA')"
 [ "$(printf '%s\n' "$sign" | grep -cE '^      - name: (Probe Apple|Re-check the upload authorization|Validate and upload the verified IPA)')" -eq 3 ] && [ -n "$probe_step" ] && [ -n "$pre_step" ] && [ -n "$up_step" ]; chk "upload: the signing job has exactly one probe step, one pre-check step and one upload step" $?
 [ "$(printf '%s\n' "$up_step" | grep -c -- '--upload-package')" -eq 1 ] && [ "$(printf '%s\n' "$up_step" | grep -c -- '--upload-app')" -eq 1 ] && [ "$(printf '%s\n' "$rest" | grep -c -- '--upload-')" -eq 0 ]; chk "upload: the upload command appears once per interface (package, legacy), both in the upload step only" $?
 [ "$(printf '%s\n' "$code" | grep -c 'altool')" -eq "$(printf '%s\n' "$probe_step" "$up_step" | grep -c 'altool')" ]; chk "upload: altool is named only in the probe and the upload step" $?
 [ "$(printf '%s\n' "$probe_step" | grep -cE "^        if: needs\.authorize\.outputs\.upload_authorized == 'true'$")" -eq 1 ] && [ "$(printf '%s\n' "$pre_step" | grep -cE "^        if: needs\.authorize\.outputs\.upload_authorized == 'true'$")" -eq 1 ] && [ "$(printf '%s\n' "$up_step" | grep -cE "^        if: needs\.authorize\.outputs\.upload_authorized == 'true'$")" -eq 1 ]; chk "upload: the probe, the pre-check and the upload run only when the authorize job said upload_authorized" $?
 ! printf '%s\n%s\n%s\n' "$probe_step" "$pre_step" "$up_step" | grep -E 'always\(\)|failure\(\)|cancelled\(\)|continue-on-error|success\(\) *\|\|' >/dev/null; chk "upload: none of them can run after a failed step (no always(), failure(), cancelled() or continue-on-error): a failed verification means no upload" $?
-printf '%s\n' "$authorize" | grep -F 'upload_authorized: ${{ steps.gate.outputs.upload_authorized }}' >/dev/null && printf '%s\n' "$authorize" | grep -F -- '--print-field G2S-OPERATION' >/dev/null && printf '%s\n' "$authorize" | grep -F '[ "$op" = "sign-verify-and-upload" ] && upload_authorized=true' >/dev/null; chk "upload: the authorize job grants the upload only when the gate passed AND the record's operation is sign-verify-and-upload" $?
+printf '%s\n' "$authorize" | grep -F 'upload_authorized: ${{ steps.gate.outputs.upload_authorized }}' >/dev/null && printf '%s\n' "$authorize" | grep -F -- '--print-field G2S-PRODUCTION-OPERATION' >/dev/null && printf '%s\n' "$authorize" | grep -F '[ "$op" = "sign-verify-and-upload" ] && upload_authorized=true' >/dev/null; chk "upload: the authorize job grants the upload only when the gate passed AND the record's operation is sign-verify-and-upload" $?
 ! printf '%s\n%s\n' "$probe_step" "$pre_step" | grep -E 'secrets\.|APPLE_API|\.p8|keychain' >/dev/null; chk "upload: the probe and the pre-check hold no secret and touch no key" $?
 [ "$(printf '%s\n' "$up_step" | grep -c 'secrets\.')" -eq 3 ] && ! printf '%s\n' "$secret_step" | grep -F 'altool' >/dev/null; chk "upload: the three secrets are in the upload step, and the export step does not upload" $?
 us() { printf '%s\n' "$up_step" | grep -E -- "$1" >/dev/null; }
@@ -148,7 +149,7 @@ l_sha2="$(printf '%s\n' "$up_step" | grep -n '!= "\$UPLOAD_IPA_SHA256"' | head -
 up_sh="$(printf '%s\n' "$up_step" | awk '/<<.PY.$/ {skip=1; next} /^          PY$/ {skip=0; next} !skip')"   # the shell of the step, without its embedded python filter
 ! printf '%s\n' "$up_sh" | grep -E '^[[:space:]]*(for [A-Za-z_]+ in |while |until )|(^|[[:space:];])(sleep|retry)[[:space:]]' >/dev/null; chk "upload: no loop, no retry, no sleep (a failed upload is reported, never repeated)" $?
 us 'IPA changed since it was re-checked' && printf '%s\n' "$pre_step" | grep -F 'ipa_sha256_after_export' >/dev/null && printf '%s\n' "$pre_step" | grep -F 'ipa_sha256_after_verification' >/dev/null && printf '%s\n' "$pre_step" | grep -F '"$now" = "$exported" ] && [ "$now" = "$verified"' >/dev/null; chk "upload: the file uploaded is the file exported and verified (its digest is compared with the export's, the verification's and, again, just before the upload)" $?
-printf '%s\n' "$pre_step" | grep -F 'git ls-remote' >/dev/null && printf '%s\n' "$pre_step" | grep -F 'check_signing_authorization.sh --record' >/dev/null && printf '%s\n' "$pre_step" | grep -F '[ "$op" = "sign-verify-and-upload" ]' >/dev/null && printf '%s\n' "$pre_step" | grep -F -- '--development-tip "$tip"' >/dev/null; chk "upload: the authorization (and the operation) is read again right before the upload with the live tip of development" $?
+printf '%s\n' "$pre_step" | grep -F 'check_production_authorization.sh --record' >/dev/null && printf '%s\n' "$pre_step" | grep -F -- '--head "$GITHUB_SHA" --remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"' >/dev/null && printf '%s\n' "$pre_step" | grep -F '[ "$op" = "sign-verify-and-upload" ]' >/dev/null; chk "upload: the authorization (and the operation) is read again right before the upload, by the gate, against the live tips of production and development" $?
 l_v7u="$(printf '%s\n' "$sign" | grep -n 'verify_ipa.py verify production' | head -1 | cut -d: -f1)"; l_v9u="$(printf '%s\n' "$sign" | grep -n 'name: Native library identity' | head -1 | cut -d: -f1)"; l_dgu="$(printf '%s\n' "$sign" | grep -n 'name: Fix the IPA digest again' | head -1 | cut -d: -f1)"
 l_pre="$(printf '%s\n' "$sign" | grep -n 'name: Re-check the upload authorization' | head -1 | cut -d: -f1)"; l_up="$(printf '%s\n' "$sign" | grep -n 'name: Validate and upload the verified IPA' | head -1 | cut -d: -f1)"; l_exp="$(printf '%s\n' "$sign" | grep -n 'name: Export and sign' | head -1 | cut -d: -f1)"; l_probe="$(printf '%s\n' "$sign" | grep -n 'name: Probe Apple' | head -1 | cut -d: -f1)"
 l_k2="$(printf '%s\n' "$sign" | grep -n 'name: Check again that no key file remains' | head -1 | cut -d: -f1)"; l_seal2="$(printf '%s\n' "$sign" | grep -n 'name: Seal the evidence' | head -1 | cut -d: -f1)"
@@ -157,16 +158,16 @@ l_k2="$(printf '%s\n' "$sign" | grep -n 'name: Check again that no key file rema
 [ -n "$l_k2" ] && [ -n "$l_seal2" ] && [ "$l_up" -lt "$l_k2" ] && [ "$l_k2" -lt "$l_seal2" ] && printf '%s\n' "$(step_of "$sign" 'Check again that no key file remains')" | grep -E '^        if: always\(\)$' >/dev/null; chk "upload: a step that always runs checks again, after the upload, that no key file remains" $?
 k2step="$(step_of "$sign" 'Check again that no key file remains')"
 ! printf '%s\n' "$k2step" | grep -E 'echo[^|]*\$\{?left|::error::[^"]*\$\{?left|rm -P -f \$left *$|rm -rf [^>]*$' >/dev/null && printf '%s\n' "$k2step" | grep -F 'rm -P -f $left >/dev/null 2>&1 || rm -f $left >/dev/null 2>&1' >/dev/null; chk "upload: the final key-file check never prints a key file's name (it names the key ID): not in its error, and the removal commands' own messages are discarded" $?
-grep -F 'APP_APPLE_ID: "6753348211"' "$wf" >/dev/null; chk "constant APP_APPLE_ID is the production App Store Connect record of the release record (section 5 item 2)" $?
+! printf '%s\n' "$code" | grep -E '^  APP_APPLE_ID:' >/dev/null && printf '%s\n' "$pre_step" | grep -F 'app_apple_id="$(bash tools/tool/check_production_authorization.sh --print-field G2S-PRODUCTION-APP-APPLE-ID' >/dev/null && grep -F '6753348211' "$root/tool/check_production_authorization.sh" >/dev/null; chk "the App Store Connect application is read from the production record right before the upload, and the gate fixes it to the production application 6753348211 (it is no constant of the workflow)" $?
 ! printf '%s\n' "$code" | grep -E 'gh (release|api|pr|issue)|curl |wget |git (push|commit|tag)|actions/create-release|softprops' >/dev/null; chk "no release, tag, push, API or network download command" $?
-bad_paths="$(printf '%s\n' "$code" | grep -E '^[[:space:]]+path: ' | sed 's/^[[:space:]]*path: //' | grep -vxE 'evidence/|handover|handover/Runner\.xcarchive\.tar|tools|approved' || true)"
+bad_paths="$(printf '%s\n' "$code" | grep -E '^[[:space:]]+path: ' | sed 's/^[[:space:]]*path: //' | grep -vxE 'evidence/|evidence/inheritance|inheritance/|handover|handover/Runner\.xcarchive\.tar|tools|approved' || true)"
 [ -z "$bad_paths" ]; chk "every artifact or checkout path is evidence/, the unsigned tar, or a checkout directory" $? "$bad_paths"
 ! printf '%s\n' "$code" | grep -E '^[[:space:]]+path:.*(\.ipa|export|RUNNER_TEMP|\.p8|\.p12|mobileprovision|keychain)' >/dev/null; chk "no artifact path can reach the IPA, the export directory, a key, a profile or a keychain" $?
-[ "$(printf '%s\n' "$code" | grep -c 'uses: actions/upload-artifact@')" -eq 3 ] && ! printf '%s\n' "$sign" | grep -E 'path: .*(handover|Runner)' | grep -A0 upload >/dev/null; chk "three artifacts only: the unsigned tar (1 day), the build evidence and the signing evidence" $?
-printf '%s\n' "$build" | grep -B1 -A4 'name: ios-hosted-unsigned-archive_' | grep -F 'retention-days: 1' >/dev/null; chk "the unsigned archive is kept one day" $?
+[ "$(printf '%s\n' "$code" | grep -c 'uses: actions/upload-artifact@')" -eq 4 ] && ! printf '%s\n' "$sign" | grep -E 'path: .*(handover|Runner)' | grep -A0 upload >/dev/null; chk "four artifacts only: the unsigned tar (1 day), the inheritance evidence, the build evidence and the signing evidence (all text)" $?
+printf '%s\n' "$build" | grep -B1 -A4 'name: ios-production-unsigned-archive_' | grep -F 'retention-days: 1' >/dev/null; chk "the unsigned archive is kept one day" $?
 printf '%s\n' "$sign" | grep -F 'PRIVATE KEY|BEGIN PKCS7|eyJ' >/dev/null && printf '%s\n' "$sign" | grep -F 'refusing to keep them' >/dev/null; chk "the signing evidence is scanned for key material and JWT-shaped tokens and kept as text only" $?
 ustep="$(step_of "$sign" 'Upload the text evidence')"
-printf '%s\n' "$ustep" | grep -E '^        if: always\(\)$' >/dev/null && printf '%s\n' "$ustep" | grep -F 'name: ios-hosted-signing-evidence_' >/dev/null; chk "the evidence is uploaded even after a failed step" $?
+printf '%s\n' "$ustep" | grep -E '^        if: always\(\)$' >/dev/null && printf '%s\n' "$ustep" | grep -F 'name: ios-production-delivery-evidence_' >/dev/null; chk "the evidence is uploaded even after a failed step" $?
 
 # ---- Phase 7C: the V8 and DER evidence capture. Read-only, no secret, no signal of its own: it must not become a way to change a verdict ----
 cstep="$(step_of "$sign" 'Capture the Info.plist and DER entitlements evidence')"
@@ -195,11 +196,11 @@ l_clean="$(printf '%s\n' "$secret_step" | grep -n '^          cleanup$' | tail -
 [ -n "$l_find" ] && [ -n "$l_clean" ] && [ "$l_find" -lt "$l_clean" ]; chk "packaging log: the redaction runs while the key file still exists (before the cleanup)" $?
 
 # ---- the build job keeps the existing controls ----
-for needle in 'Verify the source (SHA, production ancestry, reviewed content, clean tree, version)' 'tool/verify_build_config.sh verify' 'tool/verify_version.sh' 'EXPECTED_RUST_LIB_SHA256' 'tool/verify_artifact.sh ios' 'tool/check_build_drift.sh' 'flutter pub get --enforce-lockfile' 'flutter build ipa --release --no-codesign'; do
+for needle in 'Verify the source (the promotion commit, clean tree, the floor of the inherited version)' 'tool/verify_build_config.sh verify' 'tool/verify_version.sh' 'EXPECTED_RUST_LIB_SHA256' 'tool/verify_artifact.sh ios' 'tool/check_build_drift.sh' 'flutter pub get --enforce-lockfile' 'flutter build ipa --release --no-codesign'; do
   printf '%s\n' "$build" | grep -F -- "$needle" >/dev/null; chk "build job keeps: $needle" $?
 done
 [ "$(printf '%s\n' "$build" | grep -cE '^[[:space:]]+flutter build ')" -eq 1 ]; chk "the build job compiles once (one flutter build command)" $?
-printf '%s\n' "$build" | grep -F 'ref: ${{ inputs.approved_sha }}' >/dev/null && printf '%s\n' "$build" | grep -F 'persist-credentials: false' >/dev/null; chk "the build checks out exactly the approved commit, without credentials" $?
+printf '%s\n' "$build" | grep -F 'ref: ${{ github.sha }}' >/dev/null && printf '%s\n' "$build" | grep -F 'persist-credentials: false' >/dev/null; chk "the build checks out exactly the promotion commit, without credentials" $?
 [ "$(printf '%s\n' "$code" | grep -c 'persist-credentials: false')" -eq "$(printf '%s\n' "$code" | grep -c 'uses: actions/checkout@')" ]; chk "every checkout drops the token (persist-credentials: false)" $?
 # the pins must equal those of the iOS validation workflow
 for key in XCODE_APP EXPECTED_XCODE EXPECTED_MIN_SDK_MAJOR EXPECTED_COCOAPODS EXPECTED_FLUTTER EXPECTED_FLUTTER_REVISION EXPECTED_DART EXPECTED_RUST_LIB_SHA256; do
@@ -212,11 +213,11 @@ for kv in 'BUNDLE_ID: com.app.cadenabitcoin' 'TEAM_ID: D65458CPDP' 'BUILD_ENV: p
 grep -F 'D65458CPDP' "$root/ios/Runner.xcodeproj/project.pbxproj" >/dev/null; chk "the team ID equals DEVELOPMENT_TEAM of the Xcode project" $?
 
 # ---- statements the file must make ----
-grep -F 'sign and verify ONLY' "$wf" >/dev/null && grep -F 'NOT an upload' "$wf" >/dev/null; chk "the header says sign-and-verify only and not an upload" $?
-grep -F 'not an Apple approval' "$wf" >/dev/null; chk "it says a green run is not an Apple approval" $?
+grep -F 'the upload is where it ends' "$wf" >/dev/null && grep -F 'assign testers, submit for App Review or release to the App Store' "$wf" >/dev/null; chk "the header says the upload is where it ends: no tester assignment, no App Review, no release" $?
+grep -F 'Not a release' "$wf" >/dev/null && grep -F 'does not replace the authorization record' "$wf" >/dev/null; chk "it says it is not a release and that the approval does not replace the authorization record" $?
 
 # ---- supporting files, and every embedded shell block parses ----
-[ -x "$root/tool/check_signing_authorization.sh" ]; chk "tool/check_signing_authorization.sh exists and is executable" $?
+[ -x "$root/tool/check_production_authorization.sh" ]; chk "tool/check_production_authorization.sh exists and is executable" $?
 [ -f "$root/docs/IOS_HOSTED_SIGNING.md" ]; chk "docs/IOS_HOSTED_SIGNING.md exists" $?
 if python3 -c 'import yaml' 2>/dev/null; then
   out="$(python3 -I - "$wf" <<'PY'
@@ -243,5 +244,5 @@ else
 fi
 
 echo
-echo "test_ios_hosted_signing: $pass passed, $failed failed"
+echo "test_ios_production_signing_static: $pass passed, $failed failed"
 [ "$failed" -eq 0 ]

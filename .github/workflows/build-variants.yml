@@ -170,17 +170,20 @@ jobs:
       - name: Test the required-reason scan (both nm -u layouts)
         run: tool/test_required_reason_scan.sh
 
-      # The hosted iOS signing workflow (Issue #71, docs/IOS_HOSTED_SIGNING.md): its authorization gate and its static
-      # invariants (manual, development-only, no upload, one secret-holding step). Nothing here signs or contacts Apple.
-      - name: Test the hosted signing authorization gate and workflow invariants
+      # The strict record parser and the signing steps of the iOS production delivery (Issues #71, #171, docs/IOS_HOSTED_SIGNING.md): the parser's gate and the static invariants
+      # (push to production only, one secret-holding step each for export and upload). Nothing here signs or contacts Apple.
+      - name: Test the record parser and the production delivery's signing-step invariants
         run: |
           tool/test_check_signing_authorization.sh
-          tool/test_ios_hosted_signing.sh
+          tool/test_ios_production_signing_static.sh
 
       # The local operator tool for the three temporary Apple credentials (WP-A1, docs/60-operations/apple-credential-runbook.adoc). Credential-free:
       # a stand-in for `gh`, synthetic values and throwaway git repositories. Nothing here holds a credential or contacts GitHub or Apple.
       - name: Test the Apple credential operator tool
         run: tool/test_apple_credentials.sh
+
+      - name: Test the Apple credential operator tool, production side
+        run: tool/test_apple_credentials_production.sh
 
       # The Android release signing and verification (Issue #72), credential-free: the static
       # checks of android/app/build.gradle.kts and the ledgers, the verifier's ELF and fingerprint

@@ -252,7 +252,7 @@ t("no workflow has a tag filter", not any("tags" in (on(d).get("push") or {}) or
 pushes = {n: (on(d).get("push") or {}).get("branches") for n, d in docs.items() if "push" in on(d)}
 t("every push trigger names its branches, and none names development", all(isinstance(b, list) and "development" not in b for b in pushes.values()), pushes)
 t("a merge into development starts nothing in Magic or in any delivery workflow", all(("development" not in (b or [])) for b in pushes.values()) and "push" not in on(docs["magic.yml"]))
-t("the delivery workflows are unchanged in their triggers: push to staging only", pushes.get("ios-staging-delivery.yml") == ["staging"] and on(docs["ios-hosted-signing.yml"]).keys() == {"workflow_dispatch"})
+t("the delivery workflows start only on a push: staging for staging, production for production, and the retired manual hosted-signing workflow is gone", pushes.get("ios-staging-delivery.yml") == ["staging"] and pushes.get("ios-production-delivery.yml") == ["production"] and "ios-hosted-signing.yml" not in docs)
 t("the existing promotion-triggered builds are left in place", pushes.get("build-variants.yml") == ["staging", "production"] and pushes.get("android-ci-validation.yml") == ["staging"])
 t("only Magic is named Magic", [n for n, d in docs.items() if d.get("name") == "Magic"] == ["magic.yml"])
 PY
