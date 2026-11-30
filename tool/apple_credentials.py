@@ -450,6 +450,68 @@ def run_checks_ok(check):
     return check.get("status") == "COMPLETED" and check.get("conclusion") in ("SUCCESS", "NEUTRAL", "SKIPPED")
 
 
+# The ONE failed check that a promotion into production can legitimately carry (CTO decision, 2026-11-30). The head of such a pull request is the tip of `staging`, and the push
+# that created that tip started the staging delivery, which a WITHDRAWN staging record refuses at its authorization gate: a red check that is permanent (re-running it would
+# only refuse again) and that is exactly what the activation (DEC-46) means to show. It must not make every production promotion unready, and nothing else may be excused.
+STAGING_REFUSAL_JOB = "Authorization gate (reads the staging record and the source of this push; no secret)"   # the `authorize` job of ios-staging-delivery.yml
+STAGING_REFUSAL_LINE = "NOT AUTHORIZED: G2S-STAGING-STATUS is 'WITHDRAWN', expected 'AUTHORIZED'"            # what the staging gate says for that reason, and in that line
+
+
+def api_text(path):
+    """A plain-text answer (a job log), or None."""
+    r = gh(["api", path])
+    return r.out.decode("utf-8", "replace") if r.ok else None
+
+
+def staging_refusal_exempt(repo, check, head):
+    """(True, why) when CHECK is the intentionally refused staging delivery gate of the very commit at the head of a production promotion; (False, reason) otherwise.
+    Every condition must hold, and each one is read, never assumed: the check is that exact job of the staging delivery workflow, concluded FAILURE; the run is a push to
+    `staging` at exactly the head commit of the pull request; no other job of the run did anything (all are skipped); the job's own log says the refusal was the WITHDRAWN
+    staging record; and the staging record at the head commit says WITHDRAWN. Anything unreadable is not an exemption."""
+    if check.get("__typename", "CheckRun") != "CheckRun" or check.get("name") != STAGING_REFUSAL_JOB:
+        return False, "not the staging delivery's authorization job"
+    if check.get("status") != "COMPLETED" or check.get("conclusion") != "FAILURE":
+        return False, "the job did not conclude with FAILURE"
+    if not (isinstance(head, str) and RE_SHA.match(head)):
+        return False, "the head commit is not a full commit ID"
+    m = re.match(r"^https://github\.com/%s/actions/runs/([0-9]+)/job/([0-9]+)$" % re.escape(repo), str(check.get("detailsUrl") or ""))
+    if not m:
+        return False, "the check does not point at a job of a run of this repository"
+    run_id, job_id = m.group(1), m.group(2)
+    rec = git_local("show", "%s:%s" % (head, STAGING_RECORD))
+    status = re.findall(r"^G2S-STAGING-STATUS: ([^\r\n]*)$", rec.stdout.decode("utf-8", "replace"), re.M) if rec.returncode == 0 else None
+    if status is None:
+        return False, "the staging record at the head commit cannot be read in this checkout (run `git fetch origin`)"
+    if status != ["WITHDRAWN"]:
+        return False, "the staging record at the head commit does not say WITHDRAWN (it says %s)" % (", ".join(status) if status else "nothing")
+    run = api("repos/%s/actions/runs/%s" % (repo, run_id))
+    d = run.data if run.ok and isinstance(run.data, dict) else None
+    if d is None:
+        return False, "the run %s cannot be read (%s)" % (run_id, run.reason())
+    if str(d.get("id")) != run_id or d.get("head_sha") != head:
+        return False, "the run %s is not a run of the head commit of this pull request" % run_id
+    if d.get("event") != "push" or d.get("head_branch") != STAGING_BASE or str(d.get("path") or "").split("@")[0] != STAGING_WORKFLOW_FILE:
+        return False, "the run %s is not a push to %s of %s" % (run_id, STAGING_BASE, STAGING_WORKFLOW_FILE)
+    if d.get("status") != "completed" or d.get("conclusion") != "failure":
+        return False, "the run %s did not conclude with failure" % run_id
+    jobs = api("repos/%s/actions/runs/%s/jobs?per_page=100" % (repo, run_id))
+    jl = jobs.data.get("jobs") if jobs.ok and isinstance(jobs.data, dict) else None
+    if not isinstance(jl, list) or not jl:
+        return False, "the jobs of the run %s cannot be read (%s)" % (run_id, jobs.reason())
+    mine = [j for j in jl if str(j.get("id")) == job_id]
+    if len(mine) != 1 or mine[0].get("name") != STAGING_REFUSAL_JOB or mine[0].get("conclusion") != "failure" or str(mine[0].get("run_id")) != run_id:
+        return False, "the job %s is not the failed authorization job of the run %s" % (job_id, run_id)
+    others = [j for j in jl if str(j.get("id")) != job_id]
+    if any(j.get("conclusion") != "skipped" for j in others):
+        return False, "another job of the run %s did not stay skipped (%s)" % (run_id, ", ".join(str(j.get("name")) for j in others if j.get("conclusion") != "skipped"))
+    log = api_text("repos/%s/actions/jobs/%s/logs" % (repo, job_id))
+    if log is None:
+        return False, "the log of the job %s cannot be read" % job_id
+    if STAGING_REFUSAL_LINE not in log:
+        return False, "the log of the job %s does not show the refusal for the WITHDRAWN staging record" % job_id
+    return True, "run %s (push to %s at %s) was refused by the staging gate because the staging record is WITHDRAWN; the %d other job(s) of the run stayed skipped" % (run_id, STAGING_BASE, head[:12], len(others))
+
+
 # Which code runs, and which commit is only data.
 #   EXECUTED: the gate and its record parser of THIS checkout (the one this tool runs from, which the operator already trusts by running the tool).
 #   DATA: everything at the candidate commit (the pull request head): the record, pubspec.yaml and the identities (git blob IDs) of the bound files.
@@ -814,7 +876,17 @@ def readiness(repo, envkey, pr, expect, bind=None, full=True):
             rep.fail("no CI or security check result is reported for the pull request (an empty result is not success)")
         else:
             bad = [c for c in checks if not (run_checks_ok(c) if c.get("__typename", "CheckRun") != "StatusContext" else c.get("state") == "SUCCESS")]
-            (rep.fail if bad else rep.ok)("%d check(s) reported%s" % (len(checks), "; not successful: %s" % ", ".join(sorted({str(c.get("name") or c.get("context")) for c in bad})) if bad else ", all successful"))
+            excused, kept = [], []
+            for c in bad:   # production only, and at most ONE check is excused: the intentionally refused staging delivery of the head commit (see staging_refusal_exempt)
+                good, why = staging_refusal_exempt(repo, c, head) if envkey == "production" and not excused else (False, "")
+                (excused if good else kept).append((c, why))
+            bad = [c for c, _ in kept]
+            (rep.fail if bad else rep.ok)("%d check(s) reported%s" % (len(checks), "; not successful: %s" % ", ".join(sorted({str(c.get("name") or c.get("context")) for c in bad})) if bad else ", all successful" + (" except the excused one below" if excused else "")))
+            for c, why in kept:
+                if why and c.get("name") == STAGING_REFUSAL_JOB:
+                    rep.info("the failed check %r is NOT excused: %s" % (c.get("name"), why))
+            for c, why in excused:
+                rep.info("not counted as a failure: the check %r, %s (DEC-46: the activation shows the staging gate refusing; this is no delivery of anything)" % (c.get("name"), why))
         if isinstance(head, str) and RE_SHA.match(head):
             rep.source = head
         else:
