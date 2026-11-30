@@ -621,9 +621,9 @@ WP-C1, WP-C2.
 
 == Class B (continued): CTO decisions of 2026-11-30 (step P9)
 
-The following decisions settle two boundary questions of the production authorization gate that the adopted specification left open (`DP-02` and `DP-03` of the register `STA-03`, `docs/70-state/outstanding-requirements.adoc`). They were taken by the CTO for Issue #171 (the implementation of step P9) and are the only decisions of that register taken so far.
+The following decisions settle boundary questions of the production work that the adopted specification left open: `DEC-40` and `DEC-41` the production authorization gate (`DP-02` and `DP-03` of the register `STA-03`, `docs/70-state/outstanding-requirements.adoc`), `DEC-42` the custody of the production Apple credentials (`UNR-02`, in part) and `DEC-43` the deployment branches of the two signing environments (`DP-06`, in part). They were taken by the CTO for Issue #171 (the implementation of step P9) and are the decisions of those registers taken so far.
 
-They are implemented in the gate `tool/check_production_authorization.sh` and tested by `tool/test_check_production_authorization.sh` (VERIFIED by those tests). No production delivery workflow exists: nothing delivers.
+`DEC-40` and `DEC-41` are implemented in the gate `tool/check_production_authorization.sh` and tested by `tool/test_check_production_authorization.sh` (VERIFIED by those tests); `DEC-42` and `DEC-43` are carried by `tool/apple_credentials.py` and tested by `tool/test_apple_credentials_production.sh` (VERIFIED with synthetic credentials). The production delivery workflow exists and has never run; nothing delivers, and no credential has been provisioned.
 
 [cols="1,4,3",options="header"]
 |===
@@ -656,6 +656,28 @@ The gate accepts no acceptance reference in place of the policy, and the product
 | `PRD-02`, `UNR-06`.
 
 Resolves `DP-03` of `STA-03` (option B). It decides nothing of `UNR-06`, which stays open.
+
+| DEC-42
+a| *Production Apple credentials are provisioned temporarily, by the CTO alone.*
+
+Custody of the production Apple credentials and the authority to provision them remain exclusively with the CTO.
+
+The credentials are provisioned temporarily, for an authorized delivery, following the sole sequence of `DEC-28`. Their removal and the independent verification of their absence are mandatory after every delivery attempt, whatever its result.
+
+Delegation to designated members of the organization is envisioned. It is not implemented, and nothing in the repository allows it: a further operator is a reviewed change of the operator account list of the credential tool.
+| `UNR-02`, `PRD-06`, `CRD-05`.
+
+Resolves `UNR-02` in part: the custody and the provisioning authority of the temporary credentials. Backup and recovery, rotation, emergency revocation, the privilege level of the key and whether staging and production share a credential are not decided here and stay open.
+
+| DEC-43
+a| *Each signing environment permits exactly its own branch.*
+
+The production signing environment `ios-hosted-signing` permits only the branch `production`. The staging signing environment `ios-hosted-signing-stg` permits only the branch `staging`.
+
+The change of the GitHub setting of the production environment, which today permits `development`, is an administrative action of the release authority. The credential tool observes the setting, reports a difference and refuses production readiness while it differs; it never changes it.
+| `PRD-05`, `PRD-16`.
+
+Resolves the part of `DP-06` that concerns the deployment branches of the signing environments (step S5 of the cutover in `STA-02`). The other parts of `DP-06` (protection of release tags, any new Android signing environment) are not decided.
 |===
 
 == Reconciliation of current and target architecture

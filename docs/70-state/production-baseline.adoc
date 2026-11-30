@@ -35,7 +35,7 @@ ifndef::docsdir[:docsdir: ../]
 | After the first successful publication a production APK stays persistently and publicly downloadable; GitHub Releases is the preferred mechanism; durable build records are kept (`DEC-35`).
 
 | Credentials
-| The Apple credentials are provisioned temporarily, for one authorized delivery, and removed after it (`DEC-28`, `UNR-03`); production credential custody for the long term is open (`UNR-02`).
+| The Apple credentials are provisioned temporarily, for one authorized delivery, and removed after it (`DEC-28`, `UNR-03`); the custody and provisioning authority of the production credentials are the CTO's alone (`DEC-42`); backup, rotation, revocation, the key's privileges and the sharing of a credential between environments are open (`UNR-02`).
 
 | Environments
 | Staging and production keep distinct application identities and configuration; the build fails when flavor and configuration disagree (`docs/BUILD_CONFIGURATION.md`).
@@ -102,7 +102,7 @@ ifndef::docsdir[:docsdir: ../]
 | The production native-framework preflight and pin (`PRD-04`); production destination restrictions (`PRD-07`); the Apple deployment-target and SDK requirements of April 2027 (warnings 90725 and 90068).
 
 | Credential management (`PRD-05`, `PRD-06`)
-| `tool/apple_credentials.py`: status, readiness, provisioning, verification and cleanup for the three temporary secrets, with the five-scope absence verification; it supports production **status, inspection and cleanup** and **refuses production provisioning and promotion readiness** (fail closed, "not defined until P9"). Demonstrated for staging (`10005005`).
+| `tool/apple_credentials.py`: status, readiness, provisioning, verification and cleanup for the three temporary secrets, with the five-scope absence verification; it supports production **status, inspection, cleanup, promotion readiness and provisioning** (package 6, Issue #171): the readiness of a promotion of `staging` into `production` reuses the staging readiness (pull request, checks, environment protection, in-flight runs, credentials absent), reads the production gate and record, and runs the delivery's own inheritance check on a simulated promotion commit; it refuses while the environment's deployment branch is not `production` (`DEC-43`). Custody and the provisioning authority are the CTO's alone (`DEC-42`). Demonstrated live for staging only (`10005005`); production is tested with synthetic credentials and has never been used.
 | *Extend.* Production readiness needs its own reviewed definition (the staging one reads the staging record and the staging environment).
 | `UNR-02` (custody, privilege, rotation, revocation); WP-A2 infrastructure checks; WP-A3 hardening; the platform-level interruption evidence (`FQ-14`, `INV-11`).
 
@@ -223,8 +223,8 @@ The three kinds of verification are not interchangeable:
 | WP-A2; the CTO's change of the deployment branch.
 
 | `PRD-06` credential custody
-| The credential tool supports production `status`, `verify` and `cleanup` and refuses production provisioning and readiness (fail closed).
-| CF: the production readiness and provisioning logic with synthetic credentials. DR: provisioning and cleanup in a scratch repository (the rehearsal deferred in WP-A1).
+| The credential tool supports production `status`, `verify`, `cleanup`, `check-promotion` and `provision` (package 6): custody and provisioning authority are the CTO's alone (`DEC-42`); removal and independent verification of absence are mandatory.
+| CF: the production readiness and provisioning logic with synthetic credentials: **done** (`tool/test_apple_credentials_production.sh`, 79 checks). DR: provisioning and cleanup in a scratch repository (the rehearsal deferred in WP-A1).
 | Real provisioning, use and removal; the platform-level interruption evidence (`FQ-14`, `INV-11`).
 | `UNR-02`.
 
@@ -435,8 +435,8 @@ The documents use "release", "upload" and "publication" loosely. The specificati
 | CTO: the decision that an unauthorized production promotion may carry unreleased source onto `production` for the purpose of activation (xref:{docsdir}70-state/outstanding-requirements.adoc#out-boundaries[STA-03], `DP-01`), and the merge.
 
 | S5
-| The CTO changes the deployment branch of `ios-hosted-signing` from `development` to `production`, replacing it, never adding to it. `tool/apple_credentials.py status` and `verify --expect absent` are run again.
-| CTO: a GitHub setting. Not before S4, and not before the legacy path is gone from every branch.
+| The CTO changes the deployment branch of `ios-hosted-signing` from `development` to `production`, replacing it, never adding to it (decided: `DEC-43`; the staging environment keeps `staging` only). `tool/apple_credentials.py status` shows the difference until then, refuses production readiness while it differs, and `verify --expect absent` is run again after the change.
+| CTO: a GitHub setting; the tool never changes it. Not before S4, and not before the legacy path is gone from every branch.
 
 | S6
 | The readiness report of `PRD-00`, with every row of <<prod-coverage>> in the categories of Chapter 10, and the dry runs. The CTO accepts or rejects the report.

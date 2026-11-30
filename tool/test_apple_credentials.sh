@@ -126,7 +126,7 @@ now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"
 def env(branch): return {"exists": True, "reviewers": 2, "admin_bypass": False, "custom": True, "protected": False, "branches": [branch], "items": {"UNRELATED_SECRET": {"updated_at": now}}}
 state = {
   "login": "CadenaWizard", "repo": "CadenaBitcoin/signer_app",
-  "envs": {"ios-hosted-signing-stg": env("staging"), "ios-hosted-signing": env("development")},
+  "envs": {"ios-hosted-signing-stg": env("staging"), "ios-hosted-signing": env("production")},
   "repo_actions": {"UNRELATED_REPO_SECRET": {"updated_at": now}}, "repo_dependabot": {}, "org_actions": {},
   "runs": [], "refs": {"staging": tip, "development": src},
   "comments": {"7218186057": {"user": {"login": "CadenaWizard"}, "author_association": "MEMBER", "created_at": now, "updated_at": now,
@@ -313,7 +313,7 @@ rc_is 10 && has "authorization comment" && has "cannot be read"; chk "an unreada
 reset; use ok; CUR=withdrawn; run check-promotion --env staging --pr 160; CUR=ok
 rc_is 10 && has "not in the checkout this tool runs from" && ! has "RESULT: READY"; chk "a source commit that is not in the checkout the tool runs from is unverified (10), not assumed" $?
 reset; run check-promotion --env production --pr 160
-rc_is 10 && has "not defined until P9"; chk "production promotion readiness fails closed (10)" $?
+rc_is 10 && has "target branch is 'staging' (expected 'production')" && has "source is branch 'development' of this repository (expected 'staging')" && has "RESULT: NOT READY"; chk "a STAGING promotion can never satisfy PRODUCTION readiness (the pull request, the record and the gate are the production ones) (10)" $?
 
 echo "== readiness executes no candidate code"
 mkcand() { # NAME FILE MODE -> the candidate commit. MODE commit: the candidate commit changes FILE and is NOT checked out; dirty: the checked-out FILE is changed, uncommitted
@@ -338,7 +338,19 @@ for c in "candgate|tool/check_staging_authorization.sh|commit|the candidate's ow
 done
 CUR=ok; SRC="$SRC_OK"; reset; run check-promotion --env staging --pr 160
 rc_is 0 && has "no candidate file is executed"; chk "the ordinary case says which code ran: this checkout's, identical to the candidate's" $?
-! grep -E "export_commit|mkdtemp|git.*archive|cat-file.*--batch" "$tool" >/dev/null; chk "the source has no code that exports a candidate commit to disk" $?
+! grep -E "export_commit|git.*archive|cat-file.*--batch" "$tool" >/dev/null; chk "the source has no code that exports a candidate commit to disk" $?
+# The one exception, stated and bounded: the production readiness runs the delivery's own inheritance check on a SIMULATED promotion commit. That function makes two temporary
+# directories: a private object directory (it holds only the one commit object the simulation creates; the real objects are borrowed read-only) and the output directory of the
+# inheritance tool (its own text). No candidate file is ever written there; both are removed. Nowhere else may the source make a temporary directory.
+python3 -I - "$tool" <<'PY'
+import re, sys
+src = open(sys.argv[1]).read()
+m = re.search(r"^def inheritance_facts\(.*?(?=^def )", src, re.S | re.M)
+body = m.group(0) if m else ""
+outside = src.replace(body, "")
+sys.exit(0 if src.count("mkdtemp") == 2 and body.count("mkdtemp") == 2 and "mkdtemp" not in outside and body.count("rmtree") == 2 else 1)
+PY
+chk "the only temporary directories of the source are the two of the simulated-promotion check (an object directory of one synthetic commit, and the inheritance tool's text output), both removed" $?
 
 echo "== provision: dry run"
 reset; use ok; run provision --env staging --repo $REPO --pr 160 --dry-run --p8-file /nonexistent/never-opened
@@ -349,7 +361,7 @@ rc_is 0 && has "A real run would be REFUSED for this account"; chk "dry run unde
 use withdrawn; reset; run provision --env staging --repo $REPO --pr 160 --dry-run
 rc_is 10 && has "PROVISION REFUSED"; chk "dry run on a not-ready promotion is refused (10)" $?
 use ok; reset; run provision --env production --repo $REPO --pr 160 --dry-run
-rc_is 10 && has "not supported until P9"; chk "production provisioning fails closed even as a dry run (10)" $?
+rc_is 10 && has "PROVISION REFUSED" && [ "$(writes)" -eq 0 ]; chk "production provisioning of a staging promotion is refused even as a dry run (10), with no write" $?
 
 echo "== provision: refusals before anything is read or uploaded"
 reset; run provision --env staging --repo $REPO --pr 160 --source $SRC --target $TIP0 --p8-file "$P8FILE" --key-id-file "$KIDFILE" --issuer-id-file "$ISSFILE"
@@ -363,7 +375,7 @@ reset; st "s['faults']['user_forbidden']=True"
 tty -- provision --env staging --repo $REPO --pr 160 --source $SRC --target $TIP0 --p8-file "$P8FILE" --key-id-file "$KIDFILE" --issuer-id-file "$ISSFILE"
 rc_is 12 && [ "$(writes)" -eq 0 ]; chk "an unidentifiable account is refused (12)" $?
 reset; tty -- provision --env production --repo $REPO --pr 160 --source $SRC --target $TIP0 --p8-file "$P8FILE" --key-id-file "$KIDFILE" --issuer-id-file "$ISSFILE"
-rc_is 10 && has "not supported until P9" && [ "$(writes)" -eq 0 ]; chk "production provisioning is refused on a terminal too (10)" $?
+rc_is 10 && has "PROVISION REFUSED" && [ "$(writes)" -eq 0 ]; chk "production provisioning of a staging promotion is refused on a terminal too (10), with no write" $?
 reset; tty -- provision --env staging --repo $REPO --pr 160 --p8-file "$P8FILE"
 rc_is 2 && has "--source, --target"; chk "provision without the checked source and target is refused (2)" $?
 use withdrawn; reset; tty -- provision --env staging --repo $REPO --pr 160 --source $SRC --target $TIP0 --p8-file "$P8FILE" --key-id-file "$KIDFILE" --issuer-id-file "$ISSFILE"
