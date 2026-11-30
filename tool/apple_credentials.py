@@ -869,18 +869,29 @@ def readiness(repo, envkey, pr, expect, bind=None, full=True):
         (rep.ok if pv.get("headRefName") == source_branch and pv.get("isCrossRepository") is False else rep.fail)(
             "source is branch %r of this repository (expected %r)" % (pv.get("headRefName"), source_branch))
         (rep.ok if pv.get("reviewDecision") == "APPROVED" else rep.fail)("review decision is %r (expected APPROVED)" % pv.get("reviewDecision"))
-        (rep.ok if pv.get("mergeable") == "MERGEABLE" and pv.get("mergeStateStatus") == "CLEAN" else rep.fail)(
-            "merge state is %s / %s (expected MERGEABLE / CLEAN)" % (pv.get("mergeable"), pv.get("mergeStateStatus")))
         checks = pv.get("statusCheckRollup")
-        if not isinstance(checks, list) or not checks:
-            rep.fail("no CI or security check result is reported for the pull request (an empty result is not success)")
-        else:
+        bad, excused, kept = [], [], []
+        if isinstance(checks, list) and checks:
             bad = [c for c in checks if not (run_checks_ok(c) if c.get("__typename", "CheckRun") != "StatusContext" else c.get("state") == "SUCCESS")]
-            excused, kept = [], []
             for c in bad:   # production only, and at most ONE check is excused: the intentionally refused staging delivery of the head commit (see staging_refusal_exempt)
                 good, why = staging_refusal_exempt(repo, c, head) if envkey == "production" and not excused else (False, "")
                 (excused if good else kept).append((c, why))
             bad = [c for c, _ in kept]
+        # GitHub reports a merge state of UNSTABLE for ANY non-passing check, required or not, so the one excused check makes it so. That, and nothing else, is accepted: a
+        # production promotion, approved, mergeable, the excused staging refusal present, and every other check successful. Every other state (BLOCKED, BEHIND, DIRTY, HAS_HOOKS,
+        # UNKNOWN, or UNSTABLE for any other reason) is refused as before.
+        mergeable, mstate = pv.get("mergeable"), pv.get("mergeStateStatus")
+        unstable_ok = (envkey == "production" and mergeable == "MERGEABLE" and mstate == "UNSTABLE" and pv.get("reviewDecision") == "APPROVED" and bool(excused) and not bad
+                       and isinstance(checks, list) and bool(checks))
+        if mergeable == "MERGEABLE" and mstate == "CLEAN":
+            rep.ok("merge state is MERGEABLE / CLEAN")
+        elif unstable_ok:
+            rep.ok("merge state is MERGEABLE / UNSTABLE, accepted: its only cause is the excused staging refusal below (the review is APPROVED and every other check succeeded)")
+        else:
+            rep.fail("merge state is %s / %s (expected MERGEABLE / CLEAN)" % (mergeable, mstate))
+        if not isinstance(checks, list) or not checks:
+            rep.fail("no CI or security check result is reported for the pull request (an empty result is not success)")
+        else:
             (rep.fail if bad else rep.ok)("%d check(s) reported%s" % (len(checks), "; not successful: %s" % ", ".join(sorted({str(c.get("name") or c.get("context")) for c in bad})) if bad else ", all successful" + (" except the excused one below" if excused else "")))
             for c, why in kept:
                 if why and c.get("name") == STAGING_REFUSAL_JOB:
