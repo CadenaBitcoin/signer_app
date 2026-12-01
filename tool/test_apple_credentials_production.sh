@@ -56,6 +56,7 @@ export GIT_AUTHOR_DATE="2026-11-30T00:00:00Z" GIT_COMMITTER_DATE="2026-11-30T00:
 # mkprod NAME MODE -> a repository checked out at the staging tip SRC (the pull request head), with the production tip PTIP as its root
 #   ok | withdrawn | badblob | drift (application content changed after the accepted delivery) | noevidence | badaccepted | wrongapp | badversion
 #   noacceptance (the record cites no acceptance) | delivered (committed production delivery evidence says uploaded=yes)
+#   stgauth (the staging record at the head says AUTHORIZED, not WITHDRAWN)
 #   consumed (an earlier AUTHORIZED attempt of this version, no recovery statement) | recovered (the same, and the record cites the CTO's NOT-DELIVERED statement)
 mkprod() {
   local d="$tmp/repos/$1" mode="$2" ptip magic acc exp
@@ -81,7 +82,7 @@ mkprod() {
   tar -C "$root" --exclude=__pycache__ -c tool .github/workflows | tar -x -C "$d"
   cp "$tool" "$d/tool/apple_credentials.py"
   rm -rf "$d/tool/test_apple_credentials.sh" "$d/tool/test_apple_credentials_production.sh" "$d/tool/fixtures/apple_credentials"
-  printf 'G2S-STAGING-STATUS: WITHDRAWN\nG2S-STAGING-VERSION: %s\n' "$FX_VERSION" > "$d/config/release/authorization/staging.record"
+  printf 'G2S-STAGING-STATUS: %s\nG2S-STAGING-VERSION: %s\n' "$([ "$mode" = stgauth ] && echo AUTHORIZED || echo WITHDRAWN)" "$FX_VERSION" > "$d/config/release/authorization/staging.record"
   [ "$mode" != drift ] || echo "application changed after the accepted delivery" > "$d/lib/app.dart"
   python3 -I - "$d" "$mode" "$acc" "$ptip" <<'PY'
 import hashlib, os, sys
@@ -138,7 +139,7 @@ PY
   git -C "$d" add -A; git -C "$d" commit -q -m "after the delivery ($mode)"
   echo "$acc" > "$tmp/repos/$1.acc"; echo "$ptip" > "$tmp/repos/$1.ptip"; git -C "$d" rev-parse HEAD > "$tmp/repos/$1.src"
 }
-MODES="ok withdrawn badblob drift noevidence badaccepted consumed recovered wrongapp badversion noacceptance delivered"
+MODES="ok withdrawn badblob drift noevidence badaccepted consumed recovered wrongapp badversion noacceptance delivered stgauth"
 for m in $MODES; do mkprod "$m" "$m"; [ -d "$tmp/repos/$m/.git" ] || { echo "FAIL setup: repository $m was not built"; exit 1; }; done
 TIP1="$(printf 'c%.0s' $(seq 1 40))"
 
@@ -307,6 +308,90 @@ for a in COLLABORATOR OWNER MEMBER; do
   reset; st "s['comments']['7218186058']['author_association']='$a'"; run check-promotion --env production --pr 161
   rc_is 0 && has "RESULT: READY"; chk "readiness: the designated account reported as $a is accepted (the workflow token reports COLLABORATOR)" $?
 done
+
+echo "== the intentionally refused staging delivery of the head commit (activation, DEC-46): excused narrowly, and nothing else"
+# The head of a production promotion is the tip of `staging`; the push that made it started the staging delivery, which a WITHDRAWN staging record refuses at its authorization job.
+# That one red check is permanent. The tool excuses exactly it, in a production promotion only, after reading the run, its jobs, the job's log and the staging record at the head.
+GATE_JOB='Authorization gate (reads the staging record and the source of this push; no secret)'
+printf "NOT AUTHORIZED: G2S-STAGING-STATUS is 'WITHDRAWN', expected 'AUTHORIZED'\n" > "$tmp/refusal.txt"
+URL=https://github.com/CadenaBitcoin/signer_app/actions/runs/777001/job
+refused() { # the rollup of PR 161 gets the failed gate job of a staging push at the head commit and its skipped siblings; the run, its jobs and the log are readable
+  st "
+s['prs']['161']['statusCheckRollup'] += [
+  {'__typename':'CheckRun','name':'$GATE_JOB','workflowName':'iOS staging delivery','status':'COMPLETED','conclusion':'FAILURE','detailsUrl':'$URL/888001'},
+  {'__typename':'CheckRun','name':'Sign (staging)','workflowName':'iOS staging delivery','status':'COMPLETED','conclusion':'SKIPPED','detailsUrl':'$URL/888002'}]
+s['run_objs']={'777001':{'id':777001,'head_sha':'$SRC','event':'push','head_branch':'staging','path':'.github/workflows/ios-staging-delivery.yml','status':'completed','conclusion':'failure'}}
+s['run_jobs']={'777001':[{'id':888001,'run_id':777001,'name':'$GATE_JOB','conclusion':'failure'},{'id':888002,'run_id':777001,'name':'Sign (staging)','conclusion':'skipped'},{'id':888003,'run_id':777001,'name':'Build (staging)','conclusion':'skipped'}]}
+s['job_logs']={'888001':'2026-11-30T17:15:11Z ' + open('$tmp/refusal.txt').read() + '2026-11-30T17:15:11Z ##[error]Process completed with exit code 1.\n'}"
+}
+use ok; reset; refused; run check-promotion --env production --pr 161
+rc_is 0 && has "RESULT: READY" && has "not counted as a failure: the check '$GATE_JOB'" && has "stayed skipped" && has "all successful except the excused one"; chk "the refused staging delivery gate of the head commit is the one failure that does not block readiness (and it is shown, not hidden)" $?
+for cs in "another failed check beside it (the compilation)|s['prs']['161']['statusCheckRollup'].append({'__typename':'CheckRun','name':'Build unsigned iOS app (CI validation)','status':'COMPLETED','conclusion':'FAILURE'})|not successful: Build unsigned iOS app (CI validation)" \
+          "a failed security check beside it|s['prs']['161']['statusCheckRollup'].append({'__typename':'CheckRun','name':'iOS signing security tests','status':'COMPLETED','conclusion':'FAILURE'})|not successful: iOS signing security tests" \
+          "a check still running beside it|s['prs']['161']['statusCheckRollup'].append({'__typename':'CheckRun','name':'Analyze (rust)','status':'IN_PROGRESS','conclusion':None})|not successful: Analyze (rust)" \
+          "the gate job cancelled, not failed|s['prs']['161']['statusCheckRollup'][1]['conclusion']='CANCELLED'|did not conclude with FAILURE" \
+          "a second failed gate check (only one is excused)|s['prs']['161']['statusCheckRollup'].append(dict(s['prs']['161']['statusCheckRollup'][1], detailsUrl='$URL/888009'))|not successful: Authorization gate" \
+          "the check named differently|s['prs']['161']['statusCheckRollup'][1]['name']='Authorization gate (production)'|not successful: Authorization gate (production)" \
+          "the check points at another repository|s['prs']['161']['statusCheckRollup'][1]['detailsUrl']='https://github.com/Other/repo/actions/runs/777001/job/888001'|does not point at a job of a run of this repository" \
+          "the run is of another commit|s['run_objs']['777001']['head_sha']='$TIP1'|is not a run of the head commit" \
+          "the run is not a push|s['run_objs']['777001']['event']='pull_request'|is not a push to staging" \
+          "the run is of another branch|s['run_objs']['777001']['head_branch']='development'|is not a push to staging" \
+          "the run is of another workflow|s['run_objs']['777001']['path']='.github/workflows/ios-production-delivery.yml'|is not a push to staging" \
+          "the run did not fail|s['run_objs']['777001']['conclusion']='success'|did not conclude with failure" \
+          "the run cannot be read|del s['run_objs']['777001']|cannot be read" \
+          "the jobs cannot be read|del s['run_jobs']['777001']|jobs of the run 777001 cannot be read" \
+          "the job is not in the run|s['run_jobs']['777001'][0]['id']=999999|is not the failed authorization job" \
+          "a sibling job did something (succeeded)|s['run_jobs']['777001'][1]['conclusion']='success'|did not stay skipped" \
+          "a sibling job failed|s['run_jobs']['777001'][2]['conclusion']='failure'|did not stay skipped" \
+          "the refusal was for another reason|s['job_logs']['888001']='NOT AUTHORIZED: G2S-STAGING-TOOL-BLOBS is stale\n'|does not show the refusal for the WITHDRAWN staging record" \
+          "the log is not there|del s['job_logs']['888001']|log of the job 888001 cannot be read" \
+          "the log is not readable (forbidden)|s['faults']['forbidden']=['actions/jobs']|log of the job 888001 cannot be read"; do
+  IFS='|' read -r what code expect <<<"$cs"
+  use ok; reset; refused; st "$code"; run check-promotion --env production --pr 161
+  has "$expect" && ! rc_is 0 && ! has "RESULT: READY"; chk "readiness stays blocked: $what" $?
+done
+use stgauth; reset; refused; run check-promotion --env production --pr 161
+has "does not say WITHDRAWN (it says AUTHORIZED)" && ! rc_is 0 && ! has "RESULT: READY" && has "not successful: Authorization gate"; chk "readiness stays blocked: the staging record at the head commit says AUTHORIZED, not WITHDRAWN" $?
+use ok; reset; refused; run check-promotion --env staging --pr 161
+has "not successful: Authorization gate" && ! has "not counted as a failure" && ! rc_is 0; chk "the exception exists for a production promotion only: a staging promotion gets no excuse" $?
+use ok; reset; run check-promotion --env production --pr 161
+rc_is 0 && has "RESULT: READY" && ! has "not counted as a failure"; chk "without such a check nothing is excused or mentioned" $?
+echo "== the merge state UNSTABLE (GitHub's word for any non-passing check) is accepted for the excused refusal alone"
+use ok; reset; refused; st "s['prs']['161']['mergeStateStatus']='UNSTABLE'"; run check-promotion --env production --pr 161
+rc_is 0 && has "RESULT: READY" && has "merge state is MERGEABLE / UNSTABLE, accepted: its only cause is the excused staging refusal" && has "not counted as a failure"; chk "READY: an approved, mergeable production promotion that is UNSTABLE only because of the excused staging refusal" $?
+for cs in "UNSTABLE without any excused check (all checks successful)|s['prs']['161']['mergeStateStatus']='UNSTABLE'; s['prs']['161']['statusCheckRollup']=[c for c in s['prs']['161']['statusCheckRollup'] if c['conclusion']=='SUCCESS']|merge state is MERGEABLE / UNSTABLE (expected MERGEABLE / CLEAN)" \
+          "UNSTABLE with another failed check beside the excused one|s['prs']['161']['mergeStateStatus']='UNSTABLE'; s['prs']['161']['statusCheckRollup'].append({'__typename':'CheckRun','name':'Build unsigned iOS app (CI validation)','status':'COMPLETED','conclusion':'FAILURE'})|merge state is MERGEABLE / UNSTABLE (expected MERGEABLE / CLEAN)" \
+          "UNSTABLE with a check still running beside the excused one|s['prs']['161']['mergeStateStatus']='UNSTABLE'; s['prs']['161']['statusCheckRollup'].append({'__typename':'CheckRun','name':'Analyze (rust)','status':'IN_PROGRESS','conclusion':None})|merge state is MERGEABLE / UNSTABLE (expected MERGEABLE / CLEAN)" \
+          "UNSTABLE but not approved|s['prs']['161']['mergeStateStatus']='UNSTABLE'; s['prs']['161']['reviewDecision']='REVIEW_REQUIRED'|merge state is MERGEABLE / UNSTABLE (expected MERGEABLE / CLEAN)" \
+          "UNSTABLE but changes requested|s['prs']['161']['mergeStateStatus']='UNSTABLE'; s['prs']['161']['reviewDecision']='CHANGES_REQUESTED'|merge state is MERGEABLE / UNSTABLE (expected MERGEABLE / CLEAN)" \
+          "UNSTABLE but in conflict|s['prs']['161']['mergeStateStatus']='UNSTABLE'; s['prs']['161']['mergeable']='CONFLICTING'|merge state is CONFLICTING / UNSTABLE (expected MERGEABLE / CLEAN)" \
+          "UNSTABLE with an excuse that does not hold (the run is of another commit)|s['prs']['161']['mergeStateStatus']='UNSTABLE'; s['run_objs']['777001']['head_sha']='$TIP1'|merge state is MERGEABLE / UNSTABLE (expected MERGEABLE / CLEAN)" \
+          "BLOCKED beside the excused refusal|s['prs']['161']['mergeStateStatus']='BLOCKED'|merge state is MERGEABLE / BLOCKED (expected MERGEABLE / CLEAN)" \
+          "BEHIND beside the excused refusal|s['prs']['161']['mergeStateStatus']='BEHIND'|merge state is MERGEABLE / BEHIND (expected MERGEABLE / CLEAN)" \
+          "DIRTY beside the excused refusal|s['prs']['161']['mergeStateStatus']='DIRTY'|merge state is MERGEABLE / DIRTY (expected MERGEABLE / CLEAN)" \
+          "HAS_HOOKS beside the excused refusal|s['prs']['161']['mergeStateStatus']='HAS_HOOKS'|merge state is MERGEABLE / HAS_HOOKS (expected MERGEABLE / CLEAN)" \
+          "UNKNOWN beside the excused refusal|s['prs']['161']['mergeStateStatus']='UNKNOWN'|merge state is MERGEABLE / UNKNOWN (expected MERGEABLE / CLEAN)"; do
+  IFS='|' read -r what code expect <<<"$cs"
+  use ok; reset; refused; st "$code"; run check-promotion --env production --pr 161
+  has "$expect" && ! rc_is 0 && ! has "RESULT: READY"; chk "readiness stays blocked: $what" $?
+done
+use stgauth; reset; refused; st "s['prs']['161']['mergeStateStatus']='UNSTABLE'"; run check-promotion --env production --pr 161
+has "merge state is MERGEABLE / UNSTABLE (expected MERGEABLE / CLEAN)" && ! rc_is 0 && ! has "RESULT: READY"; chk "readiness stays blocked: UNSTABLE with the staging record AUTHORIZED at the head commit" $?
+use ok; reset; refused; st "s['prs']['161']['mergeStateStatus']='UNSTABLE'"; run check-promotion --env staging --pr 161
+has "merge state is MERGEABLE / UNSTABLE (expected MERGEABLE / CLEAN)" && ! rc_is 0 && ! has "RESULT: READY"; chk "UNSTABLE is accepted for a production promotion only: a staging promotion gets no such allowance" $?
+use ok; reset; st "s['prs']['161']['mergeStateStatus']='UNSTABLE'"; run check-promotion --env production --pr 161
+has "merge state is MERGEABLE / UNSTABLE (expected MERGEABLE / CLEAN)" && ! rc_is 0 && ! has "RESULT: READY"; chk "UNSTABLE alone, with every check successful, is not accepted" $?
+
+grep -F "STAGING_REFUSAL_JOB = \"$GATE_JOB\"" "$tool" >/dev/null && python3 -I - "$root/.github/workflows/ios-staging-delivery.yml" "$GATE_JOB" <<'PY'
+import sys, yaml
+j = yaml.safe_load(open(sys.argv[1]))["jobs"]["authorize"]["name"]
+sys.exit(0 if j == sys.argv[2] else 1)
+PY
+chk "the job name the tool excuses is the name of the staging workflow's authorize job (they cannot drift apart unnoticed)" $?
+printf 'G2S-STAGING-STATUS: WITHDRAWN\nG2S-STAGING-OPERATION: sign-verify-and-upload\n' > "$tmp/withdrawn.record"
+gate_says="$(bash "$root/tool/check_staging_authorization.sh" --record "$tmp/withdrawn.record" --head "$(git -C "$root" rev-parse HEAD)" --remote https://example.invalid/x.git --bundle-id com.app.cadenabitcoin.staging --team-id D65458CPDP --tools-root "$root" --repo "$root" 2>&1)"
+line="$(sed -n 's/^STAGING_REFUSAL_LINE = "\(.*\)"  .*$/\1/p' "$tool")"
+[ -n "$line" ] && printf '%s\n' "$gate_says" | grep -Fx -- "$line" >/dev/null; chk "the refusal line the tool looks for is, word for word, what the REAL staging gate writes for a WITHDRAWN record" $?
 
 echo "== the production signing environment (DP-06) and the credentials"
 for cs in "branch still development (the GitHub setting has not been changed)|${E_PRD}['branches']=['development']|deployment branches ['development'] (expected exactly ['production'])" \
