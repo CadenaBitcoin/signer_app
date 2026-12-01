@@ -280,7 +280,7 @@ Merging an implementation change into `development` does not change the workflow
 | The workflow is absent; the `1.0.4` record is present as history
 
 | Production iOS delivery (`ios-production-delivery.yml`, `check_production_authorization.sh`, `production_inheritance.py`, `production.record`)
-| Present (package 5); starts on a push to `production`; no run has happened; the record is `WITHDRAWN`; the gate requires the CTO's cited acceptance (`DEC-44`)
+| Present (package 5); starts on a push to `production`; one run has happened (run 46541091936, 2026-11-30): it was refused at the authorization gate by a defect of the gate that is corrected (see `production-baseline.adoc`), nothing was signed or uploaded, and no version was consumed (`DEC-45`); the record is `AUTHORIZED` for `1.0.5+10005005` after the CTO's recovery statement; the gate requires the CTO's cited acceptance (`DEC-44`)
 | Absent until a promotion carries it (the first one is the activation promotion, `DP-01`)
 | Absent until the second promotion
 
