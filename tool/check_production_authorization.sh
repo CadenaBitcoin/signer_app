@@ -308,9 +308,16 @@ if [ "$parents" -eq 2 ]; then
     else
       ap="$(git -C "$repo" cat-file commit "$accepted" | awk '/^$/ { h = 1 } !h && /^parent / { n++ } END { print n + 0 }')"
       if [ "$ap" -ne 2 ]; then no "the accepted staging commit $accepted has $ap parent(s); a staging delivery runs on a promotion merge commit with exactly two"
-      elif git -C "$repo" rev-list --first-parent "$p2" 2>/dev/null | grep -qx "$accepted"; then
-        yes "the accepted staging commit $accepted is a promotion on the history of the merged staging side"
-      else no "the accepted staging commit $accepted is not a promotion on the first-parent history of the merged staging side $p2"; fi
+      else
+        # The first-parent history is read COMPLETELY into a variable and searched there, never through `git rev-list | grep -q`: under pipefail, grep -q leaves at the
+        # first match, git is then killed by SIGPIPE while it is still writing and the pipeline fails although the commit IS in the history (run 46541091936). A history
+        # that git cannot produce, or an empty one, refuses (fail closed); the match is on a whole line, so only the exact 40-character commit counts.
+        fp="$(git -C "$repo" rev-list --first-parent "$p2" 2>/dev/null)"; fprc=$?
+        if [ "$fprc" -ne 0 ] || [ -z "$fp" ]; then no "the first-parent history of the merged staging side $p2 could not be read (git exit $fprc): signing stays refused"
+        elif case $'\n'"$fp"$'\n' in *$'\n'"$accepted"$'\n'*) true ;; *) false ;; esac; then
+          yes "the accepted staging commit $accepted is a promotion on the history of the merged staging side"
+        else no "the accepted staging commit $accepted is not a promotion on the first-parent history of the merged staging side $p2"; fi
+      fi
       # shellcheck disable=SC2086
       if git -C "$repo" diff --quiet "$accepted" "$head" -- $CONTENT_PATHS 2>/dev/null; then yes "the application content of $head is IDENTICAL to that of the accepted staging delivery $accepted (DP-02, option A)"
       else no "the application content of $head differs from the accepted staging delivery $accepted ($CONTENT_PATHS): only identical content is promoted"; fi
