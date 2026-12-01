@@ -122,7 +122,19 @@ If the run fails for a reason that needs no change of the accepted application c
 `Version 1.0.5+10005005; earlier attempt(s): <commit> [<commit> ...]` +
 `RECOVERY-RECONCILIATION: <how the outcome was reconciled against App Store Connect>`
 
-. The CTO writes a new authorization comment (later than the recovery statement). A reviewed record pull request adds `G2S-PRODUCTION-RECOVERY` (the statement) and the new `AUTHORIZATION`, and renews the blobs if a bound file changed. Then C1 to C7 again, for a new promotion of the same version and number.
+. The CTO writes a new authorization comment (later than the recovery statement). A reviewed record pull request adds `G2S-PRODUCTION-RECOVERY` (the statement) and the new `AUTHORIZATION`, and renews the blobs if a bound file changed. Then C1 to C7 again, for a new promotion of the same version and number. Before the credentials are provisioned, rehearse the gate on the intended promotion (next section): a recovery attempt must not be the first realistic execution of the gate.
 . If the accepted application content must change, none of this applies: the correction starts at development, with a new Magic build, a new staging delivery, a new acceptance and a new authorization.
 
 Nothing is allocated at any point. The comprehensive recovery across the IPA, the AAB and the APK is the future architecture of Chapter 2 and is not implemented.
+
+== Rehearsal of the authorization gate on an intended promotion (credential-free)
+
+The authorization gate decides only on the current tip of `production`, so `check-promotion` cannot run it before the merge. `tool/simulate_production_promotion.sh` runs the real gate (from the tools of the promoted tree, with the arguments and the bundle and team of the workflow) and then the real inheritance check on a simulated promotion: the tree of the intended `development` tip, a simulated promotion into `staging` (the current `staging` and `development` as parents) and a simulated promotion into `production` (the current `production` and the simulated `staging` as parents). It uses a temporary bare repository that borrows the objects of the checkout and serves as `--remote`: nothing is written to the repository, pushed or started, and no credential is involved. The inheritance check reads the CTO's comments through `gh`, read-only.
+
+[source,bash]
+----
+git fetch origin
+tool/simulate_production_promotion.sh --development origin/<the branch of the record pull request, before it is merged, or origin/development after>
+----
+
+The exit status is 0 only when the gate authorizes and the inheritance check is eligible. Run it again whenever `development`, `staging` or `production` moves. It is not a readiness result (`check-promotion --env production --pr N` on the real pull request still decides) and does not rehearse the `build` and `sign` jobs, which need a macOS runner and the Apple key.

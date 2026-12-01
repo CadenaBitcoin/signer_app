@@ -155,6 +155,28 @@ def api(st, faults, repo, path):
             fail(404, "Not Found")
         print(json.dumps(c))
         return
+    # a single run, its jobs and a job log (the readiness check of a production promotion reads them to recognize the intentionally refused staging delivery)
+    rm = re.match(r"^actions/runs/([0-9]+)$", rest)
+    if rm:
+        obj = st.get("run_objs", {}).get(rm.group(1))
+        if obj is None:
+            fail(404, "Not Found")
+        print(json.dumps(obj))
+        return
+    jm = re.match(r"^actions/runs/([0-9]+)/jobs$", rest)
+    if jm:
+        jl = st.get("run_jobs", {}).get(jm.group(1))
+        if jl is None:
+            fail(404, "Not Found")
+        print(json.dumps({"total_count": len(jl), "jobs": jl}))
+        return
+    lm = re.match(r"^actions/jobs/([0-9]+)/logs$", rest)
+    if lm:
+        text = st.get("job_logs", {}).get(lm.group(1))
+        if text is None:
+            fail(404, "Not Found")
+        sys.stdout.write(text)
+        return
     if rest.startswith("actions/runs"):
         status = q.get("status")
         runs = [r for r in st["runs"] if r["status"] == status] if status else [r for r in st["runs"] if r.get("head_sha") == q.get("head_sha")]

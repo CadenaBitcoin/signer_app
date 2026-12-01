@@ -80,6 +80,7 @@ strec() { printf '# staging record (test, synthetic)\nG2S-STAGING-STATUS: %s\nG2
 #   SIDE       staging (default) | dev (the merged side is a development commit that staging does not have) | ff (fast-forward)
 #   EVIL       1: the merge commit itself changes application content;   NEWER 1: another commit lands on production afterwards
 #   HEADSTAGING 1: the commit under test is the tip of staging, not of production;   NODEVREC 1: development has no production record
+#   ACCSIDE 1: the record names as the accepted staging commit a promotion merge that staging reaches ONLY through a second parent (it is in the history, not in the first-parent history)
 scenario() { # DIR -> sets HEAD_SHA, REPO, REMOTE, RECFILE, A_SHA, F_SHA
   local d="$1"
   rm -rf "$d"; mkdir -p "$d"
@@ -97,9 +98,14 @@ scenario() { # DIR -> sets HEAD_SHA, REPO, REMOTE, RECFILE, A_SHA, F_SHA
     if [ "${STG_REC:-}" != "-" ]; then printf '%s\n' "${STG_REC:-$(strec AUTHORIZED "$VERSION" "$STAGE_BUNDLE")}" > config/release/authorization/staging.record; fi
     git add -A; git commit -q -m feature; git rev-parse HEAD > "$d/F"
     git checkout -q staging; git merge -q --no-ff development -m "Merge pull request #1 from CadenaBitcoin/development"; git rev-parse HEAD > "$d/A"
+    if [ "${ACCSIDE:-0}" = 1 ]; then   # a side promotion M (two parents) that staging merges as the SECOND parent of a merge commit
+      git checkout -q -b sideA staging; git commit -q --allow-empty -m s1; git checkout -q -b sideB staging; git commit -q --allow-empty -m s2
+      git checkout -q sideA; git merge -q --no-ff sideB -m "Merge side promotion"; git rev-parse HEAD > "$d/M"
+      git checkout -q staging; git merge -q --no-ff sideA -m "Merge pull request #0 from CadenaBitcoin/side"
+    fi
     git checkout -q development
-    A="$(cat "$d/A")"; F="$(cat "$d/F")"
-    fill() { sed -e "s/@A@/$A/g" -e "s/@F@/$F/g" -e "s/@Z@/$ZERO40/g"; }
+    A="$(cat "$d/A")"; F="$(cat "$d/F")"; ACCREC="$A"; [ ! -s "$d/M" ] || ACCREC="$(cat "$d/M")"
+    fill() { sed -e "s/@A@/$ACCREC/g" -e "s/@F@/$F/g" -e "s/@Z@/$ZERO40/g"; }
     # after the delivery, only what a delivery adds around the source: the staging record withdrawn, the delivery evidence, the production record
     if [ "${STG_REC:-}" != "-" ]; then strec WITHDRAWN "$VERSION" "$STAGE_BUNDLE" > config/release/authorization/staging.record; fi
     echo "synthetic delivery evidence" > docs/evidence.txt
@@ -133,7 +139,7 @@ scenario() { # DIR -> sets HEAD_SHA, REPO, REMOTE, RECFILE, A_SHA, F_SHA
 }
 # The same, with the record carried by the promotion and development both given as text (placeholders are filled in by the scenario).
 with_record() { PROD_REC="$1"; DEV_REC="$1"; }
-reset_env() { unset PROD_REC DEV_REC STG_REC PUBVER CONTENT_DRIFT ASSET_DRIFT PUBBUMP SIDE EVIL NEWER HEADSTAGING NODEVREC; }
+reset_env() { unset PROD_REC DEV_REC STG_REC PUBVER CONTENT_DRIFT ASSET_DRIFT PUBBUMP SIDE EVIL NEWER HEADSTAGING NODEVREC ACCSIDE; }
 
 run_gate() { # [extra args...]; uses GATE TOOLS REPO REMOTE RECFILE HEAD_SHA
   bash "$GATE" --record "$RECFILE" --head "$HEAD_SHA" --remote "$REMOTE" --bundle-id "$BUNDLE" --team-id "$TEAM" --tools-root "$TOOLS" --repo "$REPO" "$@"
@@ -156,6 +162,67 @@ changed="$(git -C "$REPO" diff --name-only "$A_SHA" "$HEAD_SHA" | cut -d/ -f1-2 
 [ "$changed" = "config/release docs/evidence.txt " ]; chk "NO CIRCULARITY: between the accepted delivery and the promoted commit only the authorization data and the delivery evidence changed (found: $changed)" $?
 # shellcheck disable=SC2086
 git -C "$REPO" diff --quiet "$A_SHA" "$HEAD_SHA" -- lib ios flutter_plugin pubspec.yaml pubspec.lock config/build android assets; chk "NO CIRCULARITY: recording the acceptance, the evidence and the authorization changes no compared application content (pubspec.yaml included)" $?
+
+echo "== the accepted commit must be on the first-parent history of the merged staging side: exact, fail-closed, and not sensitive to SIGPIPE (run 46541091936)"
+# The former test was `git rev-list --first-parent P2 | grep -qx ACCEPTED` under `set -o pipefail`: grep -q leaves at the first match, git is killed by SIGPIPE while it is
+# still writing, and the pipeline fails although the commit IS in the history. On the real repository that refused the first production delivery. The stand-in `git`
+# below behaves as the real one, except that for `rev-list --first-parent` it writes a lot more after the real history, so that the failure is deterministic (a pipe holds
+# 64 KiB; 30000 lines are 1.2 MB).
+REAL_GIT="$(command -v git)"; export REAL_GIT; STUB_LOG="$tmp/stub.log"; export STUB_LOG
+mkdir -p "$tmp/stubbin"
+cat > "$tmp/stubbin/git" <<'STUB'
+#!/usr/bin/env bash
+real="$REAL_GIT"
+case " $* " in
+  *" rev-list "*"--first-parent "*)
+    echo "${STUB_MODE:-none}" >> "$STUB_LOG"
+    case "${STUB_MODE:-}" in
+      # Like git, the stand-in ENDS WITH A FAILURE when its output pipe closes: killed by SIGPIPE when that signal has its default action, and by the write error (EPIPE)
+      # when it is ignored, as it is for the steps of a GitHub-hosted runner (run 46552931589: without the explicit exit, an ignored SIGPIPE let the loop finish and the stand-in exit 0).
+      pad)   "$real" "$@"; rc=$?; for ((i = 0; i < 30000; i++)); do echo 0000000000000000000000000000000000000000 2>/dev/null || exit 141; done; exit "$rc" ;;
+      drop)  "$real" "$@" | grep -vx "$STUB_DROP"; for ((i = 0; i < 30000; i++)); do echo 0000000000000000000000000000000000000000 2>/dev/null || exit 141; done; exit 0 ;;
+      fail)  "$real" "$@"; exit 1 ;;
+      empty) exit 1 ;;
+    esac ;;
+esac
+exec "$real" "$@"
+STUB
+chmod +x "$tmp/stubbin/git"
+reset_env; scenario "$tmp/fp1"
+p2="$(git -C "$REPO" rev-parse "$HEAD_SHA^2")"
+old_pipeline() { ( set -o pipefail; export PATH="$tmp/stubbin:$PATH" STUB_MODE=pad; git -C "$REPO" rev-list --first-parent "$p2" 2>/dev/null | grep -qx "$A_SHA" ); }
+( old_pipeline ); [ $? -ne 0 ]
+chk "DEFECT DEMONSTRATED (SIGPIPE with its default action): the former pipeline (rev-list | grep -qx, under pipefail) fails while the accepted commit IS in the history, when git is still writing after the match" $?
+( trap '' PIPE; old_pipeline ); [ $? -ne 0 ]
+chk "DEFECT DEMONSTRATED (SIGPIPE ignored, as for the steps of a GitHub-hosted runner): the same pipeline fails the same way (git gets a write error instead of the signal)" $?
+( export PATH="$tmp/stubbin:$PATH" STUB_MODE=pad; git -C "$REPO" rev-list --first-parent "$p2" 2>/dev/null | grep -x "$A_SHA" >/dev/null ); [ $? -eq 0 ]
+chk "and the accepted commit really is in that first-parent history (the failure is the pipe, not the data)" $?
+: > "$STUB_LOG"; PATH="$tmp/stubbin:$PATH" STUB_MODE=pad authorized
+stub_calls="$(grep -c '^pad$' "$STUB_LOG")"
+[ "$RC" -eq 0 ] && printf '%s\n' "$OUT" | grep -F "is a promotion on the history of the merged staging side" >/dev/null && [ "$stub_calls" -ge 1 ]; chk "the corrected gate authorizes it with the same writer that breaks the old pipeline (and the stand-in was really used: $stub_calls call)" $? "$OUT"
+printf '%s\n' "$OUT" | grep -F 'NOT AUTHORIZED' >/dev/null; [ $? -ne 0 ]; chk "and refuses nothing else" $?
+OUT="$( trap '' PIPE; PATH="$tmp/stubbin:$PATH" STUB_MODE=pad run_gate 2>&1 )"; RC=$?
+[ "$RC" -eq 0 ] && printf '%s\n' "$OUT" | grep -F "is a promotion on the history of the merged staging side" >/dev/null; chk "the corrected gate authorizes it with SIGPIPE ignored as well (the runner's condition)" $?
+OUT="$( trap '' PIPE; PATH="$tmp/stubbin:$PATH" STUB_MODE=drop STUB_DROP="$A_SHA" run_gate 2>&1 )"; RC=$?
+[ "$RC" -eq 1 ] && printf '%s\n' "$OUT" | grep -E 'is not a promotion on the first-parent history of the merged staging side' >/dev/null && ! printf '%s\n' "$OUT" | grep -E '^AUTHORIZED:' >/dev/null; chk "and refuses an accepted commit absent from the history with SIGPIPE ignored as well" $?
+: > "$STUB_LOG"; PATH="$tmp/stubbin:$PATH" STUB_MODE=drop STUB_DROP="$A_SHA" authorized
+expect_refused "an accepted commit absent from the (very long) first-parent history is refused, whatever follows it" "is not a promotion on the first-parent history of the merged staging side"
+never_authorized; chk "and is never AUTHORIZED" $?
+PATH="$tmp/stubbin:$PATH" STUB_MODE=fail authorized
+expect_refused "fail closed: git produces the history and then fails: refused although the commit appears in the output" "could not be read \(git exit 1\)"
+never_authorized; chk "and is never AUTHORIZED (git failed)" $?
+PATH="$tmp/stubbin:$PATH" STUB_MODE=empty authorized
+expect_refused "fail closed: git produces no history (and fails): refused" "could not be read \(git exit 1\)"
+reset_env; ACCSIDE=1 scenario "$tmp/fp2"; authorized
+expect_refused "a REAL topology: the accepted commit is a promotion that staging reaches only through a second parent (in the history, not in the first-parent history): refused" "is not a promotion on the first-parent history of the merged staging side"
+never_authorized; chk "and is never AUTHORIZED (second-parent side)" $?
+reset_env; scenario "$tmp/fp3"; authorized
+[ "$RC" -eq 0 ] && printf '%s\n' "$OUT" | grep -F "is a promotion on the history of the merged staging side" >/dev/null; chk "without the stand-in, the real git: the accepted commit on the first-parent history is accepted (unchanged behavior)" $?
+grep -nE '\|[[:space:]]*grep[^|]* -[a-zA-Z]*q' "$realgate" | grep -vE '^[0-9]+:[[:space:]]*#' | grep -vE '^[0-9]+:[[:space:]]+# ' >/dev/null; [ $? -ne 0 ]; chk "STATIC: no executable line of the gate pipes into grep -q (SIGPIPE under pipefail)" $?
+sim="$root/tool/simulate_production_promotion.sh"
+[ -x "$sim" ] && bash -n "$sim"; chk "the credential-free rehearsal of the gate on an intended promotion exists, is executable and parses (tool/simulate_production_promotion.sh)" $?
+grep -vE '^[[:space:]]*#' "$sim" | grep -E 'secret|CADENA_SIGNING|git push|git fetch|--force|workflow run|gh run|\.p8|APPLE_API|apple_credentials' >/dev/null; [ $? -ne 0 ]; chk "STATIC: the rehearsal reads no secret, fetches and pushes nothing, starts no workflow and runs no credential command" $?
+grep -F 'tool/check_production_authorization.sh --record' "$sim" >/dev/null && grep -F -- '--tools-root . --repo .' "$sim" >/dev/null && grep -F 'tool/production_inheritance.py verify' "$sim" >/dev/null; chk "STATIC: the rehearsal runs the real gate and the real inheritance check with the workflow's arguments (from the promoted tree)" $?
 
 echo "== the acceptance (UNR-06, DEC-44) and the recovery statement (UNR-09, DEC-45) of the record"
 for case in \
