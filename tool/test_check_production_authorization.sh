@@ -177,8 +177,10 @@ case " $* " in
   *" rev-list "*"--first-parent "*)
     echo "${STUB_MODE:-none}" >> "$STUB_LOG"
     case "${STUB_MODE:-}" in
-      pad)   "$real" "$@"; rc=$?; for ((i = 0; i < 30000; i++)); do echo 0000000000000000000000000000000000000000; done; exit "$rc" ;;   # builtin echo: a closed pipe kills THIS process
-      drop)  "$real" "$@" | grep -vx "$STUB_DROP"; for ((i = 0; i < 30000; i++)); do echo 0000000000000000000000000000000000000000; done; exit 0 ;;
+      # Like git, the stand-in ENDS WITH A FAILURE when its output pipe closes: killed by SIGPIPE when that signal has its default action, and by the write error (EPIPE)
+      # when it is ignored, as it is for the steps of a GitHub-hosted runner (run 46552931589: without the explicit exit, an ignored SIGPIPE let the loop finish and the stand-in exit 0).
+      pad)   "$real" "$@"; rc=$?; for ((i = 0; i < 30000; i++)); do echo 0000000000000000000000000000000000000000 2>/dev/null || exit 141; done; exit "$rc" ;;
+      drop)  "$real" "$@" | grep -vx "$STUB_DROP"; for ((i = 0; i < 30000; i++)); do echo 0000000000000000000000000000000000000000 2>/dev/null || exit 141; done; exit 0 ;;
       fail)  "$real" "$@"; exit 1 ;;
       empty) exit 1 ;;
     esac ;;
@@ -188,14 +190,21 @@ STUB
 chmod +x "$tmp/stubbin/git"
 reset_env; scenario "$tmp/fp1"
 p2="$(git -C "$REPO" rev-parse "$HEAD_SHA^2")"
-( set -o pipefail; export PATH="$tmp/stubbin:$PATH" STUB_MODE=pad; git -C "$REPO" rev-list --first-parent "$p2" 2>/dev/null | grep -qx "$A_SHA" ); [ $? -ne 0 ]
-chk "DEFECT DEMONSTRATED: the former pipeline (rev-list | grep -qx, under pipefail) fails while the accepted commit IS in the history, when git is still writing after the match" $?
+old_pipeline() { ( set -o pipefail; export PATH="$tmp/stubbin:$PATH" STUB_MODE=pad; git -C "$REPO" rev-list --first-parent "$p2" 2>/dev/null | grep -qx "$A_SHA" ); }
+( old_pipeline ); [ $? -ne 0 ]
+chk "DEFECT DEMONSTRATED (SIGPIPE with its default action): the former pipeline (rev-list | grep -qx, under pipefail) fails while the accepted commit IS in the history, when git is still writing after the match" $?
+( trap '' PIPE; old_pipeline ); [ $? -ne 0 ]
+chk "DEFECT DEMONSTRATED (SIGPIPE ignored, as for the steps of a GitHub-hosted runner): the same pipeline fails the same way (git gets a write error instead of the signal)" $?
 ( export PATH="$tmp/stubbin:$PATH" STUB_MODE=pad; git -C "$REPO" rev-list --first-parent "$p2" 2>/dev/null | grep -x "$A_SHA" >/dev/null ); [ $? -eq 0 ]
 chk "and the accepted commit really is in that first-parent history (the failure is the pipe, not the data)" $?
 : > "$STUB_LOG"; PATH="$tmp/stubbin:$PATH" STUB_MODE=pad authorized
 stub_calls="$(grep -c '^pad$' "$STUB_LOG")"
 [ "$RC" -eq 0 ] && printf '%s\n' "$OUT" | grep -F "is a promotion on the history of the merged staging side" >/dev/null && [ "$stub_calls" -ge 1 ]; chk "the corrected gate authorizes it with the same writer that breaks the old pipeline (and the stand-in was really used: $stub_calls call)" $? "$OUT"
 printf '%s\n' "$OUT" | grep -F 'NOT AUTHORIZED' >/dev/null; [ $? -ne 0 ]; chk "and refuses nothing else" $?
+OUT="$( trap '' PIPE; PATH="$tmp/stubbin:$PATH" STUB_MODE=pad run_gate 2>&1 )"; RC=$?
+[ "$RC" -eq 0 ] && printf '%s\n' "$OUT" | grep -F "is a promotion on the history of the merged staging side" >/dev/null; chk "the corrected gate authorizes it with SIGPIPE ignored as well (the runner's condition)" $?
+OUT="$( trap '' PIPE; PATH="$tmp/stubbin:$PATH" STUB_MODE=drop STUB_DROP="$A_SHA" run_gate 2>&1 )"; RC=$?
+[ "$RC" -eq 1 ] && printf '%s\n' "$OUT" | grep -E 'is not a promotion on the first-parent history of the merged staging side' >/dev/null && ! printf '%s\n' "$OUT" | grep -E '^AUTHORIZED:' >/dev/null; chk "and refuses an accepted commit absent from the history with SIGPIPE ignored as well" $?
 : > "$STUB_LOG"; PATH="$tmp/stubbin:$PATH" STUB_MODE=drop STUB_DROP="$A_SHA" authorized
 expect_refused "an accepted commit absent from the (very long) first-parent history is refused, whatever follows it" "is not a promotion on the first-parent history of the merged staging side"
 never_authorized; chk "and is never AUTHORIZED" $?
