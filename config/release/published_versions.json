@@ -21,10 +21,20 @@
       "status": "published",
       "recorded": "2026-11-04",
       "source": "Google Play Console production release shown as Published and as the current production release, confirmed by the release authority on 2026-11-04 (Issue #72); source commit 5aacb06, AAB SHA-256 a2606e87647570ffb00979699457a604645594cee6779fa84022a693fc670dea. The exact publication time is not recorded. See docs/ANDROID_RELEASE.md section 9."
+    },
+    {
+      "platform": "ios",
+      "channel": "app-store",
+      "package": "com.app.cadenabitcoin",
+      "version_name": "1.0.5",
+      "version_code": 10005005,
+      "status": "app-review-approved-release-not-confirmed",
+      "recorded": "2026-12-02",
+      "source": "App Store Connect, production application 6753348211 (Cadena Bitcoin): the build was uploaded by the automatic production delivery (workflow run 46599712456, promotion commit 6e05dd79a1252a4210ee25b0121bbf0a47a2c8ac, Apple delivery UUID 6f2b77d3-e4f5-469e-80b2-d8cbc12f72fc, IPA SHA-256 120796dded8edad625728b0a75ad5906c35a0277586b6482967167ea57423023), shown in App Store Connect and approved by Apple App Review, confirmed by the release authority on 2026-12-02 (Issue #54, step C7). Manual release was selected; PUBLIC RELEASE IS NOT CONFIRMED, so this entry is not a publication fact: the number is recorded because it is consumed for the production application (DEC-45) and is the floor of every later production iOS build. See docs/release-records/production-delivery-1.0.5-10005005.adoc."
     }
   ],
   "not_recorded": [
     "Android: earlier Google Play releases (all have a versionCode below 1000034) and any website or internal-test APKs",
-    "iOS / App Store: not examined; no iOS build number is recorded, so no iOS floor is enforced"
+    "iOS / App Store: only the build above is recorded; any earlier build of the production application, every build of the staging application (com.app.cadenabitcoin.staging, TestFlight) and the public release state of 1.0.5 (10005005) are not examined. The iOS floor is the highest recorded entry only."
   ]
 }
