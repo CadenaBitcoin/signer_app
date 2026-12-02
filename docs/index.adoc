@@ -115,7 +115,7 @@ The roles are:
 | Operational and implementation
 | The authoritative procedure and design of the staging iOS delivery (section 1: the whole procedure).
 
-| xref:60-operations/apple-credential-runbook.adoc#cred-runbook[Apple credential runbook], xref:60-operations/magic-runbook.adoc#magic-runbook[Magic runbook], xref:60-operations/production-first-delivery.adoc#prod-first-delivery[Production activation and first delivery]
+| xref:60-operations/apple-credential-runbook.adoc#cred-runbook[Apple credential runbook], xref:60-operations/magic-runbook.adoc#magic-runbook[Magic runbook], xref:60-operations/production-first-delivery.adoc#prod-first-delivery[Production operating procedure]
 | Operational
 | The operator's procedure for the temporary credentials; running and selecting Magic builds.
 
@@ -133,7 +133,7 @@ The roles are:
 
 | link:release-records/[release-records/]
 | Evidence, and the authorization data
-| The staging authorization record is a machine-read data file in `config/release/authorization/`; the narrative decisions and delivery history, the delivery records and their sealed evidence are here. Historical outcomes are never rewritten. The record of the last demonstrated staging delivery is xref:release-records/staging-delivery-1.0.5-10005005.adoc#status[staging delivery `1.0.5+10005005`] (the first delivery, `1.0.5+10005002`, is xref:release-records/staging-delivery-1.0.5-10005002.adoc#runs[its own record]).
+| The staging authorization record is a machine-read data file in `config/release/authorization/`; the narrative decisions and delivery history, the delivery records and their sealed evidence are here. Historical outcomes are never rewritten. The record of the last demonstrated staging delivery is xref:release-records/staging-delivery-1.0.5-10005005.adoc#status[staging delivery `1.0.5+10005005`] (the first delivery, `1.0.5+10005002`, is xref:release-records/staging-delivery-1.0.5-10005002.adoc#runs[its own record]). The record of the first production delivery is xref:release-records/production-delivery-1.0.5-10005005.adoc#status[production delivery `1.0.5+10005005`].
 
 | xref:50-infrastructure/firebase-registrations.adoc#infra-firebase[Application identifiers and Firebase registrations]
 | Implementation and outstanding
@@ -155,10 +155,10 @@ The roles are:
 | link:IOS_STAGING_DELIVERY.md[IOS_STAGING_DELIVERY.md] section 1; the credentials in the Apple credential runbook.
 
 | Authorization and its withdrawal
-| The data file `config/release/authorization/staging.record`; the decisions in link:release-records/ios-staging-authorization.md[ios-staging-authorization.md].
+| Staging: the data file `config/release/authorization/staging.record`; the decisions in link:release-records/ios-staging-authorization.md[ios-staging-authorization.md]. Production: `config/release/authorization/production.record`; the xref:60-operations/production-first-delivery.adoc#prod-first-delivery[production operating procedure] (phases B and C7).
 
 | What the current state is
-| STA-01; what is outstanding: STA-03. The last demonstrated staging delivery: xref:release-records/staging-delivery-1.0.5-10005005.adoc#status[its delivery record].
+| STA-01; what is outstanding: STA-03. The last demonstrated staging delivery: xref:release-records/staging-delivery-1.0.5-10005005.adoc#status[its delivery record]; the last production delivery: xref:release-records/production-delivery-1.0.5-10005005.adoc#status[its delivery record].
 
 | Publication terms: what "release", "upload" and "publication" each authorize
 | `GOVERNANCE.md` section 4 (the rule); STA-02 (the adopted target, the implementation and the open decisions of each operation).
@@ -167,7 +167,7 @@ The roles are:
 | The conventions page, section "Baselines and commit references".
 
 | The production promotion
-| The specification (`DEC-34`, `PRD-00` to `PRD-20`); the starting point and the requirement-by-requirement gap overview: STA-02.
+| How to run one: the xref:60-operations/production-first-delivery.adoc#prod-first-delivery[production operating procedure]. The requirements: the specification (`DEC-34`, `PRD-00` to `PRD-20`); current state and planning baseline: STA-02.
 
 | Branch rules, merges and promotions, who may do what
 | `GOVERNANCE.md`; the operational distinction between a feature merge and a promotion merge: link:IOS_STAGING_DELIVERY.md[IOS_STAGING_DELIVERY.md] section 1.6.
@@ -181,8 +181,8 @@ The roles are:
 
 == Operational procedures
 
-* xref:60-operations/apple-credential-runbook.adoc#cred-runbook[Apple credential runbook]: the operator's procedure and emergency actions around a staging delivery.
-* xref:60-operations/production-first-delivery.adoc#prod-first-delivery[Production activation and first delivery]: the ordered procedure from the merged infrastructure to the first automatic production IPA upload, and the recovery of an operational failure.
+* xref:60-operations/apple-credential-runbook.adoc#cred-runbook[Apple credential runbook]: the operator's procedure and emergency actions around a staging or production delivery.
+* xref:60-operations/production-first-delivery.adoc#prod-first-delivery[Production operating procedure]: one production iOS delivery from prerequisites to closeout, and the recovery of a failure.
 * xref:60-operations/magic-runbook.adoc#magic-runbook[Magic runbook]: the manual staging APK build, its build-number allocation and its GitHub pre-releases.
 
 == Record templates

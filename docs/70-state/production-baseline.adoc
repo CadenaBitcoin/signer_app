@@ -8,11 +8,48 @@ ifndef::docsdir[:docsdir: ../]
 
 *Status:* Implementation observed at `development` `7927129` (2026-11-29), after the first completed staging delivery under the revised architecture (`1.0.5+10005005`); no implementation file has changed up to `06329b5` (see xref:{docsdir}70-state/as-built.adoc#sta-as-built[STA-01] and the conventions page, _Baselines and commit references_). Reconciled by WP-C3 and WP-C5. Nothing described here is production-ready merely because it exists; the third column of each table says what it can and cannot be used for. The sections from <<prod-coverage>> on state **proposals and open boundaries**: they adopt nothing, and every decision they name is listed in xref:{docsdir}70-state/outstanding-requirements.adoc#out-boundaries[STA-03].
 
+[[prod-current]]
+== Current state after the first production iOS delivery (2026-12-02)
+
+*This section governs.* The rest of this page was written while the production pipeline was being implemented (step P9, observations of 2026-11-29 to 2026-12-01) and is kept as the planning baseline: where it differs from this section, this section is the current state. The reusable procedure is `docs/60-operations/production-first-delivery.adoc`; the history of the first delivery is `docs/release-records/production-delivery-1.0.5-10005005.adoc`. Ledger, withdrawal and evidence hold from the merge of the closeout change (step C7) into `development`.
+
+[cols="2,5",options="header"]
+|===
+| Area | State
+
+| iOS production pipeline
+| IMPLEMENTED and DEMONSTRATED once: `1.0.5+10005005`, run `46599712456`, promotion `6e05dd7`, upload to application `6753348211`; App Review approval CTO-reported; public release not confirmed.
+
+| Gate, acceptance, inheritance, consumption, recovery
+| Live: refusal of a withdrawn promotion, refusal and recovery of a failed attempt (`DEC-45`), acceptance (`DEC-44`), identical content (`DEC-40`).
+
+| Authorization
+| `production.record` restored to the resting `WITHDRAWN` form.
+
+| Signing environment
+| `ios-hosted-signing` permits only `production` (`DEC-43` carried out). The three credentials are absent.
+
+| Legacy manual workflow
+| `ios-hosted-signing.yml` is absent from `development`, `staging` and `production`.
+
+| Ledger
+| iOS floor `10005005` recorded; Android floor `1000035`.
+
+| *Open blocker:* Android release gate
+| `tool/build_manifest.py gate --channel production` is not platform-scoped; with the iOS entry it fails for a number at or below `10005005`, so `tool/release_android.sh` builds nothing for such a number. A platform-scoped gate is a separate controlled change (the tool is bound by the production gate; window rules apply).
+
+| Not implemented
+| Production APK and AAB signing and delivery, persistent public APK (`UNR-01` (c)); cross-platform partial-delivery recovery and per-artifact outcome records; the readiness report of `PRD-00`.
+
+| Not re-assessed
+| The rows of <<prod-coverage>> have **not** been re-assessed requirement by requirement against the live delivery. That assessment is part of `PRD-00` and is the CTO's to accept. One live delivery does not make a requirement verified.
+|===
+
 [[prod-how]]
 == How to read this page
 
 * The requirements are in the specification: the decisions (`DEC-29` to `DEC-41`, notably `DEC-34`, `DEC-35`, `DEC-36`) in xref:{specdir}ch02-established-decisions.adoc#ch02[Chapter 2], the architecture in xref:{specdir}ch11-build-and-release-architecture.adoc#ch11[Chapter 11] and the production requirements `PRD-00` to `PRD-20` in xref:{specdir}ch10-production-extensions.adoc#ch10[Chapter 10]. Earlier statements that cited `PRD-00` to `PRD-15` were incomplete (framework defect `FW-DEFECT-01`, STA-03): `PRD-16` to `PRD-20` (replacement of the manual path, version inheritance, common source, distribution, partial delivery) are as binding as the others and are accounted for below. The migration steps are P9 (production pipeline, controlled-change window W4) and P10 (release authorization) in xref:{specdir}ch09-migration-sequence.adoc#ch09[Chapter 9].
-* The state vocabulary is that of the as-built page (xref:{docsdir}70-state/as-built.adoc#sta-vocabulary[SPECIFIED, IMPLEMENTED, DEMONSTRATED, OUTSTANDING]). Mechanisms that exist for staging are DEMONSTRATED for staging only. Nothing in this page is DEMONSTRATED for production, except where a row says otherwise (the first production-identity iOS build, `1.0.4+1000035`, and the Android release `1.0.4+1000035`, both produced by the older manual procedure).
+* The state vocabulary is that of the as-built page (xref:{docsdir}70-state/as-built.adoc#sta-vocabulary[SPECIFIED, IMPLEMENTED, DEMONSTRATED, OUTSTANDING]). Mechanisms that exist for staging are DEMONSTRATED for staging only. In the planning observation nothing was DEMONSTRATED for production except the older manual procedure (the iOS build and the Android release `1.0.4+1000035`); for what has been demonstrated since, see <<prod-current>>.
 * The disposition words are: *reuse* (usable unchanged), *extend* (usable with a reviewed addition), *replace* (the existing form does not fit the target), *missing* (nothing exists), *decision* (an unresolved CTO decision, identified by its `UNR` number).
 
 [[prod-settled]]
@@ -42,7 +79,7 @@ ifndef::docsdir[:docsdir: ../]
 |===
 
 [[prod-triggers]]
-== Intended trigger versus what is configured today
+== Intended trigger versus what was configured (planning observation; see the current state above)
 
 [cols="2,3,3",options="header"]
 |===
@@ -54,7 +91,7 @@ ifndef::docsdir[:docsdir: ../]
 
 | Production iOS signing and upload
 | Part of the promotion delivery, gated by the authorization, with the protected environment.
-| **Implemented in package 5 of P9 (Issue #171), on `development` only:** `.github/workflows/ios-production-delivery.yml` starts on a push to `production`, takes no input, runs `tool/check_production_authorization.sh` and `tool/production_inheritance.py`, applies the inherited number with `tool/magic.py apply`, builds, signs, verifies and uploads the same IPA; no workflow run has ever happened. It reaches `production` only by the two promotions. The manual `ios-hosted-signing.yml` (typed inputs, gate on the Markdown record `docs/release-records/ios-1.0.4-1000035.md`, `WITHDRAWN`) is **retired from `development`** (PRD-16); it remains on `staging` until a promotion removes it, and its frozen copy keeps its blob identity (`tool/fixtures/ios-hosted-signing.before-retirement.yml.txt`).
+| **Implemented in package 5 of P9 (Issue #171), on `development` only:** `.github/workflows/ios-production-delivery.yml` starts on a push to `production`, takes no input, runs `tool/check_production_authorization.sh` and `tool/production_inheritance.py`, applies the inherited number with `tool/magic.py apply`, builds, signs, verifies and uploads the same IPA; no workflow run has ever happened. It reaches `production` only by the two promotions. The manual `ios-hosted-signing.yml` (typed inputs, gate on the Markdown record `docs/release-records/ios-1.0.4-1000035.md`, `WITHDRAWN`) is **retired from `development`** (PRD-16); it remains on `staging` until a promotion removes it, and its frozen copy keeps its blob identity (`tool/fixtures/ios-hosted-signing.before-retirement.yml.txt`). _(Planning observation, since superseded: <<prod-current>>.)_
 
 | Protected signing environment
 | The environment's deployment restriction must match the branch that runs the delivery.
@@ -70,7 +107,9 @@ ifndef::docsdir[:docsdir: ../]
 |===
 
 [[prod-mechanisms]]
-== Mechanism by mechanism
+== Mechanism by mechanism (planning observation)
+
+Observation of the implementation phase. For what is true now see <<prod-current>>.
 
 [cols="2,3,3,3",options="header"]
 |===
@@ -109,7 +148,7 @@ ifndef::docsdir[:docsdir: ../]
 | Artifact integrity and identity verification
 | `tool/build_manifest.py` (`cadena-build-manifest/2`), the verifiers above, the SHA-256 digests in the Magic and delivery evidence, the retained-artifact tool (`tool/retain_artifact.py`, encrypted, inactive: no recipients).
 | *Reuse.*
-| No iOS published-version floor is recorded (`published_versions.json` has Android only); no persistent production build record (`EVD-05`, `PRD-10`).
+| An iOS floor (`10005005`) is recorded since the first delivery; the gate is not platform-scoped (<<prod-current>>). No persistent production build record (`EVD-05`, `PRD-10`).
 
 | Controlled distribution (`PRD-10`, `PRD-13`, `PRD-19`)
 | iOS: the upload to App Store Connect is the end of what the workflow does; tester assignment, App Review and release are separate, human steps. Android: the AAB is uploaded to Google Play by a person; a test asserts that no workflow publishes to Google Play.
@@ -132,7 +171,7 @@ ifndef::docsdir[:docsdir: ../]
 | The corrected workflow has not yet been exercised by an actual promotion into `staging` or `production`.
 
 | Replacement of the manual production delivery path (`PRD-16`)
-| `.github/workflows/ios-hosted-signing.yml`: `workflow_dispatch` only; **retired from `development` by package 5** (it remains on `staging`, absent from `production`, until a promotion removes it). It could run only from `development`, its environment `ios-hosted-signing` is restricted to `development`, and its record is `WITHDRAWN`.
+| `.github/workflows/ios-hosted-signing.yml`: `workflow_dispatch` only; **retired from `development` by package 5** (it remains on `staging`, absent from `production`, until a promotion removes it). It could run only from `development`, its environment `ios-hosted-signing` is restricted to `development`, and its record is `WITHDRAWN`. _(Planning observation, since superseded: <<prod-current>>.)_
 | *Replace.* It must not survive as an alternative that bypasses the new authorization (`PRD-16`). Reusable components (the sign, verify and upload steps, the verifiers) may be kept.
 | The replacement, the order of retiring the old path and changing the environment (<<prod-environment>>, which states a proposal), W4. Nothing exists yet that could replace it. **Prerequisite done (package 3, Issue #171):** the strict record parser no longer needs this workflow to exist, so deleting it breaks no parser consumer (the staging gate, the production gate, the credential tool); its own gate, tests and record binding are what retirement still has to handle.
 
@@ -174,7 +213,7 @@ The register with the classification of each outstanding item is xref:{docsdir}7
 [[prod-coverage]]
 == Coverage of every production requirement (`PRD-00` to `PRD-20`)
 
-One row for each requirement of Chapter 10. It states what the repository has today and what each kind of verification would have to show. It is the interim implementation register that Chapter 10 asks for (status, enforcement, evidence, open investigation, decision, exception); it defines no requirement and marks no mechanism as verified. Every requirement is OUTSTANDING for production: nothing here is DEMONSTRATED for production.
+One row for each requirement of Chapter 10. It states what the repository has today and what each kind of verification would have to show. It is the interim implementation register that Chapter 10 asks for (status, enforcement, evidence, open investigation, decision, exception); it defines no requirement and marks no mechanism as verified. The rows record the planning observation, when every requirement was OUTSTANDING for production; they have not been re-assessed since the first delivery (<<prod-current>>).
 
 The three kinds of verification are not interchangeable:
 
@@ -211,7 +250,7 @@ The three kinds of verification are not interchangeable:
 | The CTO's reconfirmation of the production identities.
 
 | `PRD-04` native-framework pin
-| Only the staging pin. The `1.0.4` pin (`9a2d1d98...`) is historical. **Package 5:** the workflow `ios-production-archive-preflight.yml` (manual, on `development`, no secret) makes the production archive with the delivery's own build steps and reports the hash an authorization would name (`REPORTED`, `MATCH` or `DIFFERENT`); the delivery enforces the pin of the production record before any secret. It has not been run.
+| Only the staging pin. The `1.0.4` pin (`9a2d1d98...`) is historical. **Package 5:** the workflow `ios-production-archive-preflight.yml` (manual, on `development`, no secret) makes the production archive with the delivery's own build steps and reports the hash an authorization would name (`REPORTED`, `MATCH` or `DIFFERENT`); the delivery enforces the pin of the production record before any secret. It has not been run. _(Planning observation, since superseded: <<prod-current>>.)_
 | CF: a production-flavor preflight without secrets, whose result is proposed to the reviewed authorization and not accepted from the artifact itself: **done** (`tool/test_ios_production_preflight.sh`, 69 checks); the first real run is outstanding.
 | The pin equals the framework of the real archive.
 | `UNR-07` for provenance, not for the pin.
@@ -283,7 +322,7 @@ The three kinds of verification are not interchangeable:
 | Retention decisions for the AAB and the IPA.
 
 | `PRD-16` replacement of the manual path
-| `ios-hosted-signing.yml` was retired from `development` in package 5; the replacement is `ios-production-delivery.yml` (see the mechanism table). The retired file remains on `staging` until a promotion removes it.
+| `ios-hosted-signing.yml` was retired from `development` in package 5; the replacement is `ios-production-delivery.yml` (see the mechanism table). The retired file remains on `staging` until a promotion removes it. _(Planning observation, since superseded: <<prod-current>>.)_
 | CF: a static test that exactly one workflow can use the production signing environment and that none can be started by hand: **done** (`tool/test_ios_production_delivery.sh`); the frozen copy of the retired workflow keeps its blob identity and the staging test still compares against it.
 | None.
 | W4; <<prod-environment>>.
@@ -331,7 +370,7 @@ The three kinds of verification are not interchangeable:
 | Demonstrated live, by other workflows
 | The signing, verification and upload steps, as text: the retired manual workflow signed and uploaded `1.0.4+1000035` (run `45221165334`); the staging delivery did so twice with an inherited version (`10005002`, `10005005`, the second with the order of `DEC-28`). The production build and archive steps: the manual workflow built the production archive of `1.0.4`.
 
-| Requires live verification (never run)
+| Required live verification when written (the workflow has since run once, see <<prod-current>>)
 | The workflow itself, on GitHub; the production archive's native-framework hash and its equality with the pin; Apple's acceptance of the export under the production application and its processing; **that the uploaded build is eligible for App Review** (it is exported as a normal distribution, but no build of this procedure has been shown in App Store Connect to be selectable for review or an external group, and the export-compliance answer (`X1`) is still asked per build because `Info.plist` has no `ITSAppUsesNonExemptEncryption`); the refusal of the workflow at its first push (`DP-01`).
 
 | Remaining activation and authorization prerequisites
@@ -391,16 +430,16 @@ The documents use "release", "upload" and "publication" loosely. The specificati
 |===
 
 [[prod-cutover]]
-== Activation of the production infrastructure: facts and a proposed sequence
+== Activation of the production infrastructure: facts and a proposed sequence (carried out; history)
 
 *What the specification decides.* A reviewed, authorized merge from `staging` into `production` starts the production delivery (`DEC-34`). Workflows run from the branch that was pushed, so an implementation merged into `development` is not on `staging` or `production` until a promotion carries it (Chapter 9, step P6, applied here by the rule of "branch-specific activation"). In window W4 the production authorization stays `WITHDRAWN`, the existing production restrictions stay effective until the replacement path is ready, and shared staging mechanisms stay consistent (Chapter 9). Production authorization is `WITHDRAWN` and the three credentials are absent as a condition of `PRD-00`.
 
-*What the repository shows* (read 2026-11-29):
+*What the repository shows* (read 2026-11-29): The activation has since been carried out (pull requests #179 and #180, run `46480023553`); the legacy workflow is gone from every branch.
 
 * A push to `staging` starts `ios-staging-delivery.yml`. If the record is not `AUTHORIZED`, its `authorize` job fails on purpose ("The iOS staging application was NOT delivered") and `inherit`, `build` and `sign` do not run; no secret is read and nothing is consumed, because consumption is defined only for a version that reached `staging` under an `AUTHORIZED` record (`tool/staging_inheritance.py`). This was designed and tested, but never observed live: all four earlier runs of that workflow had an `AUTHORIZED` record.
 * A push to `staging` also starts the Android and iOS validation builds, `build-variants` and the analysis workflow; none delivers anything.
 * A push to `production` today starts only `build-variants`, which compiles the three production variants, debug-signed and not distributable. `production` has no signing workflow, no Magic, no credential tool and none of the steps P2 to P6 (xref:{docsdir}70-state/as-built.adoc#sta-activation[the activation table of STA-01]).
-* The legacy signing workflow `ios-hosted-signing.yml` was retired from `development` (package 5) and is still on `staging`; it can be started only from `development`, where it no longer exists, so it cannot run. Its environment `ios-hosted-signing` is restricted to `development`, which the replacement (a push to `production`) cannot use until the CTO changes that setting (S5, `DP-06`).
+* The legacy signing workflow `ios-hosted-signing.yml` was retired from `development` (package 5) and is still on `staging`; it can be started only from `development`, where it no longer exists, so it cannot run. Its environment `ios-hosted-signing` is restricted to `development`, which the replacement (a push to `production`) cannot use until the CTO changes that setting (S5, `DP-06`). _(Planning observation, since superseded: <<prod-current>>.)_
 * `development` and `staging` have identical application content (`lib`, `ios`, `android`, `flutter_plugin`, `pubspec.yaml`, `pubspec.lock`, `config/build`). `production` is `1.0.4+1000035` and 130 commits behind `staging`; a merge of `staging` into it is clean.
 * `staging` carries a copy of the staging record that says `AUTHORIZED` (history); a promotion from `development` replaces it with the `WITHDRAWN` file.
 
@@ -545,7 +584,7 @@ The concepts the specification uses, and where each is recorded today:
 | The same rule is wanted for the production application (`I-03`: each store application may receive a number through at most one authorized attempt). **Implemented** in `tool/production_inheritance.py` as the rule of `DEC-45`: an earlier first-parent commit of `production` that carried an `AUTHORIZED` `production.record` of the version is an earlier ATTEMPT, not a consumption; a new promotion of the same version needs the CTO's written recovery statement naming every earlier attempt (`G2S-PRODUCTION-RECOVERY`); a version that was delivered (committed production delivery evidence with `uploaded=yes`, or a published floor at or above the number) is refused. The older `docs/release-records/ios-<version>.md` of an authorized version is still refused. The operator tool reads the runs of every earlier attempt before the merge (in progress: no retry; concluded success: delivered). Run by the production workflow's `inherit` job. The specification asks to reuse branch history and durable delivery records "wherever sufficient" (`PRD-09`).
 
 | Inheritance by an authorized production promotion
-| `tool/production_inheritance.py` (package 2) verifies it credential-free; no workflow runs it and nothing is authorized.
+| `tool/production_inheritance.py`, run by the `inherit` job; demonstrated once (`10005005`).
 | Legitimate: it reuses a number that Magic allocated, for a different store application, under a promotion that names the accepted staging delivery (`DEC-34`, `PRD-17`). The consumption of `10005005` by staging does not consume it for production.
 
 | Consumption by an external channel
@@ -557,7 +596,7 @@ The concepts the specification uses, and where each is recorded today:
 | No machine-readable record; `PRD-20` needs upload initiation and acceptance recorded apart.
 
 | Successful publication
-| `config/release/published_versions.json`: Android `1.0.3` and `1.0.4` as published on Google Play (a maintainer-confirmed fact, with its status). No iOS entry ("not examined"); no entry for a GitHub Release.
+| `config/release/published_versions.json`: Android `1.0.3` and `1.0.4` as published on Google Play, and iOS `1.0.5` (`10005005`) as delivered and approved with release not confirmed (each a maintainer-confirmed fact, with its status). No entry for a GitHub Release.
 | The ledger states facts about published versions and gives the floor that a new production build must exceed (`tool/build_manifest.py`, `derive_gate`). The schema already carries a `platform` field, and the code computes a floor for any platform, so an iOS entry is data, not code; it is a floor, not an attempt record.
 
 | Partial delivery and recovery
@@ -568,7 +607,7 @@ The concepts the specification uses, and where each is recorded today:
 *What the specification requires, and the gap.* It requires the checks of `PRD-09` and prohibits a counter. It does not say whether the ledger is to be extended or a separate delivery-state record introduced; it asks the investigation `FQ-06` whether branch history and durable records are enough and says to add state "only where necessary". The ledger cannot hold an attempted or indeterminate upload, because its meaning is "published". Whether a further record is needed, and who may write it, is therefore open (`DP-05`); a new write path to protected state is a security-architecture change that needs review (Chapter 7, "No weaker write path").
 
 [[prod-environment]]
-== The production signing environment: a proposed transition (window W4)
+== The production signing environment: a proposed transition (window W4; carried out; history)
 
 *Facts.* `ios-hosted-signing`: two required reviewers (`sziller`, `CadenaWizard`; self-review allowed, because they are one person), administrators cannot bypass, no secrets, deployment branch policy exactly `development` (read 2026-11-29; `tool/apple_credentials.py` expects exactly that). The legacy workflow is the only user of the environment and exists on `development` and `staging`, not on `production`.
 

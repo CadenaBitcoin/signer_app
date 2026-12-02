@@ -16,7 +16,9 @@ about builds, versions, authorization, signing, delivery or promotion, read in t
 `docs/70-state/production-baseline.adoc` (the production gap overview) and
 `docs/70-state/outstanding-requirements.adoc` (open decisions and blockers), and the
 normative specification `docs/release-process/index.adoc`. The durable record of the last
-staging delivery is `docs/release-records/staging-delivery-1.0.5-10005005.adoc`. Where
+staging delivery is `docs/release-records/staging-delivery-1.0.5-10005005.adoc`; of the last
+production delivery, `docs/release-records/production-delivery-1.0.5-10005005.adoc`. **To prepare or
+close out a production delivery, follow `docs/60-operations/production-first-delivery.adoc`.** Where
 documents differ, the specification governs what is required and the as-built overview
 governs what the repository does today. The specification and the state pages are
 maintained; this file only summarizes policy and never overrides them.

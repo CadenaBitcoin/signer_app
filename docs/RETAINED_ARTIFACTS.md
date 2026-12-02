@@ -242,7 +242,7 @@ none of it is created by Stage 2.
 | 9 | **Resolved source decisions** that the archive bakes in: push entitlement, privacy manifest, export-compliance key, minimum iOS, BGTask identifier | Source change through the normal release cycle | See [IOS_RELEASE.md](IOS_RELEASE.md) section 13 and the 1.0.4 record |
 | 10 | **Release identifier and tag** (`vX.Y.Z-rc.N` / `vX.Y.Z`), who creates it | Decision | the earlier text of RELEASE_VERSIONING.md, now in the [archive](90-archive/index.adoc) (open decisions 1 to 3; the rc.N counter ended with `DEC-29`, tags are `UNR-04`) |
 | 11 | **Provenance**: GitHub artifact attestations for the retained and the signed files | Technical | Needs `id-token` and `attestations` write permission on the job that attests |
-| 12 | **iOS ledger entry** after delivery, and a platform-scoped `gate` | Source change | `gate --channel production` reports Android's published build as an iOS failure today |
+| 12 | **iOS ledger entry** after delivery (done, 2026-12-02), and a platform-scoped `gate` (**open**) | Source change | `gate --channel production` is not platform-scoped: since the iOS record `10005005` it fails for a number at or below it, which blocks the Android release procedure |
 | 13 | **Approval model for publication** | Decision | A merge builds and signs; publishing to a store stays behind its own approval ([RELEASE_POLICY.md](RELEASE_POLICY.md) section 8) |
 | 14 | **Acceptance test**: a new application version built and delivered by the pipeline alone | Test | Needs 1 to 8 and a version above both platforms' floors |
 

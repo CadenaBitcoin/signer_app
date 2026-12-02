@@ -124,6 +124,10 @@ tool/release_android.sh \
   --out ~/cadena-releases/<version>
 ```
 
+> **Known blocker (2026-12-02): the production gate is not platform-scoped.** The version ledger records the delivered iOS build `10005005`, so `tool/build_manifest.py gate --channel production` fails for any
+> `pubspec.yaml` build number at or below it, although the Android number is above the Android floor `1000035`. `tool/release_android.sh` therefore stops with "Nothing was built" for such a number. The correction is a
+> separate controlled change of the gate; do not work around it ([outstanding requirements](70-state/outstanding-requirements.adoc)).
+
 What it does, in order, and stops at the first problem: refuses (exit 2, nothing built) when a
 precondition is missing, the tracked tree is dirty, `tool/verify_version.sh` fails or the
 production gate (`tool/build_manifest.py gate`) fails; builds the production APK and AAB with
