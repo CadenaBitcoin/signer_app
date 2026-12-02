@@ -1,0 +1,80 @@
+[[Cadena:CommercialBrochure:EN]]
+= *Brochure commerciale* - _Cadena_
+
+Périmètre:: Application mobile Cadena Bitcoin et son rôle au sein de la plateforme de mise en relation Cadena.
+
+Statut:: Projet de document soumis à validation interne de l'entreprise.
+
+== Identification du produit
+
+[cols="1,2",options="header"]
+|===
+|Caractéristique |Valeur
+|Nom commercial |Cadena Bitcoin
+|Marque de distribution |Cadena Bitcoin
+|Fabricant |Cadena Bitcoin S.A. de C.V.
+|Type de produit |Application logicielle mobile
+|Référence commerciale (iOS) |`com.app.cadenabitcoin`
+|Identifiant Apple de l'application |`6753348211`
+|Version iOS couverte par cette brochure |`1.0.5` (build `10005005`)
+|Lancement initial du produit (Apple App Store) |7 octobre 2025
+|Site web |https://cadenabitcoin.com/
+|===
+
+== Finalité du produit
+
+Cadena Bitcoin est une application mobile non dépositaire destinée à la signature de transactions Bitcoin et à la participation à des contrats financiers de pair à pair. Elle fournit aux utilisateurs les fonctions cryptographiques nécessaires à l'autorisation de transactions Bitcoin et de contrats de type Discreet Log Contract (DLC) au sein de l'écosystème Cadena Bitcoin.
+
+L'application s'adresse aux utilisateurs éligibles souhaitant conserver le contrôle de leurs clés cryptographiques tout en accédant à des services financiers fondés sur Bitcoin. Sa finalité principale est l'autorisation de transactions financières, et non le chiffrement à usage général ou la messagerie chiffrée.
+
+== Fonctionnalités principales
+
+* Créer ou restaurer un portefeuille Bitcoin à l'aide d'une phrase de récupération.
+* Dériver et gérer localement les clés cryptographiques Bitcoin.
+* Se connecter au compte Cadena de l'utilisateur et accéder aux informations pertinentes de ce compte.
+* Examiner et autoriser les transactions liées à la participation de l'utilisateur à la plateforme de mise en relation Cadena.
+* Générer les signatures de transactions Bitcoin ainsi que les signatures adaptatrices nécessaires aux DLC.
+* Communiquer avec les serveurs de Cadena au moyen de connexions réseau sécurisées.
+* Permettre la vérification de l'identité lorsque celle-ci est requise pour accéder aux services concernés.
+
+== Fonctionnement non dépositaire
+
+L'application mobile est conçue de manière à maintenir les clés privées de signature sous le contrôle de l'utilisateur. La génération et la dérivation des clés, ainsi que les opérations de signature, sont effectuées sur l'appareil de l'utilisateur. Les serveurs de Cadena assurent la coordination du service et préparent les données des transactions à signer ; ils n'ont pas besoin de détenir les clés privées de l'utilisateur pour remplir cette fonction.
+
+L'utilisateur est responsable de la protection de sa phrase de récupération et de la sécurisation de l'accès à son appareil. La perte ou la divulgation des informations de récupération peut avoir des conséquences sur l'accès aux fonds. Les bitcoins engagés dans un contrat financé sont soumis aux conditions de ce contrat et ne peuvent pas nécessairement être dépensés librement pendant sa durée.
+
+== Contrats de pair à pair et intégration à la plateforme de mise en relation
+
+La plateforme Cadena met en relation des parties souhaitant conclure des accords financiers fondés sur Bitcoin, notamment des opérations de prêt et d'emprunt. L'application mobile constitue le composant local de signature de ce service plus global.
+
+Un processus type comprend les étapes suivantes :
+
+. Un utilisateur crée ou restaure un portefeuille et associe l'application à un compte Cadena.
+. Les contreparties éligibles conviennent d'un contrat par l'intermédiaire de la plateforme.
+. Les serveurs de Cadena assurent la coordination du contrat et préparent les données des transactions Bitcoin correspondantes.
+. Chaque participant utilise l'application de signature pour fournir les signatures requises.
+. Les transactions de financement et de règlement sont exécutées conformément aux conditions convenues du contrat Bitcoin.
+
+Les DLC utilisent des signatures cryptographiques et des attestations relatives à des événements externes afin de déterminer les modalités conditionnelles de règlement. L'application n'exploite elle-même ni plateforme d'échange de bitcoins, ni service de paiement en monnaie fiduciaire, ni service de chiffrement à usage général.
+
+== Plateformes et distribution
+
+L'application mobile Cadena est développée pour iOS et Android. La présente brochure identifie l'application iOS de production à des fins réglementaires. L'application iOS est distribuée par l'intermédiaire de l'Apple App Store, sous réserve de sa disponibilité dans les différents pays, des exigences applicables et de l'approbation de chaque version par Apple.
+
+Le dépôt de code source de l'application est accessible au public. La disponibilité des versions Android et leurs canaux de distribution sont gérés séparément.
+
+== Fabricant et coordonnées
+
+Cadena Bitcoin S.A. de C.V. exploite le service Cadena Bitcoin et assure la maintenance de son application mobile et de l'infrastructure associée.
+
+* Site web de l'entreprise : https://cadenabitcoin.com/
+* Informations sur le produit : https://cadenabitcoin.com/signerapp/
+* Dépôt de code source de l'application : https://github.com/CadenaBitcoin/signer_app
+* Fiche de l'application sur l'Apple App Store : https://apps.apple.com/us/app/cadena-bitcoin/id6753348211
+
+== Références
+
+* Site web public de Cadena Bitcoin : https://cadenabitcoin.com/
+* Page de présentation du produit Cadena Signer App : https://cadenabitcoin.com/signerapp/
+* Identification du produit : Apple App Store Connect, application `6753348211`, selon les informations relevées par l'exploitant le 1er décembre 2026.
+* Document complémentaire : Cadena Bitcoin — Fiche technique du produit.
