@@ -8,11 +8,13 @@ ifndef::docsdir[:docsdir: ../]
 
 *Status:* Implementation observed at `development` `7927129` (2026-11-29), after step P6 (controlled-change window W3) and the first completed delivery under the revised architecture, `1.0.5+10005005` (run `46277878157`). That is the *observation baseline*: no workflow, tool, configuration or application file has changed since, because the later commits up to `06329b5` (WP-C3, pull request #169) changed documentation only (checked with `git diff`; the GitHub settings were read again on 2026-11-29). The text was reconciled by WP-C3 (the state vocabulary, the baseline of <<sta-vocabulary>>, the pages STA-02 and STA-03) and again by WP-C5 (the kinds of baseline are defined on the conventions page, _Baselines and commit references_). Magic itself is accepted for the staging APK (builds `1.0.5+10005003`, `10005004` and `10005005`). The earlier basis was `development` `62e1631` plus step P2, window W1 (2026-11-28). Branch-specific differences are stated in <<sta-branches>>. Maintained with every change that alters a mechanism listed here. Normative requirements are in the specification (xref:{specdir}index.adoc#ch01[Chapter 1] and following). This page changes no decision.
 
+*Update of 2026-12-02 (production delivery closeout, step C7).* The statements about *production*, the authorization state, the ledger and the branches were re-observed after the first production iOS delivery: `production` `6e05dd7` (the delivery), `staging` `6099ff4` (same tree), `development` `3a86c2d` plus the closeout change itself. Statements that describe the closeout's results (ledger entry, `WITHDRAWN` production record, committed evidence) hold **from the merge of that change into `development`**. The staging statements keep their 2026-11-29 baseline.
+
 == How to read this page
 
 The specification states what the framework must be. This page states what exists. The two differ on purpose until the migration of xref:{specdir}ch09-migration-sequence.adoc#ch09[Chapter 9] is complete. The state words and evidence labels are those of the xref:{docsdir}00-front/conventions.adoc#conv-conventions[conventions page].
 
-*Two target mechanisms are implemented.* Magic, the manual staging APK build with allocated build numbers and persistent releases (`.github/workflows/magic.yml`), is operationally accepted for the staging APK. The iOS-only staging promotion with version inheritance from a selected Magic build (`.github/workflows/ios-staging-delivery.yml`, `tool/staging_inheritance.py`, `docs/IOS_STAGING_DELIVERY.md` sections 1.4 and 7) is implemented and tested credential-free on `development` and is on `staging` since the unintended promotion of PR #162; its first run (`46255626195`) was refused by the `inherit` job (`AUT-01` author-association defect) before any build, secret or upload; **its second run, `46277878157`, delivered `1.0.5+10005005` to TestFlight** (record: `docs/release-records/staging-delivery-1.0.5-10005005.adoc`) (see <<sta-branches>>). Durable delivery records exist for the two completed staging deliveries (`docs/release-records/staging-delivery-1.0.5-10005002.adoc` and `docs/release-records/staging-delivery-1.0.5-10005005.adoc`, the second with its sealed text evidence in `docs/release-records/evidence/`); they are written by hand. A machine-readable record of a delivery, and any production delivery record, do not exist. The operator credential tool (`tool/apple_credentials.py`, WP-A1) is a local aid and not a delivery mechanism; it is implemented as described under _Temporary Apple credentials_. Which mechanism is active on which branch is in <<sta-activation>>.
+*Two target mechanisms are implemented.* Magic, the manual staging APK build with allocated build numbers and persistent releases (`.github/workflows/magic.yml`), is operationally accepted for the staging APK. The iOS-only staging promotion with version inheritance from a selected Magic build (`.github/workflows/ios-staging-delivery.yml`, `tool/staging_inheritance.py`, `docs/IOS_STAGING_DELIVERY.md` sections 1.4 and 7) is implemented and tested credential-free on `development` and is on `staging` since the unintended promotion of PR #162; its first run (`46255626195`) was refused by the `inherit` job (`AUT-01` author-association defect) before any build, secret or upload; **its second run, `46277878157`, delivered `1.0.5+10005005` to TestFlight** (record: `docs/release-records/staging-delivery-1.0.5-10005005.adoc`) (see <<sta-branches>>). Durable delivery records exist for the two completed staging deliveries (`docs/release-records/staging-delivery-1.0.5-10005002.adoc` and `docs/release-records/staging-delivery-1.0.5-10005005.adoc`, the second with its sealed text evidence in `docs/release-records/evidence/`); they are written by hand. **A third mechanism has been exercised: the automatic iOS production delivery** (`.github/workflows/ios-production-delivery.yml`) delivered `1.0.5+10005005` to the production application on 2026-12-01 (record: `docs/release-records/production-delivery-1.0.5-10005005.adoc`; procedure: `docs/60-operations/production-first-delivery.adoc`). A machine-readable record of a delivery does not exist. The operator credential tool (`tool/apple_credentials.py`, WP-A1) is a local aid and not a delivery mechanism; it is implemented as described under _Temporary Apple credentials_. Which mechanism is active on which branch is in <<sta-activation>>.
 
 Where a row cites a decision (`DEC-NN`), the requirement is in Chapter 2. Where it cites an exception (`EXC-NN`), the disposition is in Chapter 4.
 
@@ -38,7 +40,7 @@ Four words state how far a requirement has come. They are used by this page, by 
 | Not implemented, not demonstrated, or not accepted: an open decision, an unproven property, a missing acceptance.
 |===
 
-*Which implementation is where.* `development` carries the current implementation (`7927129`). `staging` (`d2d847c`, the promotion merge of pull request #166) carries it as of the promotion of `1.0.5+10005005`: its tree equals `development` at `afa6f5a`, so it lacks the later pull requests #167 (test fixtures, a pull-request workflow step, runbook text), #168 (the delivery record and the withdrawal), #169 (WP-C3) and the later reconciliations. Its copy of `config/release/authorization/staging.record` therefore still says `AUTHORIZED`, as the historical record of the consumed delivery; the live authorization is the file on the tip of `development`, which says `WITHDRAWN` (see <<sta-auth-state>>). `production` (`42d358a`, 2026-11-12) carries none of the steps P2 to P6: the production authorization, workflow and gate are the older, manual ones, and no production delivery is configured to run from the branch. A statement about "the repository" in this page is about `development`.
+*Which implementation is where* (2026-12-02). `staging` (`6099ff4`) and `production` (`6e05dd7`) have the same tree, equal to `development` at `ba0ed89`: both carry the staging and production delivery workflows, gates and tools, and neither carries the retired `ios-hosted-signing.yml`. `development` is ahead of them by documentation (pull request #191) and by the closeout change. Their copies of `production.record` still say `AUTHORIZED` for the delivered version: that is history, not authority, because the gate also reads the record on the tip of `development`. A statement about "the repository" in this page is about `development`.
 
 *What reproducibility means here.* Every build records its source commit, toolchain, configuration digest and artifact digest, and the build can be repeated from the recorded source. **Byte-identical artifacts are not claimed and have not been demonstrated.** The two unsigned archives of the same content produced by separate preflight runs differed byte for byte, while the native framework hash inside them was equal on one runner image; every Magic APK is signed by a different temporary debug key. Artifact identity is therefore established by the recorded digests of the exact artifact that was delivered, not by rebuilding it.
 
@@ -107,6 +109,43 @@ Four words state how far a requirement has come. They are used by this page, by 
 
 *Not claimed.* iOS functional acceptance of `1.0.5+10005005`, production eligibility of that or any build, and any production authorization. The tester-group assignment and installation of the iOS build are not confirmed.
 
+=== Demonstrated production capabilities (iOS only, once)
+
+[cols="3,3,3",options="header"]
+|===
+| Capability | Evidence | Limits
+
+| Refusal of an unauthorized production promotion
+| Run `46480023553` (activation, record `WITHDRAWN`): refused at `authorize`, nothing signed or consumed
+| One observation
+
+| Refusal and recovery of a failed attempt (`DEC-45`)
+| Run `46541091936` refused by a gate defect before any secret; corrected (pull request #186); recovery statement and new authorization; no Re-run
+| The refused run had not reached Apple
+
+| CTO acceptance, authorization, version inheritance
+| Issue #54 comments 7290480224, 7297179318, 7297304866; `inherit` job of run `46599712456`
+| The adequacy of the testing is not judged (`DEC-44`); smoke test of the staging build only
+
+| Signing, verification and upload to the production application
+| Run `46599712456`: V1 to V9 passed, Apple delivery UUID `6f2b77d3-e4f5-469e-80b2-d8cbc12f72fc`
+| Technical delivery, not functional acceptance
+
+| Temporary credentials for production
+| Operator audit (CTO-REPORTED); absence verified by API read
+| Cleanup after the run concluded; interruption behaviour not exercised
+
+| Apple processing and App Review approval
+| CTO-REPORTED; manual release selected
+| **Public release not confirmed**
+
+| Durable evidence, ledger, withdrawal
+| `docs/release-records/` (record and sealed evidence), `published_versions.json`, `production.record`
+| Effective from the merge of the closeout change
+|===
+
+*Not demonstrated for production:* any Android or public APK delivery, functional testing of the production build, public release, and the platform behaviour of an interrupted signing job.
+
 == Mechanisms
 
 [cols="3,2,5,3",options="header"]
@@ -125,13 +164,13 @@ Four words state how far a requirement has come. They are used by this page, by 
 
 | Published-version floors
 | Current
-| `config/release/published_versions.json` records Android `1.0.3` (`1000034`) and `1.0.4` (`1000035`). It records no iOS floor. `tool/build_manifest.py` enforces that a new Android build number is above the recorded ones.
+| `config/release/published_versions.json` records Android `1.0.3` (`1000034`) and `1.0.4` (`1000035`) as published, and iOS `1.0.5` (`10005005`) as delivered and approved by App Review, release not confirmed. The Android floor is `1000035`, the iOS floor `10005005`. `tool/build_manifest.py gate` is **not platform-scoped**: the iOS record makes `gate --channel production` fail for a number at or below it, which blocks `tool/release_android.sh` (open, see STA-03).
 | Safe historical initialization: `DEC-37`, `VER-13`, `VER-14`.
 
 | Consumption of build numbers
 | Current, human-controlled
 | A failed or interrupted delivery is recovered through a new build number, a new written decision and a new reviewed promotion (`DEC-13`). For the staging iOS delivery it is enforced since 2026-11-29: the `inherit` job and `check-promotion` refuse a version that already reached `staging` under an `AUTHORIZED` record (`VER-04`; DEMONSTRATED: `1.0.5+10005004` was consumed by an unintended promotion and was not reused). Demonstrated recovery: from `10005001` to `10005002`.
-| Allocation before compilation by Magic: `DEC-32`, implemented and operating for the Android staging build (see _Magic_). The staging iOS delivery inherits a consumed Magic number and allocates none (`DEC-33`); its first run was refused at eligibility (see _`AUT-01` and `AUT-10`_) and `1.0.5+10005004` is consumed; the second run delivered `1.0.5+10005005`, which is consumed too.
+| Allocation before compilation by Magic: `DEC-32`, implemented and operating for the Android staging build (see _Magic_). The staging iOS delivery inherits a consumed Magic number and allocates none (`DEC-33`); its first run was refused at eligibility (see _`AUT-01` and `AUT-10`_) and `1.0.5+10005004` is consumed; the second run delivered `1.0.5+10005005`, which is consumed too. The production delivery of `10005005` (2026-12-01) inherited it and allocated nothing; it is delivered and is never repeated.
 
 | Release identifiers `vX.Y.Z-rc.N`
 | Current, superseded
@@ -141,7 +180,7 @@ Four words state how far a requirement has come. They are used by this page, by 
 | Build triggers
 | Current
 | A push to `staging` runs `build-variants` (`android-staging-apk`, `ios-staging`: compile validation, evidence only), `android-ci-validation` (a compile check that keeps no APK), `ios-ci-validation`, and `ios-staging-delivery` (which refuses unless its authorization record says `AUTHORIZED`). A push to `production` runs the three production variants of `build-variants`. `build-variants` can be started by hand, and refuses to retain a staging APK; `android-ci-validation` has no manual run. Magic is started by hand on `development` only. (`docs/RELEASE_TRIGGERS.md`; workflow `on:` blocks.)
-| Magic by hand; the staging promotion delivers iOS only; the production promotion builds three artifacts: `DEC-33` to `DEC-36`, `DEC-39`. Implemented for staging on `development`; the production promotion is not implemented.
+| Magic by hand; the staging promotion delivers iOS only; the production promotion builds three artifacts: `DEC-33` to `DEC-36`, `DEC-39`. Implemented for the staging and the production iOS promotion; the production APK and AAB are compiled and verified only, not signed or delivered.
 
 | Magic: manual staging APK build
 | Implemented, operationally accepted
@@ -160,7 +199,7 @@ Four words state how far a requirement has come. They are used by this page, by 
 
 | Android production release
 | Current, manual
-| Signing is explicit (`CADENA_SIGNING=release`) and local, by the upload-key holder (`docs/ANDROID_RELEASE.md`). Version `1.0.4+1000035` was published. No workflow signs or uploads an Android release.
+| Signing is explicit (`CADENA_SIGNING=release`) and local, by the upload-key holder (`docs/ANDROID_RELEASE.md`). Version `1.0.4+1000035` was published. No workflow signs or uploads an Android release. **Currently blocked** by the unscoped release gate for any build number at or below `10005005` (STA-03).
 | Production APK, AAB and IPA from one source: `DEC-34`, WP production work at P9.
 
 | iOS staging delivery
@@ -174,14 +213,14 @@ Four words state how far a requirement has come. They are used by this page, by 
 | `AUT-01` and `AUT-10`: implemented in P6. **First run, 2026-11-29: refused.** With the workflow's `GITHUB_TOKEN` the decision comment's author association is `COLLABORATOR`, not `MEMBER` as a user's token shows, and the tool accepts only `OWNER` and `MEMBER`: a defect of the membership criterion. Corrected by a reviewed bound-file change (2026-11-29): `OWNER`, `MEMBER` and `COLLABORATOR` are accepted as a coarse filter, and the exact account `CadenaWizard` remains the identity that decides, in `tool/staging_inheritance.py` and `tool/apple_credentials.py` alike; verified live by the delivery of `1.0.5+10005005` (run `46277878157`: `COLLABORATOR` accepted under the workflow token; the version `1.0.5+10005004` is consumed). Design: The `inherit` job reads the cited comment (written by the designated decision account `CadenaWizard`, a constant of the bound tool, owner or member; unedited; naming the exact Magic tag) and the selected build, and refuses a version that already reached `staging` under an `AUTHORIZED` record (consumption, failed deliveries included). `apple_credentials.py check-promotion` shows the same, and the source discrepancy, before the merge. What no check can show: that the account is used by the person the decision says.
 
 | Release authorization (production, iOS)
-| Current, withdrawn
-| The manual workflow `ios-hosted-signing.yml` was **retired from `development`** in package 5 of step P9 (Issue #171, PRD-16); it is still on `staging`. Its gate reads `docs/release-records/ios-1.0.4-1000035.md`, status `WITHDRAWN`. The replacement `.github/workflows/ios-production-delivery.yml` exists on `development` (not on `staging` or `production`): a push to `production` starts it, it takes no input and nothing has ever run it; the production authorization stays `WITHDRAWN` and the gate fails closed (`DEC-41`). The production pipeline is not operationally complete. The authorization data still sits inside the narrative record and the gate parses its prose (the `Record Status` line, the `APPROVED_SHA` row and the decision table). Step P2 changed none of this.
-| Production workflows, gate and record separation (W4, P9): `PRD-01`, `PRD-05`, `PRD-11`, `PRD-16`, `DOC-03`; the whole range `PRD-00` to `PRD-20` is accounted for in STA-02.
+| Current, demonstrated once
+| `.github/workflows/ios-production-delivery.yml` starts on a push to `production` and takes no input; its jobs are `authorize`, `inherit`, `build`, `sign`. The only machine-read authorization is `config/release/authorization/production.record`, resting `WITHDRAWN` with its five fields only. `tool/check_production_authorization.sh` also requires the cited CTO acceptance (`DEC-44`) and reads the record on the tip of `development`; `tool/production_inheritance.py` proves the inherited version, identical content (`DEC-40`), the iOS floor and consumption (`DEC-45`). The manual `ios-hosted-signing.yml` is absent from all three lifecycle branches; the narrative record `docs/release-records/ios-1.0.4-1000035.md` (`WITHDRAWN`) is history. Delivered `1.0.5+10005005` (run `46599712456`).
+| `PRD-01`, `PRD-02`, `PRD-05`, `PRD-11`, `PRD-16`, `PRD-17`; the range `PRD-00` to `PRD-20` is accounted for in STA-02. The readiness report of `PRD-00` is outstanding.
 
 | Temporary Apple credentials
 | Current, manual
 | Three secrets, provisioned for one authorized delivery and removed afterwards. The `10005002` and `10005005` deliveries provisioned and verified them before the promotion merge, which is the order `DEC-28` makes the only supported one (`10005005`: provisioned 15:18:36Z, presence and binding verified 15:19:39Z with the operator tool). They were removed afterwards (the records; `10005005` at 17:18:16Z, during the upload step, which was not interrupted). The Admin key itself was not revoked. External custody is not verified (`DEC-09`, `UNR-02`).
-| Implemented and DEMONSTRATED for two supervised staging deliveries: the local operator tool, its interruption handling and its absence checks (`CRD-05`, WP-A1; `tool/apple_credentials.py`, runbook `docs/60-operations/apple-credential-runbook.adoc`); `10005005` used it with a real credential. Platform behavior of cancellation, interruption, timeout and runner disposal (`FQ-14`, `INV-11`) remains UNPROVEN, accepted by the CTO for those staging deliveries only.
+| Implemented and DEMONSTRATED for two supervised staging deliveries: the local operator tool, its interruption handling and its absence checks (`CRD-05`, WP-A1; `tool/apple_credentials.py`, runbook `docs/60-operations/apple-credential-runbook.adoc`); `10005005` used it with a real credential. Used once for the production delivery (2026-12-01; environment `ios-hosted-signing`; cleanup after the run concluded; the key not revoked). Platform behavior of cancellation, interruption, timeout and runner disposal (`FQ-14`, `INV-11`) remains UNPROVEN.
 
 | Native `dlc_wallet` framework
 | Current
@@ -190,7 +229,7 @@ Four words state how far a requirement has come. They are used by this page, by 
 
 | Build and delivery evidence
 | Current, partial
-| `cadena-build-manifest/2` for each build. Delivery records are written by hand and version-controlled; since 2026-11-29 the non-sensitive text evidence of a delivery is kept in the repository (`docs/release-records/evidence/`), and the source comparison is part of the inheritance evidence. There is still no persistent record of failures and unpublished builds beyond the Magic tags and releases, no machine-readable delivery record, and no production build or delivery record.
+| `cadena-build-manifest/2` for each build. Delivery records are written by hand and version-controlled; since 2026-11-29 the non-sensitive text evidence of a delivery is kept in the repository (`docs/release-records/evidence/`), and the source comparison is part of the inheritance evidence. The first production iOS delivery record and its sealed evidence are `docs/release-records/production-delivery-1.0.5-10005005.adoc` and `evidence/production-1.0.5-10005005/`. There is still no persistent record of failures and unpublished builds beyond the Magic tags and releases, and no machine-readable delivery record.
 | `EVD-05` to `EVD-07`, WP-C3.
 
 | Read-only infrastructure verification, repository hardening
@@ -202,7 +241,7 @@ Four words state how far a requirement has come. They are used by this page, by 
 [[sta-versioning]]
 == Current and proposed versioning behavior
 
-The version is the one declaration in `pubspec.yaml`, whose build number is the floor of the sequence. Allocation (Magic, as git tags), the numerical encoding (`XX.YY.ZZ.RRR`), one shared sequence and inheritance by the staging promotion are IMPLEMENTED and DEMONSTRATED for staging. Inheritance by the production promotion is SPECIFIED (`DEC-34`) and OUTSTANDING. Open investigations: `FQ-02` (all version readers), `FQ-03` (longer Apple build numbers).
+The version is the one declaration in `pubspec.yaml`, whose build number is the floor of the sequence. Allocation (Magic, as git tags), the numerical encoding (`XX.YY.ZZ.RRR`), one shared sequence and inheritance by the staging promotion are IMPLEMENTED and DEMONSTRATED for staging. Inheritance by the production promotion (`DEC-34`) is IMPLEMENTED and DEMONSTRATED once, for iOS; for Android it is OUTSTANDING. Open investigations: `FQ-02` (all version readers), `FQ-03` (longer Apple build numbers).
 
 `docs/RELEASE_VERSIONING.md` was reconciled on 2026-11-29 (WP-C3): it is now a short entry point to the adopted decisions. Its earlier text and the two unmerged proposals of 2026-11-24 and 2026-11-25 are kept unchanged in `docs/90-archive/`; the Firebase and application-identifier inventory of the second proposal was recovered into xref:{docsdir}50-infrastructure/firebase-registrations.adoc#infra-firebase[a reviewed page]. The proposed per-merge allocation and the migration to `1.1.0+10100001` were not adopted.
 
@@ -221,14 +260,15 @@ The version is the one declaration in `pubspec.yaml`, whose build number is the 
 | `WITHDRAWN`
 | `G2S-STATUS` in `docs/release-records/ios-1.0.4-1000035.md`.
 
-| iOS production delivery (promotion into `production`; package 1 of step P9, Issue #171)
-| `WITHDRAWN`, and **not able to authorize**: the data file carries only the production application identity, the gate refuses whatever the record says (`DEC-41`), and the workflow it binds does not exist. The production inheritance tool `tool/production_inheritance.py` (package 2) exists, is bound by the gate and is tested; no workflow runs the gate or the tool.
-| `G2S-PRODUCTION-STATUS` in `config/release/authorization/production.record`; the gate `tool/check_production_authorization.sh`, tested by `tool/test_check_production_authorization.sh` (not part of any bound blob of the other two authorizations).
+| iOS production delivery (promotion into `production`)
+| `WITHDRAWN` (from the merge of the closeout change) after the delivery of `1.0.5+10005005`; that version is delivered and is never repeated.
+| `G2S-PRODUCTION-STATUS` in `config/release/authorization/production.record` on the tip of `development`; gate `tool/check_production_authorization.sh`.
+
 |===
 
 *Current versus historical.* The staging record exists in two copies that say different things, and only one is the authorization. The **live authorization** is `config/release/authorization/staging.record` on the current tip of `development`: `WITHDRAWN`. The copy carried by the staging promotion commit `d2d847c` says `AUTHORIZED` for `1.0.5+10005005`: it is the **historical authorization** under which that delivery ran, it is not rewritten, and it authorizes nothing now, because the gate also requires the record on the tip of `development` to say `AUTHORIZED`. A reader who finds `AUTHORIZED` on `staging` must not read it as a current authorization.
 
-The authorization-bound files are those whose blobs the two authorizations name. The gates print the expected values: `tool/check_staging_authorization.sh --print-expected --tools-root .` and `tool/check_signing_authorization.sh --print-expected --tools-root .`. At this commit they are, for staging, the workflow `ios-staging-delivery.yml`, the gate itself and seven tools, and for production, the workflow `ios-hosted-signing.yml`, the gate `check_signing_authorization.sh` and five tools. Step P2 changed the staging workflow and the staging gate (window W1) and refreshed their two blobs in the data file. Step P6 (window W3) changed the staging workflow and the staging gate again, added `tool/magic.py` and `tool/staging_inheritance.py` to the staging tool set (nine tools), and refreshed the three blob lines; the shared parser (`check_signing_authorization.sh`), the other shared tools and everything on the production side are unchanged. The staging authorization was `WITHDRAWN` throughout; both iOS authorizations were verified `WITHDRAWN`, no run was active and the three Apple secrets were absent from the repository and from both environments before the change.
+The authorization-bound files are those whose blobs the two authorizations name. The gates print the expected values: `tool/check_staging_authorization.sh --print-expected --tools-root .` and `tool/check_signing_authorization.sh --print-expected --tools-root .`. At this commit they are, for staging, the workflow `ios-staging-delivery.yml`, the gate itself and seven tools, and for production, the workflow `ios-hosted-signing.yml`, the gate `check_signing_authorization.sh` and five tools. Step P2 changed the staging workflow and the staging gate (window W1) and refreshed their two blobs in the data file. Step P6 (window W3) changed the staging workflow and the staging gate again, added `tool/magic.py` and `tool/staging_inheritance.py` to the staging tool set (nine tools), and refreshed the three blob lines; the shared parser (`check_signing_authorization.sh`), the other shared tools and everything on the production side are unchanged. The staging authorization was `WITHDRAWN` throughout; both iOS authorizations were verified `WITHDRAWN`, no run was active and the three Apple secrets were absent from the repository and from both environments before the change. The `production.record` binds the workflow, the gate and ten tools only while `AUTHORIZED`; the resting record carries no blob line.
 
 *The shared parser (step P9, package 3, Issue #171).* `tool/check_signing_authorization.sh --print-field` used to require the legacy workflow `ios-hosted-signing.yml` and the five production tools to be readable, although it only reads one line of a record. It now needs the record alone (`--tools-root` is still accepted and ignored there); the authorization check and `--print-expected` still require the workflow and the tools they bind, and refuse (exit 2) without them. The record format and the parsing are unchanged: a frozen copy of the earlier parser (`tool/fixtures/check_signing_authorization.before-decoupling.txt`, blob `fe841d2d5eb5b533551f28608e294ca3165f1ac0`) gives the same stdout, stderr and exit code on 66 record and key pairs. This is the one authorization-bound file whose content changed: its blob is now `d25920c26a8b266628f5831ea518f56d3148fcbd`. **Accounting:** (1) the staging record lists the earlier blob in `G2S-STAGING-TOOL-BLOBS`; it is `WITHDRAWN` history, is not rewritten, and the next staging authorization names the new blob (`--print-expected`); the staging gate refuses a record whose bound blobs do not match the files, as designed. (2) The older production record `docs/release-records/ios-1.0.4-1000035.md` binds the parser as `G2S-GATE-BLOB`; it is `WITHDRAWN` and consumed, is not rewritten, and the legacy workflow's own inline check would now refuse its binding: no legacy signing can be authorized from it without a new record, which is what retiring the legacy path intends. (3) The production gate's tool list names the parser; no production record binds a blob yet. No authorization was refreshed or activated, and the two workflows, the staging gate and the legacy workflow are byte-identical to before. With this change the legacy workflow can be retired without breaking record parsing for the staging gate, the production gate or the credential tool.
 [[sta-branches]]
@@ -241,11 +281,12 @@ The authorization-bound files are those whose blobs the two authorizations name.
 | `development`
 | The new layout is in force: the data file is the only authorization source, and the gate and workflow read only it. The former Markdown record carries no authorization line.
 
-| `staging` (`d2d847c`)
-| The tip is the merge of pull request #166 (2026-11-29), which delivered `1.0.5+10005005`. `staging` carries steps P2 and P6 since the unintended promotion of pull request #162 (merge `c486146`, 2026-11-29, the earlier tip): the new gate, workflow, record and tools together, and the compile-only `android-ci-validation.yml` that keeps no APK. The run of #162 (`46255626195`) passed the gate and was refused by the `inherit` job, with nothing built, signed or uploaded, and consumed `1.0.5+10005004`; the run of #166 (`46277878157`) delivered `1.0.5+10005005`. The record carried by the tip says `AUTHORIZED` for `1.0.5+10005005`: that is history, because the gate also reads the record on the tip of `development`, which says `WITHDRAWN`, so no run on `staging` can deliver. A refusal by the gate stops only the delivery workflow; the validation workflows started by the same push run independently of it (their results are separate: `build-variants` on the push of #166 failed for an unrelated reason while the delivery succeeded). Before #162 `staging` was at `f31e598` with the previous mechanism.
+| `staging` (`6099ff4`)
+| Same tree as `production`. Its `staging.record` says `WITHDRAWN`; a promotion into `staging` with that record is refused at `authorize` (observed: run `46586760136`). Its copy of `production.record` says `AUTHORIZED`: history, not authority.
 
-| `production` (`42d358a`)
-| Unchanged: its gate, workflow and record, and the shared parser. The production authorization stays `WITHDRAWN`.
+| `production` (`6e05dd7`)
+| The merge of pull request #188, which delivered `1.0.5+10005005` (run `46599712456`). Earlier: the activation (`49fe38e`, #180, refused as designed) and the refused first attempt (`b689a9b`, #183). Its copy of `production.record` says `AUTHORIZED`: history, not authority.
+
 |===
 
 At no time does a gate accept either of two authorization records. The first promotion into `staging` after P2 and P6 carries the new gate, workflow, data file and tools together.
@@ -253,54 +294,44 @@ At no time does a gate accept either of two authorization records. The first pro
 [[sta-activation]]
 == Branch activation of the mechanisms
 
-Merging an implementation change into `development` does not change the workflows stored on `staging` or `production` (Chapter 9, step P6). The table states which mechanism is present on which branch, read from the three branches on 2026-11-29. The settings of GitHub (the two signing environments and their branch restrictions, the rulesets) are repository-wide and are not part of the table.
+Merging an implementation change into `development` does not change the workflows stored on `staging` or `production` (Chapter 9, step P6). The table was re-read from the branches on 2026-12-02. GitHub settings (the two signing environments: `ios-hosted-signing` permits only `production`, `ios-hosted-signing-stg` only `staging`; observed 2026-12-01) are repository-wide.
 
 [cols="3,3,3,3",options="header"]
 |===
-| Mechanism | `development` (`06329b5`) | `staging` (`d2d847c`) | `production` (`42d358a`)
+| Mechanism | `development` | `staging` (`6099ff4`) | `production` (`6e05dd7`)
 
 | Magic (`magic.yml`, `tool/magic.py`)
 | Active, run by hand
-| Files present; the manual-run rule of `tool/plan_build_variants.sh` refuses a staging build that does not run from the tip of `development`
-| Absent
+| Files present; runs from `development` only
+| Files present; runs from `development` only
 
-| Staging iOS delivery (workflow, gate, inheritance tool, credential tool)
+| Staging iOS delivery
 | Present; inert while the record says `WITHDRAWN`
-| Present; starts on every push to `staging` and refuses unless the record is `AUTHORIZED` on the promoted commit and on the tip of `development`
+| Starts on a push; refuses unless `AUTHORIZED` on the promoted commit and on the tip of `development`
+| Files present; not triggered by `production`
+
+| Production iOS delivery (workflow, gate, inheritance tool, record)
+| Present; the live record, `WITHDRAWN` from the closeout merge
+| Files present; not triggered by `staging`
+| Starts on a push; demonstrated once; its record copy is history
+
+| Legacy `ios-hosted-signing.yml`
 | Absent
-
-| Staging authorization record
-| The live authority; `WITHDRAWN`
-| A copy that says `AUTHORIZED` for `1.0.5+10005005`: history, not authority
 | Absent
-
-| Production iOS signing (`ios-hosted-signing.yml`, its gate, the `1.0.4` record)
-| The workflow is retired (package 5); its gate remains as the strict record parser; the `1.0.4` record is present as history; the environment is restricted to `development`
-| The workflow file is still present but cannot sign: its own gate accepts only a run from `development`, where it no longer exists, and the environment's branch restriction is `development`
-| The workflow is absent; the `1.0.4` record is present as history
-
-| Production iOS delivery (`ios-production-delivery.yml`, `check_production_authorization.sh`, `production_inheritance.py`, `production.record`)
-| Present (package 5); starts on a push to `production`; one run has happened (run 46541091936, 2026-11-30): it was refused at the authorization gate by a defect of the gate that is corrected (see `production-baseline.adoc`), nothing was signed or uploaded, and no version was consumed (`DEC-45`); the record is `AUTHORIZED` for `1.0.5+10005005` after the CTO's recovery statement; the gate requires the CTO's cited acceptance (`DEC-44`)
-| Absent until a promotion carries it (the first one is the activation promotion, `DP-01`)
-| Absent until the second promotion
+| Absent
 
 | `build-variants` (compile validation)
-| Present; manual runs only
-| Starts on a push; builds the two staging variants
-| Starts on a push (an older copy); builds the three production variants, debug-signed, non-distributable
+| Manual runs
+| Starts on a push; two staging variants
+| Starts on a push; three production variants, debug-signed or unsigned, non-distributable
 
-| Production delivery (promotion-triggered workflow, production gate, production authorization data)
+| Production Android signing or delivery; persistent public APK
 | Not implemented
 | Not implemented
 | Not implemented
-
-| State pages (this page, STA-02, STA-03)
-| Present
-| Older copy
-| Absent
 |===
 
-The consequence for the production work is stated in STA-02: a production workflow reaches `production` only through a promotion from `staging`, which in turn receives it from `development`.
+The state pages on `staging` and `production` are older copies than those on `development`.
 
 == Statements known to be stale
 
@@ -343,7 +374,7 @@ The two staging items listed here at P1 (`REC-12`, and the header that said the 
 
 == Documentation dependencies
 
-* *Machine-read records.* The staging data file `config/release/authorization/staging.record` and the production record `docs/release-records/ios-1.0.4-1000035.md` are parsed by the gates and by tests. The production record keeps its path and content until W4.
+* *Machine-read records.* The staging data file `config/release/authorization/staging.record` and the production record `docs/release-records/ios-1.0.4-1000035.md` are parsed by the gates and by tests. The production record keeps its path and content until W4. The production data file is `config/release/authorization/production.record`.
 * *Documents cited by authorization-bound files.* `RELEASE_POLICY`, `RELEASE_TRIGGERS`, `RELEASE_VERSIONING`, `BUILD_CONFIGURATION`, `IOS_SIGNING`, `IOS_HOSTED_SIGNING`, `IOS_RELEASE`, `IOS_STAGING_DELIVERY` and the two records are cited in comments and messages. Their paths stay.
 * *Tests that assert narrative wording.* `tool/test_ios_staging_delivery.sh` (`IOS_STAGING_DELIVERY.md`, the staging record, the `.adoc` delivery record, `RELEASE_TRIGGERS.md`), `tool/test_ios_der_diagnostics.sh` (`IOS_SIGNING.md` sections 3.1b, 3.1c and 7), `tool/test_required_reason_scan.sh` (`IOS_RELEASE.md`). A change to asserted wording adapts the assertion in the same change.
 * *Entry points.* `CLAUDE.md`, `CONTRIBUTING.md`, `GOVERNANCE.md`, `SECURITY.md` and the pull request template keep their format and path.
@@ -362,7 +393,7 @@ Work is tracked in issue #54 and its children; this page does not duplicate that
 * P4 and P5: Magic and persistent storage are implemented without touching an authorization-bound file (no W2 change was needed) and are operationally accepted for the staging APK (three builds published, `10005003` to `10005005`, and installed). Staging signing identity and access policy (`UNR-01`) remain open.
 * P7: done. The first delivery under the revised architecture, `1.0.5+10005005`, was signed, verified and uploaded (record `docs/release-records/staging-delivery-1.0.5-10005005.adoc`); its predecessor `10005004` was refused and consumed. Open from it: iOS functional acceptance, the `FQ-14` and `INV-11` platform evidence, the live validation of the corrected `build-variants` workflow (all in xref:{docsdir}70-state/outstanding-requirements.adoc#sta-outstanding[STA-03]).
 * P8: in progress. WP-C3 reconciled `RELEASE_VERSIONING.md`, added the archive (`90-archive`), the infrastructure inventory (`50-infrastructure`) and the pages STA-02 and STA-03, and recorded the document roles in the index. WP-C5 then corrected the remaining normative inconsistencies of the active documents (`GOVERNANCE.md` section 4 and the publication terms, the marked notes of `RELEASE_POLICY.md`, the range `PRD-00` to `PRD-20`, the baseline definitions) and completed the navigation (README, CLAUDE.md, the documentation index). The migration of the remaining Markdown documents into the hierarchy is not done.
-* P9 and P10: production pipeline (W4), then a separate release authorization. STA-02 states the baseline of P9 for every requirement `PRD-00` to `PRD-20`, the proposed cutover sequence and the boundaries that the specification leaves open; STA-03 lists the decisions and the framework defects.
+* P9 and P10: the iOS part of the production pipeline is implemented and has delivered once (`1.0.5+10005005`, closeout step C7). Outstanding: the production APK and AAB and the persistent public APK (`UNR-01` (c)), the platform-scoped release gate, the readiness report of `PRD-00`, the interruption evidence (`FQ-14`, `INV-11`). STA-02 states the P9 planning baseline and the current state for every requirement; STA-03 lists the decisions and defects.
 
 *Versioning reconciliation.* The reconciliation of the proposals of `docs/RELEASE_VERSIONING.md` with `DEC-30`, `DEC-31`, `DEC-37` and `DEC-38` was done on 2026-11-29 (WP-C3, `REC-10`, `SUP-07`): the entry point states the adopted rules; the proposals are archived as not adopted. That change is merged (pull request #169): the earlier text and the two proposals are in the archive, and the owner's checkout was clean with no stash on 2026-11-29 (the cleanup of WP-C1; the record is outside the repository).
 

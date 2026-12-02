@@ -1,0 +1,3 @@
+/Users/runner/work/_temp/x/Payload/Runner.app/Frameworks/App.framework/App: 7604064 bytes
+  expected production URL https://cadenabitcoin.com/app: 1 occurrence(s) -> ok
+  other environment URL https://staging.purabitcoin.com/app: 0 occurrence(s) -> ok

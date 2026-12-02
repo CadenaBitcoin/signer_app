@@ -6,7 +6,7 @@ ifndef::docsdir[:docsdir: ../]
 
 *Scope:* The outstanding items, as of the end of the first completed staging delivery under the revised architecture. For each one: what it is, where it is defined, which existing GitHub issue covers it, and whether it blocks the **implementation of the production infrastructure**, the **authorization of an actual production delivery**, or neither. It defines no requirement and resolves none.
 
-*Status:* Implementation observed at `development` `7927129` (2026-11-29); no implementation file has changed up to `06329b5` (see the conventions page, _Baselines and commit references_). Reconciled by WP-C3 and WP-C5. The definitions stay where they are: decisions in xref:{specdir}ch03-unresolved-decisions.adoc#ch03[Chapter 3], exceptions in xref:{specdir}ch04-exceptions-and-reconciliation.adoc#ch04[Chapter 4], requirements in xref:{specdir}ch05-requirements-and-enforcement.adoc#ch05[Chapter 5], investigations in xref:{specdir}ch11-build-and-release-architecture.adoc#ch11[Chapter 11]. The classification below follows the "decision required before" statements of Chapter 3 and the production requirements of xref:{specdir}ch10-production-extensions.adoc#ch10[Chapter 10]. Where Chapter 3 does not say, the cell says so and the CTO decides. **An item is never closed by this page, and no wording here reduces a security requirement.**
+*Status:* Implementation observed at `development` `7927129` (2026-11-29); no implementation file has changed up to `06329b5` (see the conventions page, _Baselines and commit references_). Reconciled by WP-C3 and WP-C5. The definitions stay where they are: decisions in xref:{specdir}ch03-unresolved-decisions.adoc#ch03[Chapter 3], exceptions in xref:{specdir}ch04-exceptions-and-reconciliation.adoc#ch04[Chapter 4], requirements in xref:{specdir}ch05-requirements-and-enforcement.adoc#ch05[Chapter 5], investigations in xref:{specdir}ch11-build-and-release-architecture.adoc#ch11[Chapter 11]. The classification below follows the "decision required before" statements of Chapter 3 and the production requirements of xref:{specdir}ch10-production-extensions.adoc#ch10[Chapter 10]. Where Chapter 3 does not say, the cell says so and the CTO decides. **An item is never closed by this page, and no wording here reduces a security requirement.** *Updated 2026-12-02* after the first production iOS delivery (`1.0.5+10005005`, `docs/release-records/production-delivery-1.0.5-10005005.adoc`): the rows that the delivery changed say so; the others keep their earlier observation. Closeout results hold from the merge of the closeout change into `development`.
 
 [[out-how]]
 == How to read the classification
@@ -15,6 +15,31 @@ ifndef::docsdir[:docsdir: ../]
 * *AUTH* means: an actual production delivery cannot be authorized until the item is resolved or explicitly and specifically accepted by the CTO in writing. An acceptance given for one staging delivery does not extend to production.
 * *NEITHER* means: it blocks neither, but needs attention at the time given.
 * "Existing issue" lists the GitHub issues that already cover the item. "New issue" is a recommendation only (<<out-issues>>).
+
+[[out-android-gate]]
+== Open blocker: the release gate is not platform-scoped (Android)
+
+[cols="2,5",options="header"]
+|===
+| Aspect | Fact
+
+| What
+| `tool/build_manifest.py gate --channel production` compares the `pubspec.yaml` build number with the highest published floor of **every** platform. The iOS ledger entry `1.0.5` (`10005005`) therefore makes it fail (`ios: build ... is not above the published build number 10005005`) although the Android number is above the Android floor `1000035`.
+
+| Effect
+| `tool/release_android.sh` runs this gate and builds nothing when it fails. An Android production release with a number at or below `10005005` is blocked, including an Android release of `1.0.5+10005005` itself. The iOS delivery workflows do not run this gate; compile validation does not run it either.
+
+| Correction
+| A platform-scoped gate: a separate, controlled change. `tool/build_manifest.py` is a blob bound by the production gate, so the bindings of later authorizations change. Its tests include a case that records the limitation (`tool/test_release_versioning.sh`) and must be changed with it. **Not implemented; no workaround is authorized.**
+
+| Classification
+| INFRA and AUTH for Android. Neither for iOS. New issue recommended (<<out-issues>>).
+|===
+
+[[out-first-delivery]]
+== Items classified AUTH that the first production delivery's decisions do not name (to be settled before the next one)
+
+This register classifies `UNR-07`, `UNR-08` and `FQ-14` / `INV-11` as blocking a production authorization unless resolved or explicitly and specifically accepted by the CTO in writing. `1.0.5+10005005` was authorized and delivered on 2026-12-01. Its acceptance and authorization comments on issue #54 (7290480224, 7290493820, 7297304866) do not mention any of them, and no comment on #54 or #171 since 2026-11-30 names them (checked 2026-12-02; other places were not searched). **This page infers no acceptance and closes nothing.** The CTO records, before the next production authorization, whether each is resolved, accepted (and for how long), or still blocking; if an acceptance was given elsewhere, it is cited here.
 
 [[out-decisions]]
 == Open decisions of the specification
@@ -42,7 +67,7 @@ ifndef::docsdir[:docsdir: ../]
 | #72, #66.
 
 | `UNR-02`: Apple credential custody, continuity and revocation
-| **Partly resolved (`DEC-42`, CTO, 2026-11-30):** the production credentials are provisioned temporarily, for an authorized delivery, by the CTO alone; custody and provisioning authority stay with the CTO; removal and independent verification of absence are mandatory; delegation is envisioned and not implemented. Temporary provisioning and removal are DEMONSTRATED for staging; the Admin API key itself is held offline by the CTO and was never revoked by any of the deliveries. Long-term custody, the key's privileges, backup, recovery, rotation, revocation and whether the environments share a credential are open.
+| **Partly resolved (`DEC-42`, CTO, 2026-11-30):** the production credentials are provisioned temporarily, for an authorized delivery, by the CTO alone; custody and provisioning authority stay with the CTO; removal and independent verification of absence are mandatory; delegation is envisioned and not implemented. Temporary provisioning and removal are DEMONSTRATED for staging and, once, for production (2026-12-01); the Admin API key itself is held offline by the CTO and was never revoked by any of the deliveries. Long-term custody, the key's privileges, backup, recovery, rotation, revocation and whether the environments share a credential are open.
 | **Yes** (production credential mechanism, `PRD-06`)
 | **Yes**
 | #71. No issue is specific to custody and rotation.
@@ -60,9 +85,9 @@ ifndef::docsdir[:docsdir: ../]
 | #54. NEITHER, the verified range is sufficient for current operation.
 
 | `UNR-06`: staging validation evidence required for production
-| **Resolved (`DEC-44`, CTO, 2026-11-30):** the CTO's explicit, written acceptance of one specific staging delivery, a decision apart from the production authorization, citing the functional testing; the infrastructure verifies authenticity and applicability, never adequacy; no checklist or test framework. The delivery evidence exists (`staging-delivery-1.0.5-10005005.adoc`); **no staging delivery has been accepted**.
+| **Resolved (`DEC-44`, CTO, 2026-11-30):** the CTO's explicit, written acceptance of one specific staging delivery, a decision apart from the production authorization, citing the functional testing; the infrastructure verifies authenticity and applicability, never adequacy; no checklist or test framework. Exercised once: the CTO accepted the staging delivery `1.0.5+10005005` (issue #54 comment 7290480224; the testing cited is a manual smoke test). Each later production delivery needs its own acceptance.
 | No (implemented: the gate requires the cited acceptance, the inheritance tool verifies it)
-| **Yes**
+| **Yes** (per delivery)
 | #54. Ch. 3: before final production authorization enforcement.
 
 | `UNR-07`: native-library provenance
@@ -78,7 +103,7 @@ ifndef::docsdir[:docsdir: ../]
 | #22, #35, #136 (see <<out-app>>). Ch. 3: before authorization of an actual production release.
 
 | `UNR-09`: partial production delivery and recovery
-| **Partly resolved (`DEC-45`, CTO, 2026-11-30):** a version and build number identify an accepted release, not a build attempt; an operational failure without a change of accepted content is recovered with the same number by a freshly authorized promotion after the CTO's written, reconciled NOT-DELIVERED statement; a delivered artifact is never replaced; an unresolved outcome blocks a retry; no production-side allocation. Implemented for the iOS delivery. The comprehensive cross-platform recovery is not decided (it is the future architecture of Chapter 2). Staging recovery (consume the number, a new Magic build, a new decision, a new reviewed promotion) is DEMONSTRATED twice.
+| **Partly resolved (`DEC-45`, CTO, 2026-11-30):** a version and build number identify an accepted release, not a build attempt; an operational failure without a change of accepted content is recovered with the same number by a freshly authorized promotion after the CTO's written, reconciled NOT-DELIVERED statement; a delivered artifact is never replaced; an unresolved outcome blocks a retry; no production-side allocation. Implemented for the iOS delivery and exercised once (the refused first attempt of `10005005`). The comprehensive cross-platform recovery is not decided (it is the future architecture of Chapter 2). Staging recovery (consume the number, a new Magic build, a new decision, a new reviewed promotion) is DEMONSTRATED twice.
 | **Yes** (recovery and consumption mechanism, `PRD-09`, `PRD-12`)
 | **Yes**
 | #54. Ch. 3: before operational production delivery.
@@ -92,34 +117,47 @@ ifndef::docsdir[:docsdir: ../]
 | Item | State now | INFRA | AUTH | Existing issue and notes
 
 | `FQ-14` / `INV-11`: platform-level interruption and credential-disposal evidence
-| UNPROVEN. The local tool's interruption, rollback and cleanup behavior is tested. Platform behavior (cancellation before approval, during signing, during key-file use, during the upload; timeout; forced termination; runner disposal) is not demonstrated. The CTO's limited acceptance covered the supervised staging deliveries of `1.0.5+10005004` and `10005005` only. One observation exists: removing the GitHub secrets during the upload step did not interrupt it; this is not shown for a step that starts after the removal and is not acceptance.
+| UNPROVEN. The local tool's interruption, rollback and cleanup behavior is tested. Platform behavior (cancellation before approval, during signing, during key-file use, during the upload; timeout; forced termination; runner disposal) is not demonstrated. The CTO's limited acceptance covered the supervised staging deliveries of `1.0.5+10005004` and `10005005` only. One observation exists: removing the GitHub secrets during the upload step did not interrupt it; this is not shown for a step that starts after the removal and is not acceptance. The first production delivery removed the secrets after the run concluded, so it exercised none of this.
 | No
 | **Yes**
 | No issue. Chapter 9 requires the evidence before the first revised delivery; the CTO accepted the risk in writing for staging. Production requires its own decision.
 
-| iOS functional acceptance of the inherited staging build `1.0.5+10005005`
-| Not confirmed: tester-group assignment, installation and functional acceptance are outstanding (`staging-delivery-1.0.5-10005005.adoc`). The Android build was installed, launched and paired.
+| Functional testing of the production build and public release of `1.0.5+10005005`
+| The CTO's acceptance covers a smoke test of the *staging* build. No functional test of the production build is recorded. App Review approved it (CTO-REPORTED); manual release is selected and **public release is not confirmed**; the ledger status says so.
 | No
-| **Yes**, for any promotion of this build
-| #71. Related to `UNR-06` and `UNR-08`.
+| No
+| #54. Record the release confirmation in the delivery record and the ledger.
+
+| Android counterpart of `1.0.5+10005005`
+| Not delivered; Google Play carries `1.0.4`. See `UNR-01` (c) and <<out-android-gate>>.
+| **Yes** (Android)
+| **Yes** (Android)
+| #72.
+
+| Apple Distribution certificate and provisioning profile expiry
+| The certificate and profile used on 2026-12-01 expire on 2027-07-09.
+| No
+| **Yes** after the date
+| No issue.
 
 | Live validation of the corrected `build-variants` workflow
-| The credential tool's suite now also runs on pull requests (PR #167), but no promotion has run `build-variants` since the fix.
+| Ran successfully on the production pushes of 2026-11-30 (runs `46480023569`, `46541091912`). On the delivery push (run `46599712309`) its `ios-production` job was never started by a hosted runner; accepted by the CTO as a historical incident, not rerun.
 | No
 | No
-| NEITHER, to be checked at the next push to `staging`.
+| NEITHER.
 
 | Production authorization data (`PRD-11`) and the W4 window
-| The production authorization is still inside a narrative record; its data file separation (P2 for production) and the production gate belong to W4.
-| **Yes**
-| **Yes**
-| #71, #54.
+| Done: `config/release/authorization/production.record` with its gate; used for the first delivery and withdrawn afterwards.
+| No
+| No
+| #54.
+
 |===
 
 [[out-apple]]
 == Apple maintenance requirements (warnings 90725 and 90068)
 
-Apple reported both warnings on the uploads of `1.0.5+10005002` and `1.0.5+10005005` (printed in `delivery/upload.log` of the evidence of the latter). Neither blocked an upload. Both have a deadline in April 2027 and apply to **every** iOS upload, staging and production.
+Apple reported both warnings on the staging uploads of `1.0.5+10005002` and `1.0.5+10005005` and on the production upload of 2026-12-01 (printed in `delivery/upload.log` of the evidence). Neither blocked an upload. Both have a deadline in April 2027 and apply to **every** iOS upload, staging and production.
 
 [cols="1,3,4",options="header"]
 |===
@@ -214,7 +252,7 @@ These are the points at which the implementation of the production infrastructur
 | `DP-06`
 | Which GitHub settings change, and who changes them?
 | `PRD-05`: the environment policy must correspond to the promotion mechanism. `PRD-10`, `FQ-10`: release and tag protection to be investigated. `UNR-01` (c): possibly a signing environment.
-| Each is an action of the release authority or an administrator, never of this work: the deployment branch of `ios-hosted-signing` from `development` to `production` (S5; **decided, `DEC-43`**: production only for `ios-hosted-signing`, staging only for `ios-hosted-signing-stg`; the change itself is not yet made and the credential tool refuses production readiness until it is); protection of the production release tags, if releases use tags; any new environment for Android signing.
+| Each is an action of the release authority or an administrator, never of this work: the deployment branch of `ios-hosted-signing` from `development` to `production` (S5; **decided, `DEC-43`**: production only for `ios-hosted-signing`, staging only for `ios-hosted-signing-stg`; the change has been made (activation) and the credential tool refuses production readiness if the setting differs); protection of the production release tags, if releases use tags; any new environment for Android signing.
 | The step that needs it.
 |===
 
@@ -272,7 +310,7 @@ The authorization blockers that do not prevent independent infrastructure work s
 
 | `FQ-14` and `INV-11`: platform-level interruption and credential-disposal evidence
 | None (a new issue is recommended)
-| Accepted by the CTO for two supervised staging deliveries only; production needs its own decision.
+| Accepted by the CTO for two supervised staging deliveries. The first production delivery was authorized and run with this unproven; its decision comments do not mention it (<<out-first-delivery>>).
 | P9: no (reported as unproven). P10: **yes**.
 
 | Apple requirements 90725 and 90068 (April 2027)
@@ -361,6 +399,10 @@ Recorded under Chapter 10, "Framework defects", without a separate tracking syst
 | Apple SDK and deployment-target requirements (90725, 90068)
 | None
 | *New issue recommended*, with the April 2027 deadline in the title or labels.
+
+| Platform-scoped release gate (<<out-android-gate>>)
+| None (#72 is affected)
+| *New issue recommended*: it blocks the next Android production release.
 
 | Platform-level interruption evidence (`FQ-14`, `INV-11`)
 | None

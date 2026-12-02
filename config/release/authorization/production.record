@@ -4,27 +4,19 @@
 # from the current tip of `development`. Each key is on a line of its own at column 0, exactly once, LF only. Lines that start with # are not read.
 # The format is the one of config/release/authorization/staging.record. The meaning of every line is in the header of the gate.
 #
-# THE RESTING STATE IS WITHDRAWN, and this is the initial state: the file carries ONLY what is a fact of the repository (the status, the one operation, the
-# production application identity). It carries no version, no accepted staging delivery, no certificate, no native-library pin, no blob and no authorization:
-# those lines do not exist until a written CTO decision names them, and are then added, for ONE delivery and only then with STATUS AUTHORIZED, by a reviewed
-# pull request (the blobs by `tool/check_production_authorization.sh --print-expected`). A missing line refuses, so nothing is authorized by this file.
-# Withdrawing means a reviewed pull request that sets STATUS to WITHDRAWN on `development`; that stops every later production delivery at once.
-# Besides this file the gate cannot authorize anything yet: the production delivery workflow does not exist, and the
-# acceptance policy of the production gate is not established (UNR-06; CTO decision DP-03, option B, 2026-11-30).
-# The record carries no decision lines and no acceptance line: their form belongs to the P10 authorization and to the acceptance policy, which do not exist yet.
+# THE RESTING STATE IS WITHDRAWN: the file carries ONLY what is a fact of the repository (the status, the one operation, the production application identity).
+# It carries no version, no accepted staging delivery, no certificate, no native-library pin, no blob, no acceptance and no authorization: those lines do not
+# exist until written CTO decisions name them, and are then added, for ONE delivery and only then with STATUS AUTHORIZED, by a reviewed pull request (the blobs
+# by `tool/check_production_authorization.sh --print-expected`). A missing line refuses, so nothing is authorized by this file.
+# Withdrawing means a reviewed pull request that RESTORES this resting form on `development` (STATUS WITHDRAWN and every delivery line removed, not kept as
+# history: tool/test_check_production_authorization.sh refuses them); that stops every later production delivery at once. The lines of past deliveries are in
+# the git history of this file and in the delivery records (docs/release-records/).
+# The delivery workflow is .github/workflows/ios-production-delivery.yml (a push to `production` starts it). The acceptance policy is established (DEC-44): an
+# authorized record also cites the CTO's separate written acceptance, and after an earlier attempt the CTO's recovery statement (DEC-45).
+# The procedure: docs/60-operations/production-first-delivery.adoc.
 # pubspec.yaml is never edited to record anything here: the inherited build number is applied on the runner only.
-G2S-PRODUCTION-STATUS: AUTHORIZED
+G2S-PRODUCTION-STATUS: WITHDRAWN
 G2S-PRODUCTION-OPERATION: sign-verify-and-upload
 G2S-PRODUCTION-BUNDLE-ID: com.app.cadenabitcoin
 G2S-PRODUCTION-TEAM-ID: D65458CPDP
 G2S-PRODUCTION-APP-APPLE-ID: 6753348211
-G2S-PRODUCTION-VERSION: 1.0.5+10005005
-G2S-PRODUCTION-ACCEPTED-STAGING-COMMIT: d2d847c84a152f0fa7e40f1e6175b766eafcdd5f
-G2S-PRODUCTION-CERT-SHA256: 7ee3f6ce78eea83748e198102f6ab66527c626296baaea437c3a90db81ef418e
-G2S-PRODUCTION-DLC-WALLET-SHA256: 9a2d1d98ee4cf7aa608a161cff3d57aa380fec227876ab9c4b2b93f3f381fc13
-G2S-PRODUCTION-ACCEPTANCE: https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-7290480224
-G2S-PRODUCTION-RECOVERY: https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-7297179318
-G2S-PRODUCTION-AUTHORIZATION: https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-7297304866
-G2S-PRODUCTION-WORKFLOW-BLOB: afd349c9d42048762a4d7f87b329a3e171cef509
-G2S-PRODUCTION-GATE-BLOB: b0470efef9e05098bad0f15e2f7297b393c81647
-G2S-PRODUCTION-TOOL-BLOBS: tool/build_manifest.py=3041c560adcac9ad2f3b052378825762518df30e,tool/check_signing_authorization.sh=d25920c26a8b266628f5831ea518f56d3148fcbd,tool/ipa_inspect.py=20b7efc972d55b40a23276c5ed29a0e4b281269b,tool/magic.py=d2428c165375069d4ab51c1102c099c1fbc3f326,tool/production_inheritance.py=b8f6ba92956163171864aa791d009ebbc2cfb7af,tool/staging_inheritance.py=df7985ab6fb59be81adc3e32b3313746f330f4ac,tool/validate_handover_archive.py=ef4ce2c686e2ae7c3eacb61d078764f8c5b71c3d,tool/verify_artifact.sh=b9d81a3aa171d4e3d900137f3a0c68fb8441fde4,tool/verify_build_config.sh=0e1bce96d68ade109ffb961258008b13a15beec4,tool/verify_ipa.py=7d31b621efa82448384f08f67ee119e765eb9338

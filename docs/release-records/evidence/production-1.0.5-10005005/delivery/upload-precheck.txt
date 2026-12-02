@@ -1,0 +1,9 @@
+operation=sign-verify-and-upload
+ipa_sha256=120796dded8edad625728b0a75ad5906c35a0277586b6482967167ea57423023
+digest_equal_after_export_after_verification_and_now=yes
+bundle_id=com.app.cadenabitcoin
+version=1.0.5
+build=10005005
+tool_syntax=package
+app_apple_id=6753348211
+gate_rechecked_at=2026-12-01T07:53:13Z
