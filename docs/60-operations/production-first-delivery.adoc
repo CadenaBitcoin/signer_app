@@ -6,7 +6,7 @@
 
 *Status:* operational procedure, **exercised once**: `1.0.5+10005005`, delivered on 2026-12-01. What happened that time is in the historical record xref:../release-records/production-delivery-1.0.5-10005005.adoc[production delivery `1.0.5+10005005`]; this page holds only what applies to every delivery. It adopts no decision of its own: it orders the decisions recorded in `docs/release-process/ch02-established-decisions.adoc` (`DEC-28`, `DEC-32`, `DEC-34`, `DEC-40` to `DEC-46`). The credential commands are explained in the xref:apple-credential-runbook.adoc#cred-runbook[Apple credential runbook].
 
-It covers the **iOS** production delivery only. No production Android or public APK delivery is implemented (`UNR-01` (c)); see <<prod-limits>>.
+It covers the **iOS** production delivery only. No production Android or public APK delivery is implemented (`UNR-01` (c)); see <<prod-limits>>. The target architecture with a separate Android procedure, and its implementation sequence, are in xref:../70-state/deployment-continuation.adoc#sta-continuation[STA-04].
 
 [[prod-roles]]
 == Who does what

@@ -11,7 +11,7 @@ ifndef::docsdir[:docsdir: ../]
 [[prod-current]]
 == Current state after the first production iOS delivery (2026-12-02)
 
-*This section governs.* The rest of this page was written while the production pipeline was being implemented (step P9, observations of 2026-11-29 to 2026-12-01) and is kept as the planning baseline: where it differs from this section, this section is the current state. The reusable procedure is `docs/60-operations/production-first-delivery.adoc`; the history of the first delivery is `docs/release-records/production-delivery-1.0.5-10005005.adoc`. Ledger, withdrawal and evidence hold from the merge of the closeout change (step C7) into `development`.
+*Continuation of the work: start at xref:{docsdir}70-state/deployment-continuation.adoc#sta-continuation[STA-04].* *This section governs.* The rest of this page was written while the production pipeline was being implemented (step P9, observations of 2026-11-29 to 2026-12-01) and is kept as the planning baseline: where it differs from this section, this section is the current state. The reusable procedure is `docs/60-operations/production-first-delivery.adoc`; the history of the first delivery is `docs/release-records/production-delivery-1.0.5-10005005.adoc`. Ledger, withdrawal and evidence hold from the merge of the closeout change (step C7) into `development`.
 
 [cols="2,5",options="header"]
 |===
@@ -503,7 +503,7 @@ The terms below are built from Chapter 9 (steps P9 and P10) and Chapter 10 (the 
 
 | Ready to begin P9
 | P7 is complete (the revised staging architecture is demonstrated end to end and is the implementation reference), and the requirements and dependencies of the work in question are identified (the stage "implementation readiness"). Work that depends on an open decision does not begin until it is made.
-| The delivery record of `10005005`; this page. A child issue of #54 for P9 is recommended and does not exist (STA-03).
+| The delivery record of `10005005`; this page. A child issue of #54 for P9 was recommended; #171 is that issue.
 
 | P9 implementation in progress
 | At least one W4 or P9 package is under review or merged; the production authorization is `WITHDRAWN`; no production credential is provisioned.
