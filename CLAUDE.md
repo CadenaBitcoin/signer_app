@@ -9,6 +9,10 @@ Transport/logging security rules: `docs/SECURITY_BOUNDARY.md`.
 Branch model, authority levels and contribution rules: `GOVERNANCE.md`,
 `CONTRIBUTING.md`.
 
+**Continuing the deployment work (Issues #171, #54)? Read `docs/70-state/deployment-continuation.adoc`
+first**: the target architecture, the current baseline, the Android implementation sequence, the open
+decisions and the next task. Implement a step only when the CTO assigns it.
+
 **Newly initialized assistant: start with the documentation, not with guesses.** For anything
 about builds, versions, authorization, signing, delivery or promotion, read in this order:
 `docs/index.adoc` (entry point and the role of every document), then the state pages

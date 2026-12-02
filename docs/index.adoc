@@ -19,6 +19,8 @@
 
 This is the entry point of the documentation of the Cadena Signer, a non-custodial Flutter application (Android and iOS) that signs Discreet Log Contract transactions for the DLCPlaza backend. The documentation describes how a reviewed change becomes a verified build, and how a release is authorized, signed and delivered.
 
+*Continuing the deployment work (production iOS exists, production Android does not)? Start at* xref:70-state/deployment-continuation.adoc#sta-continuation[Deployment architecture and continuation (STA-04)]: target architecture, current baseline, the Android sequence, open decisions and the next task.
+
 It keeps three things apart:
 
 * *What is decided and required.* The adopted release-framework specification: xref:{specdir}index.adoc#ch01[open the specification book].
@@ -38,6 +40,8 @@ include::70-state/as-built.adoc[]
 include::70-state/production-baseline.adoc[]
 
 include::70-state/outstanding-requirements.adoc[]
+
+include::70-state/deployment-continuation.adoc[]
 
 include::50-infrastructure/firebase-registrations.adoc[]
 
@@ -94,6 +98,10 @@ The roles are:
 | xref:70-state/as-built.adoc#sta-as-built[As-built overview (STA-01)], xref:70-state/production-baseline.adoc#sta-production-baseline[Production baseline (STA-02)]
 | Implementation
 | What exists, what has been demonstrated, and the production gap overview. The state vocabulary is SPECIFIED, IMPLEMENTED, DEMONSTRATED, OUTSTANDING.
+
+| xref:70-state/deployment-continuation.adoc#sta-continuation[Deployment architecture and continuation (STA-04)]
+| Entry point (continuation)
+| Where to start: target architecture, baseline, the Android implementation sequence, open decisions, next task. It points to the other documents and decides nothing.
 
 | xref:70-state/outstanding-requirements.adoc#sta-outstanding[Outstanding requirements (STA-03)]
 | Outstanding
@@ -156,6 +164,9 @@ The roles are:
 
 | Authorization and its withdrawal
 | Staging: the data file `config/release/authorization/staging.record`; the decisions in link:release-records/ios-staging-authorization.md[ios-staging-authorization.md]. Production: `config/release/authorization/production.record`; the xref:60-operations/production-first-delivery.adoc#prod-first-delivery[production operating procedure] (phases B and C7).
+
+| Continuing the deployment work; the Android sequence and the next task
+| xref:70-state/deployment-continuation.adoc#sta-continuation[STA-04].
 
 | What the current state is
 | STA-01; what is outstanding: STA-03. The last demonstrated staging delivery: xref:release-records/staging-delivery-1.0.5-10005005.adoc#status[its delivery record]; the last production delivery: xref:release-records/production-delivery-1.0.5-10005005.adoc#status[its delivery record].
