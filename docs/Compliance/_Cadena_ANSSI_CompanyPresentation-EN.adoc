@@ -1,0 +1,32 @@
+[[BEGIN]]
+= Cadena Bitcoin — Company Presentation
+sziller <sziller@cadenabitcoin.com>
+:doctype: book
+:organization: Cadena Bitcoin S.A. de C.V.
+:description: Corporate presentation of Cadena Bitcoin S.A. de C.V. and its Bitcoin-based products and services.
+:version-label: Revision
+:revnumber: 0.1
+:revdate: 2026-12-01
+:lang: en
+:sectnums:
+:sectnumlevels: 2
+:icons: image
+:iconsdir: ./icons
+:imagesdir: ./images
+:hide-uri-scheme:
+:toc: left
+:toclevels: 2
+:toc-title: Table of contents
+:stylesheet: adoc-github.css
+:stylesdir: ./css
+:figure-caption:
+:table-caption:
+:source-highlighter: rouge
+
+*{organization} — 2026*
+
+<<<
+
+include::Cadena_CompanyPresentation-EN.adoc[leveloffset=+1]
+
+<<<

@@ -1,0 +1,80 @@
+[[Cadena:CommercialBrochure:EN]]
+= *Commercial Brochure* - _Cadena_
+
+Scope:: Cadena Bitcoin mobile application and its role in the Cadena marketplace.
+
+Status:: Draft for company review.
+
+== Product identification
+
+[cols="1,2",options="header"]
+|===
+|Property |Value
+|Commercial name |Cadena Bitcoin
+|Distribution brand |Cadena Bitcoin
+|Manufacturer |Cadena Bitcoin S.A. de C.V.
+|Product type |Mobile software application
+|Commercial reference (iOS) |`com.app.cadenabitcoin`
+|Apple application ID |`6753348211`
+|iOS release covered by this brochure |`1.0.5` (build `10005005`)
+|Original product launch (Apple App Store) |7 October 2025
+|Website |https://cadenabitcoin.com/
+|===
+
+== Product purpose
+
+Cadena Bitcoin is a non-custodial mobile application for Bitcoin transaction signing and participation in peer-to-peer financial contracts. It provides the user-facing cryptographic functions required to authorize Bitcoin transactions and Discreet Log Contracts (DLCs) within the Cadena Bitcoin ecosystem.
+
+The application is intended for eligible users who wish to retain control of their cryptographic keys while accessing Bitcoin-based financial services. Its primary purpose is financial transaction authorization, rather than general-purpose encryption or encrypted messaging.
+
+== Principal functionality
+
+* Create or restore a Bitcoin wallet using a recovery phrase.
+* Derive and manage Bitcoin cryptographic keys locally.
+* Connect to the user's Cadena account and access relevant account information.
+* Review and authorize transactions associated with the user's participation in the Cadena marketplace.
+* Generate Bitcoin transaction signatures and the adaptor signatures required by DLCs.
+* Communicate with the Cadena backend over secure network connections.
+* Support identity verification where required for access to the relevant services.
+
+== Non-custodial operation
+
+The mobile application is designed to keep private signing keys under the user's control. Key generation, derivation and signing take place on the user's device. The Cadena backend coordinates the service and prepares transaction data for signing; it does not require possession of the user's private keys to perform that role.
+
+The user is responsible for protecting the recovery phrase and device access. Loss or disclosure of recovery information can have consequences for access to funds. Bitcoin committed to a funded contract is subject to the conditions of that contract and is not necessarily freely spendable during its term.
+
+== Peer-to-peer contracts and marketplace integration
+
+The Cadena marketplace connects parties wishing to enter Bitcoin-based financial agreements, including lending and borrowing arrangements. The mobile application acts as the local signing component of this broader service.
+
+A typical workflow consists of the following steps:
+
+. A user establishes or restores a wallet and connects the application to a Cadena account.
+. Eligible counterparties arrange a contract through the marketplace.
+. The backend coordinates the contract and prepares the relevant Bitcoin transaction data.
+. Each participant uses the signing application to provide the required signatures.
+. The funding and settlement transactions are executed according to the agreed Bitcoin contract conditions.
+
+DLCs use cryptographic signatures and external event attestations to establish conditional settlement outcomes. The application does not itself operate a Bitcoin exchange, fiat payment service or general-purpose encryption service.
+
+== Platforms and distribution
+
+The Cadena mobile application is developed for iOS and Android. This brochure identifies the iOS production application for regulatory purposes. The iOS application is distributed through the Apple App Store, subject to country availability, applicable requirements and Apple approval of individual releases.
+
+The application source repository is publicly accessible. Availability of Android builds and distribution channels is managed separately.
+
+== Manufacturer and contact
+
+Cadena Bitcoin S.A. de C.V. operates the Cadena Bitcoin service and maintains its mobile application and supporting infrastructure.
+
+* Corporate website: https://cadenabitcoin.com/
+* Product information: https://cadenabitcoin.com/signerapp/
+* Application source repository: https://github.com/CadenaBitcoin/signer_app
+* Apple App Store listing: https://apps.apple.com/us/app/cadena-bitcoin/id6753348211
+
+== References
+
+* Cadena Bitcoin public website: https://cadenabitcoin.com/
+* Cadena Signer App product page: https://cadenabitcoin.com/signerapp/
+* Product identification: Apple App Store Connect, application `6753348211`, as recorded by the operator on 1 December 2026.
+* Companion document: Cadena Bitcoin — Technical Product Datasheet.

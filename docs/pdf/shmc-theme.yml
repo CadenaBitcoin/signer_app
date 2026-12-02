@@ -1,0 +1,189 @@
+# =====================================================================
+# SHMC Asciidoctor PDF Theme
+# File: pdf/shmc-theme.yml
+#
+# Compact technical-document / book layout.
+# Chapters and parts continue in normal document flow.
+# =====================================================================
+
+extends: default-sans
+
+
+# ---------------------------------------------------------------------
+# PAGE
+# ---------------------------------------------------------------------
+
+page:
+  size: A4
+  layout: portrait
+
+  # top, right, bottom, left
+  margin: [15mm, 17mm, 17mm, 17mm]
+
+
+# ---------------------------------------------------------------------
+# BASE TEXT
+# ---------------------------------------------------------------------
+
+base:
+  font-size: 9
+  line-height: 1
+  font-color: #202020
+  text-align: justify
+
+
+# ---------------------------------------------------------------------
+# NORMAL PARAGRAPH SPACING
+# ---------------------------------------------------------------------
+
+prose:
+  margin-bottom: 1.5
+
+
+# ---------------------------------------------------------------------
+# GENERIC BLOCK SPACING
+# ---------------------------------------------------------------------
+
+block:
+  margin-bottom: 2
+
+
+# ---------------------------------------------------------------------
+# HEADINGS
+# ---------------------------------------------------------------------
+
+heading:
+  font-style: bold
+  font-color: #202020
+  line-height: 1.15
+
+  margin-top: 10
+  margin-bottom: 5
+
+  # Avoid leaving a heading orphaned at the bottom of a page.
+  min-height-after: auto
+
+  # ---------------------------------------------------------------
+  # IMPORTANT:
+  # A BOOK normally forces every chapter onto a new page.
+  # Disable that behaviour.
+  # ---------------------------------------------------------------
+
+  chapter:
+    break-before: auto
+
+  # Parts normally also start on a new page.
+  part:
+    break-before: auto
+    break-after: auto
+
+  # ---------------------------------------------------------------
+  # Heading sizes
+  #
+  # Note:
+  # In doctype=book:
+  #   H1 = part
+  #   H2 = chapter (==)
+  # ---------------------------------------------------------------
+
+  h1-font-size: 22
+  h2-font-size: 18
+  h3-font-size: 14
+  h4-font-size: 11.5
+  h5-font-size: 10
+  h6-font-size: 9.5
+
+
+# ---------------------------------------------------------------------
+# TABLE OF CONTENTS
+# ---------------------------------------------------------------------
+
+toc:
+  font-size: 9
+  line-height: 1.25
+  indent: 14
+
+  # Don't explicitly request a page break after the TOC.
+  break-after: auto
+
+  title:
+    font-size: 18
+    font-style: bold
+    margin-bottom: 8
+
+
+# ---------------------------------------------------------------------
+# LISTS
+# ---------------------------------------------------------------------
+
+list:
+  indent: 18
+  item-spacing: 2
+
+
+# ---------------------------------------------------------------------
+# SOURCE / CODE / LITERAL BLOCKS
+# ---------------------------------------------------------------------
+
+code:
+  font-size: 8
+  line-height: 1.18
+
+  background-color: #F5F5F5
+  border-color: #D8D8D8
+  border-width: 0.5
+  border-radius: 2
+
+  padding: 6
+
+
+# ---------------------------------------------------------------------
+# TABLES
+# ---------------------------------------------------------------------
+
+table:
+  font-size: 8.5
+  border-color: #CCCCCC
+  border-width: 0.5
+
+  cell:
+    padding: [3, 4]
+
+  head:
+    background-color: #F0F0F0
+    font-style: bold
+    line-height: 1.15
+
+
+# ---------------------------------------------------------------------
+# LINKS
+# ---------------------------------------------------------------------
+
+link:
+  font-color: #165D8C
+
+
+# ---------------------------------------------------------------------
+# CAPTIONS
+# ---------------------------------------------------------------------
+
+caption:
+  font-size: 8.5
+  font-style: italic
+  font-color: #555555
+
+
+# ---------------------------------------------------------------------
+# FOOTNOTES
+# ---------------------------------------------------------------------
+
+footnotes:
+  font-size: 8
+
+
+# ---------------------------------------------------------------------
+# HEADER / FOOTER
+#
+# We inherit the sensible default-sans configuration.
+# Add explicit running-content configuration here later if desired.
+# ---------------------------------------------------------------------

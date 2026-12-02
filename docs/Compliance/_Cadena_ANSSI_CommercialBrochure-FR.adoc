@@ -1,0 +1,30 @@
+[[BEGIN]]
+= Brochure commerciale pass:[<br>] *{organization} — 2026*
+:author: Szilard LADANYI <sziller@cadenabitcoin.com>
+:doctype: book
+:organization: Cadena Bitcoin S.A. de C.V.
+:description: Documentation commerciale de l'application mobile Cadena Bitcoin et de son rôle au sein de la plateforme de mise en relation Cadena.
+:version-label: Révision
+:revnumber: 0.1
+:revdate: 2026-12-01
+:lang: fr
+:sectnums:
+:sectnumlevels: 2
+:icons: image
+:iconsdir: ./icons
+:imagesdir: ./images
+:hide-uri-scheme:
+:toc: left
+:toclevels: 2
+:toc-title: Table des matières
+:stylesheet: adoc-github.css
+:stylesdir: ./css
+:figure-caption:
+:table-caption:
+:source-highlighter: rouge
+
+<<<
+
+include::Cadena_CommercialBrochure-FR.adoc[leveloffset=+1]
+
+<<<

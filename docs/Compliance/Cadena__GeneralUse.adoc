@@ -1,0 +1,42 @@
+_Internal reference document_
+
+[[DocumentPurpose]]
+== Document Purpose
+
+This dossier consolidates the commercial, corporate and technical
+documentation of Cadena Bitcoin into a single reference document.
+
+Its primary purpose is to support:
+
+* Internal documentation and knowledge management.
+* Regulatory and compliance procedures.
+* Corporate and commercial communications.
+* Technical assessments and external due diligence.
+* Consistent representation of the company, its products and its technology.
+
+The individual documents included in this dossier are maintained independently
+and may be published or submitted separately whenever required.
+
+[[DocumentStructure]]
+== Document Structure
+
+[cols="1,3",options="header"]
+|=======================================================================================================================
+|Document                           |Scope
+|Commercial Product Brochure        |Product purpose, functionality, intended audience and commercial characteristics.
+|Company Presentation               |Corporate identity, business activities and operational responsibilities.
+|Technical Product Datasheet        |Application architecture, cryptographic functionality, algorithms,
+                                        protocols and technical dependencies.
+|=======================================================================================================================
+
+[[DocumentMaintenance]]
+== Document Maintenance
+
+The revision of this dossier is independent of the version numbers
+of the products and individual documents it describes.
+
+The included documents constitute the maintained sources of their
+respective subject areas.
+
+Regulatory submissions must be based on reviewed and verified editions
+of the applicable documents.
