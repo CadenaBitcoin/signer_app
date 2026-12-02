@@ -1,0 +1,3 @@
+build_command=flutter build ipa --release --no-codesign --flavor production --dart-define-from-file=config/build/production.json
+archive_tar_sha256=77392db46ca1b28b2e9fe2555ffd6a5fd7df1b50103a27f5219a842711950e31
+archive_tar_size=214080512

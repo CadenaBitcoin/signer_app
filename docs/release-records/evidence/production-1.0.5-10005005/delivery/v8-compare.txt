@@ -1,0 +1,9 @@
+NOTE  compare authenticates NO signature: it reads no CodeDirectory, no seal and no CMS signature (`verify` does). Never accept an IPA on `compare` alone.
+verify_ipa compare: Runner.app  vs  Runner.app
+  PASS  no file of the unsigned build is missing from the IPA
+  PASS  the IPA adds no file beyond the profile and the signatures
+  PASS  the IPA is the unsigned build plus signatures only (17 executables identical apart from the signature, 81 other files byte-identical, and the top-level Info.plist re-serialized with identical content and types)
+  INFO  Info.plist: the top-level file differs from the unsigned build in SERIALIZATION ONLY and is accepted: binary property list, 2552 byte(s) -> 2552 byte(s), SHA-256 26bf68447148192b10d96bcb8ccea113ae8ff43653c3bbaa3dd0fc7181051fda -> e2e07337d53ccf02146ed536f82acd6c2ffc5e8c683b8d2e9e6bfcca7af9c2ef, identical keys, values and types: equal in content, NOT byte for byte (docs/IOS_SIGNING.md section 3.1e)
+
+
+verify_ipa: all 3 checks passed (0 warning(s))

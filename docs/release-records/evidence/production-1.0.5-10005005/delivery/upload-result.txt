@@ -1,0 +1,9 @@
+ipa_sha256=120796dded8edad625728b0a75ad5906c35a0277586b6482967167ea57423023
+bundle_id=com.app.cadenabitcoin
+version=1.0.5
+build=10005005
+tool_syntax=package
+validate_exit=0
+upload_exit=0
+uploaded=yes
+finished_utc=2026-12-01T07:55:23Z
