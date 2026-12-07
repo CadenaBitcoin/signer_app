@@ -4,6 +4,13 @@ Instructions for Claude Code working in this repository. They describe the
 **currently established** policy and setup. Where something is not yet decided
 it says so — do not fill gaps with guesses; ask the human.
 
+**Before starting any task, read `DEVELOPMENT_METHODOLOGY.adoc`** (repository root): how work is
+investigated, reviewed, reported and handed over between people and assistants. It complements this
+file, `GOVERNANCE.md` and `CONTRIBUTING.md` and overrides none of them.
+The line below imports it into every Claude Code session:
+
+@DEVELOPMENT_METHODOLOGY.adoc
+
 Longer workflow detail: `docs/AI_DEVELOPMENT_WORKFLOW.md`.
 Transport/logging security rules: `docs/SECURITY_BOUNDARY.md`.
 Branch model, authority levels and contribution rules: `GOVERNANCE.md`,

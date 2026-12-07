@@ -21,6 +21,8 @@ This is the entry point of the documentation of the Cadena Signer, a non-custodi
 
 *Continuing the deployment work (production iOS exists, production Android does not)? Start at* xref:70-state/deployment-continuation.adoc#sta-continuation[Deployment architecture and continuation (STA-04)]: target architecture, current baseline, the Android sequence, open decisions and the next task.
 
+*New to this work, human or AI assistant? Read first* link:../DEVELOPMENT_METHODOLOGY.adoc[the development and continuity methodology].
+
 It keeps three things apart:
 
 * *What is decided and required.* The adopted release-framework specification: xref:{specdir}index.adoc#ch01[open the specification book].
@@ -74,6 +76,10 @@ The roles are:
 | `GOVERNANCE.md`, `CONTRIBUTING.md`, `SECURITY.md`
 | Normative (authority, process, reporting)
 | Branch model, who may merge, promote, release and sign. Their migration into the hierarchy is later work (step P8).
+
+| link:../DEVELOPMENT_METHODOLOGY.adoc[DEVELOPMENT_METHODOLOGY.adoc]
+| Operational
+| How work is investigated, reviewed and handed over between people and assistants. Overrides no governance rule or decision.
 
 | `CLAUDE.md`, link:AI_DEVELOPMENT_WORKFLOW.md[AI_DEVELOPMENT_WORKFLOW.md]
 | Operational
