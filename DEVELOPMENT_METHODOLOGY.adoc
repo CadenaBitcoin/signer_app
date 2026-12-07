@@ -1,0 +1,740 @@
+[[development-methodology]]
+= AI-Assisted Software Development and Continuity Methodology
+:description: A repository-centred methodology for governed AI-assisted development, verification and handoff.
+:revnumber: 1.0
+:revdate: 2026-12-07
+:revremark: Initial methodology proposal
+:toc: left
+:toc-title: Table of contents
+:sectnums:
+:sectnumlevels: 3
+:icons: font
+:source-highlighter: rouge
+
+[NOTE]
+====
+This document consolidates the development and continuity methodology established during the Cadena Signer App deployment infrastructure work. It is proposed for adoption and can also serve as a template for other software projects.
+
+It complements the applicable repository governance, contribution rules and approved architectural decisions. It does not amend, supersede or authorize an exception to them. Repository-specific rules must be verified against their current authoritative sources before execution.
+
+The document deliberately excludes live implementation status, release identifiers, commit hashes, credentials and active task details. Those belong in the repository's maintained state, issue and operational documentation.
+====
+
+== Purpose and scope
+
+The purpose of this methodology is to make substantial software development sustainable across developers, AI assistants, machines and conversation sessions, without making continuity dependent on any particular conversation or assistant's memory.
+
+It is intended for a workflow in which a human technical owner directs development, a supervisory AI assistant assists with planning and review, a repository-aware AI assistant performs authorized repository work, and version control, issue management and CI/CD provide persistent evidence and governance.
+
+It is particularly relevant to public, security-sensitive software with controlled release procedures, such as the Cadena Signer App. Its general principles are also applicable to backend services, engines, libraries and other software systems.
+
+The methodology aims to:
+
+* Preserve technical and architectural knowledge independently of individual participants.
+* Reuse established decisions and implementations rather than repeatedly reconstruct them.
+* Keep requirements, implementation, verification and acceptance distinguishable.
+* Make changes reviewable, attributable and reproducible within documented limits.
+* Enable efficient, deliberate transitions between AI conversations and development environments.
+* Minimize unnecessary investigations, redesign, testing and administrative work without weakening assurance.
+
+The expected outcome is not maximal automation or maximal documentation. It is a development process in which meaningful work can continue from persistent project records with minimal additional instructions.
+
+== Fundamental principles
+
+=== Repository-centred continuity
+
+The repository, its governed issue records and its associated evidence are the durable foundation of the development process.
+
+Conversations are temporary working environments. Assistant memories, summaries and scratchpads may improve efficiency, but they are not authoritative records of project decisions or implementation state.
+
+A decision that exists only in a conversation has not yet been adequately integrated into the project's durable knowledge. Likewise, an implementation that exists only in an assistant's uncommitted workspace must not be presented as an accepted repository implementation.
+
+The objective is to reach a state in which a new participant can identify the relevant task, read the governing documentation and continue without reconstructing the historical conversation.
+
+=== Reuse before redesign
+
+Existing mechanisms, architectural decisions, tested contracts and operational procedures are the starting point for new work.
+
+Before introducing a new abstraction, workflow or subsystem, establish whether the required functionality already exists, is partially implemented, or can be obtained by extending an established mechanism.
+
+An unusual existing implementation is not, by itself, evidence of a defect. Understand its purpose and constraints before replacing it.
+
+=== Investigation proportional to uncertainty
+
+Investigation should answer a concrete question that affects the next decision or implementation step.
+
+Do not repeat comprehensive audits merely because a new conversation begins. A documented, verified baseline remains a useful starting point unless the relevant source has changed or a contradiction is discovered.
+
+Prefer targeted inspection of the applicable documentation, code, tests, configuration and issue history. Expand the investigation when a material uncertainty, security boundary or unexpected dependency requires it.
+
+=== Explicit scope and authority
+
+An instruction to investigate is not an instruction to implement. An instruction to implement is not automatically permission to commit, push, merge, deploy, publish or access credentials.
+
+The scope of authorized work must be clear. Actions outside that scope require separate authority under the applicable governance rules.
+
+A successful technical check establishes only the property it tests. It does not grant authorization for another operation.
+
+=== Controlled and reviewable development
+
+Work should be divided into coherent increments that can be understood, tested and reviewed independently. The size of an increment is determined by the technical dependency and the risk, not by an arbitrary number of files or commands.
+
+Where separate increments cannot safely be merged independently, review them separately if useful but integrate them together, or establish an enforceable interim safeguard.
+
+=== Evidence before claims
+
+Claims about repository state, test results, deployment outcomes and authorization must be supported by appropriate evidence. A proposed action, suggested terminal prompt or reported intention is not evidence that the action occurred.
+
+Reports must distinguish what was observed directly, what was reported by an authorized operator, what was inferred and what remains unknown.
+
+=== Documentation as part of implementation
+
+Changes to architecture, behavior, operational procedures or constraints should be reflected in the maintained documentation as part of the governed changeset or an explicitly tracked follow-up.
+
+Documentation must distinguish the intended system from the system that actually exists. It must not describe planned behavior as already operational.
+
+=== Deliberate context management
+
+Starting a new AI conversation is a normal development operation. It should not entail a loss of architectural understanding, a repeat of completed work or a new interpretation of settled decisions.
+
+Preserve knowledge in the project before the conversation becomes too large or difficult to supervise. Do not rely on any assumed context-window size, memory retention period or assistant-specific summary mechanism.
+
+== Division of responsibilities
+
+[cols="2,5,4",options="header"]
+|===
+|Participant |Primary responsibilities |Authority and boundaries
+
+|CTO / technical owner
+|Defines product objectives, architecture, priorities and risk acceptance; resolves outstanding decisions; approves changes and release authorizations.
+|Retains the final decision authority, subject to project governance. Performs or delegates sensitive operations only as permitted by the applicable rules.
+
+|Supervisory AI assistant
+|Helps formulate requirements, evaluate alternatives, identify dependencies, plan increments, prepare precise assignments and critically review implementation reports.
+|Recommendations are not CTO decisions. Does not claim direct repository inspection or execution unless it actually has the relevant access and has performed the action.
+
+|Repository-aware AI assistant / implementing developer
+|Inspects the live repository, establishes actual state, implements assigned changes, tests them, updates documentation and prepares reviewable contributions.
+|Works within the assigned scope and repository governance. Reports discrepancies and blockers; does not silently expand scope or exercise authority reserved for the CTO or maintainers.
+
+|Maintainer / authorized reviewer
+|Reviews contributions, checks compliance with governance, approves and merges eligible changes.
+|Exercises the actual permissions and review requirements of the repository. Review, merge, release approval and publication remain distinct actions.
+
+|Credential holder / release operator
+|Controls signing material, deployment credentials and external service access; performs authorized provisioning, cleanup and release operations.
+|Credential custody and operational responsibilities follow the applicable security and release policies. These responsibilities are not transferred by an assistant's recommendation.
+
+|Version control, GitHub and CI/CD
+|Maintain source history, issue and PR records, automated checks, lifecycle triggers and retained evidence.
+|Automated success is evidence of the checks performed, not a substitute for human authorization or proof of untested properties.
+|===
+
+In the current Signer App workflow, ChatGPT ordinarily acts as the supervisory assistant and Claude Code as the repository-aware implementation assistant. These are roles rather than architectural dependencies on particular AI products.
+
+One person may perform several human roles where permitted. The distinction between their authorities must nevertheless remain explicit.
+
+== Authoritative sources of information
+
+=== Source categories
+
+The source of truth depends on the type of information being established. A specification describes what is required; source code and configuration describe what is implemented; execution evidence establishes what actually happened.
+
+The following mapping uses the Signer App's established document structure as a concrete reference. Confirm current file locations, names and authority in the repository index and governance before applying it.
+
+[cols="2,4,4",options="header"]
+|===
+|Information |Authoritative source or entry point |Interpretation
+
+|Governance and contribution rules
+|`GOVERNANCE.md`, `CONTRIBUTING.md`, `CLAUDE.md`
+|Applicable permissions, development rules, review requirements and assistant instructions. Their precise precedence follows repository governance.
+
+|Documentation navigation
+|`docs/index.adoc`
+|Entry point for finding the relevant specification, state and operational documents.
+
+|Architectural decisions
+|`docs/release-process/ch02-established-decisions.adoc` and the applicable specification chapters
+|Adopted decisions and requirements. Proposed target architecture must remain distinguishable from accepted implementation decisions.
+
+|Implementation state
+|`docs/70-state/as-built.adoc` and applicable baseline documents
+|Maintained description of implemented behavior, checked against source and evidence.
+
+|Outstanding work
+|`docs/70-state/outstanding-requirements.adoc`
+|Open requirements, blockers, unresolved decisions and implementation gaps.
+
+|Deployment continuation
+|`docs/70-state/deployment-continuation.adoc` (STA-04)
+|Entry point for deployment architecture, current baseline, continuation sequence and pending decisions. It consolidates and points to authoritative sources rather than replacing them.
+
+|Operational procedures
+|`docs/60-operations/` and applicable release guides
+|Instructions for executing an established procedure within its authorization boundary.
+
+|Historical delivery evidence
+|`docs/release-records/`, retained artifacts and applicable external service records
+|Evidence of particular executions, their outcomes and limitations. Preserve historical facts and provenance.
+
+|Task scope and progress
+|GitHub Issues, PRs and accepted decision comments
+|Task-specific requirements, acceptance criteria, change history and explicit decisions where recognized by governance.
+
+|Actual implementation and verification
+|Source code, configuration, workflows, tests, Git history and CI results
+|Direct evidence of implementation and executed checks at a specified revision.
+|===
+
+=== Resolving contradictory sources
+
+Do not silently choose the most convenient source when documentation, code, issue descriptions or execution evidence disagree.
+
+. Identify the conflicting claims and their applicable revision or date.
+. Determine whether the conflict concerns an intended requirement, an implementation fact, an operational result or authorization.
+. Inspect the appropriate authoritative source for that category.
+. Distinguish stale documentation from an implementation defect or a genuinely unresolved architectural decision.
+. Obtain an explicit decision where the resolution would change an accepted requirement or authority boundary.
+. Reconcile the appropriate persistent records without rewriting historical facts.
+
+Neither observed code behavior nor a successful prior execution automatically changes an adopted specification. Conversely, an adopted requirement does not prove that the corresponding code has been implemented or exercised.
+
+== Decision and state management
+
+=== Separate decision state from implementation state
+
+Use explicit language to distinguish the following categories. These are conceptual states, not a replacement for existing GitHub Project fields or issue-status conventions.
+
+[cols="2,5",options="header"]
+|===
+|Category |Meaning
+
+|Open question
+|An uncertainty or design choice that has not been resolved.
+
+|Recommendation
+|A proposed solution supported by reasoning or evidence. No approval is implied.
+
+|Accepted decision
+|A decision made by the authorized owner and recorded in the recognized persistent source.
+
+|Planned implementation
+|Work required to realize an accepted objective, not yet integrated.
+
+|Local draft
+|Changes exist locally but have not completed the required review and integration process.
+
+|Integrated implementation
+|Changes are merged into the designated branch. This does not imply deployment or successful operation.
+
+|Verified implementation
+|Specified checks passed for an identified revision or artifact, within stated coverage and limitations.
+
+|Exercised operation
+|The procedure has actually been executed, with recorded evidence of its result.
+
+|Accepted outcome
+|The authorized participant has accepted the result within a stated scope.
+
+|Deployed / published
+|A particular external operation is confirmed. Upload, review, approval, release and availability must be distinguished where applicable.
+|===
+
+Several categories can apply simultaneously. For example, a merged implementation can be verified by static tests but not yet exercised in production.
+
+=== Recording decisions
+
+A substantive decision should identify its scope, owner, rationale, alternatives where relevant, constraints and consequences. Record it in the appropriate specification or decision register, with references to the originating issue or approved decision evidence.
+
+Use the repository's established decision identifiers and revision conventions. Do not invent a parallel decision register if one already exists.
+
+Explicitly identify whether a decision is already adopted, proposed for future adoption or restricted to a particular operation. A one-time exception must not be generalized into a permanent rule.
+
+=== Resolving decisions at the necessary time
+
+Do not delay a well-defined implementation increment because unrelated future decisions remain open. Equally, do not implement assumptions that would preempt a material decision required by the current increment.
+
+Track unresolved decisions alongside the steps that depend on them. Present the CTO with a concise choice, the relevant tradeoffs and a recommendation when a decision is actually needed.
+
+== Default development cycle
+
+The following is a reference cycle, not a requirement to issue ten separate assistant prompts. Small, well-understood changes may combine several phases if the necessary authority is given and reviewability is preserved.
+
+[cols="1,3,5",options="header"]
+|===
+|Phase |Activity |Expected result
+
+|01
+|Identify the task
+|Existing issue or other governed task record, with objective, scope and acceptance criteria.
+
+|02
+|Establish governing context
+|Relevant architecture, decisions, documentation, constraints and current repository baseline.
+
+|03
+|Targeted reconnaissance
+|Existing implementations, dependencies, gaps and evidence sufficient for the next action.
+
+|04
+|Resolve necessary decisions
+|Task is sufficiently specified to implement; remaining unrelated questions are tracked, not guessed.
+
+|05
+|Implement
+|Scoped changes on the appropriate branch or worktree, preserving unrelated work and established contracts.
+
+|06
+|Verify and review
+|Relevant tests, diff inspection and evidence establish whether the acceptance criteria are met.
+
+|07
+|Reconcile documentation
+|Maintained descriptions, procedures and state records accurately reflect the proposed or integrated change.
+
+|08
+|Prepare contribution
+|Commits and PR follow repository governance, including signatures and required evidence where applicable.
+
+|09
+|Accept and integrate
+|Authorized review and merge, with required checks and any remaining blockers resolved or explicitly accepted under governance.
+
+|10
+|Close out the increment
+|Verify actual merge and repository state, perform safe housekeeping, update the issue and identify the next action.
+|===
+
+=== Task selection and issue management
+
+Use an existing relevant issue where its scope already covers the work. Create a separate issue only when the work needs a distinct scope, ownership, acceptance boundary or independently trackable dependency.
+
+An umbrella issue remains open while its required outputs remain incomplete. Completing one implementation phase or delivery channel is not sufficient to close a wider objective.
+
+Avoid automatic issue-closing references in intermediate PRs unless closure is intended and authorized.
+
+=== Implementation readiness
+
+A task is sufficiently ready when the implementing participant can identify:
+
+* The required change and its intended outcome.
+* The relevant existing implementation and governing constraints.
+* The acceptance criteria and applicable verification.
+* Decisions that must be made before this step can proceed.
+* The scope boundary, including work explicitly excluded.
+* Any prerequisite or dependency that affects safe integration.
+
+Readiness does not require resolving all questions about the entire project. It requires sufficient clarity for the assigned increment.
+
+=== Assignment structure
+
+A useful implementation assignment ordinarily contains:
+
+* Objective and task or issue reference.
+* Relevant existing architecture and approved constraints, preferably by reference.
+* Scope and acceptance criteria.
+* Required verification and expected report.
+* Explicit operational boundaries: what may be modified, committed, pushed, merged or executed.
+* A stopping condition.
+
+When the next action is uncertain, request a targeted read-only report or implementation proposal rather than granting broad implementation authority.
+
+For substantial or security-sensitive tasks, work one reviewable increment at a time. Avoid issuing speculative future steps as though their execution had already been authorized.
+
+== Investigation, implementation and verification discipline
+
+=== Establish actual state before modifying it
+
+The repository-aware participant should inspect the relevant current branch, revision, remote state, worktrees, staged and unstaged changes and applicable issue or PR status as needed.
+
+Check for existing local drafts, unrelated changes, backups and previously completed work. If the reported state contradicts the actual state, report the discrepancy and use verified facts rather than proceeding on the mistaken premise.
+
+Do not automatically discard, overwrite or silently incorporate pre-existing changes.
+
+=== Preserve existing application and security contracts
+
+A change to deployment tooling, documentation or tests should not incidentally change application content or invalidate an accepted release candidate.
+
+Maintain the applicable separation of source code, environment configuration, signing material and release authorization. Apply the repository's controlled-change procedure to tools or workflows bound by existing authorization records.
+
+If a change weakens a protective check, introduces a new authority or changes an established contract, treat that as a material change requiring explicit scrutiny.
+
+=== Integration safety
+
+Technical completion of an individual increment does not establish that it is safe to integrate or use independently.
+
+For example, correcting a release version-floor check may remove a refusal that was inadvertently preventing a build with the wrong inherited version. The floor correction can be valid in isolation while the resulting release procedure remains unsafe to use until version inheritance is implemented.
+
+Identify such interactions before merge. Prefer a combined integration of dependent increments or an enforced refusal until the dependency is satisfied. Do not rely on a warning in documentation alone where an unsafe operation would otherwise become possible.
+
+=== Verification proportional to change and risk
+
+Run tests that establish the changed behavior and the relevant unaffected contracts. For a security-sensitive change, include negative cases that show unauthorized or invalid operations are refused.
+
+Use regression tests, static checks, integration tests, controlled rehearsals, artifact verification or runtime tests as appropriate. Do not substitute one category of verification for another without explaining the limitation.
+
+Re-use recent relevant results where the tested inputs and conditions have not changed. Repeat affected checks when changes invalidate their results or governance requires it. Required CI checks must not be bypassed to save time.
+
+Do not weaken assertions merely to produce a passing test result. Correct obsolete expectations while retaining meaningful coverage of legitimate cases.
+
+Report known pre-existing failures separately from newly introduced failures. Identify unexecuted tests, infrastructure incidents and remaining limitations instead of claiming unconditional success.
+
+=== Review of implementation reports
+
+The supervisory assistant should assess the actual changes, the reported evidence and the acceptance criteria rather than simply endorse the implementing assistant's conclusion.
+
+Verify or request clarification of scope, changed files, behavior, dependencies, test coverage, unresolved decisions and operational consequences where material.
+
+Distinguish acceptance of a proposal, local draft, verification result, PR, merge and operational outcome. Each is a different event.
+
+=== Release and operational boundaries
+
+For security-sensitive deployment work, preserve the established authorization, credential-custody, signing, verification, publication and recovery rules. The following are review principles, not an alternative release specification:
+
+* Eligibility is not authorization.
+* CI success is not permission to expose credentials or publish an artifact.
+* A build, signature, verification, upload and public release are different operations.
+* Delivery evidence and version consumption must be recorded according to the governing rules for the relevant platform and channel.
+* A failed or interrupted delivery is not proof that the external service received nothing; reconcile the outcome before retrying.
+* Credential cleanup and its verification must follow the authorized procedure, irrespective of the eventual external review or public release outcome.
+* A completed operation should not be repeated solely because a different operation is still outstanding.
+
+For the Signer App, the numbered release decisions, specification, authorization gates and operational runbooks govern the exact application of these principles. Open decisions concerning cross-platform delivery, signing, partial delivery and recovery must be resolved through those sources rather than by this methodology.
+
+== Documentation maintenance
+
+=== Document types and their purpose
+
+Keep persistent documents coherent by assigning information to its natural location:
+
+[cols="2,5",options="header"]
+|===
+|Document type |Purpose
+
+|Governance
+|Rules, authorities, permissions and required development and review procedures.
+
+|Architecture / specification
+|Intended behavior, requirements, adopted decisions, interfaces and design constraints.
+
+|As-built and state documents
+|Current implementation observations, operational maturity, open gaps and relevant revision or date.
+
+|Operational runbooks
+|Reusable instructions for an established operational procedure, including prerequisites, verification and failure handling.
+
+|Historical records and evidence
+|What happened during a specific execution, the supporting evidence, provenance, outcomes and limitations.
+
+|Continuation page
+|A concise maintained entry point connecting architecture, current state, unresolved decisions and the next task.
+
+|Development methodology
+|Enduring collaboration, investigation, review and continuity practices independent of the current task.
+|===
+
+=== Avoid parallel sources of truth
+
+Prefer extending the existing authoritative documents rather than creating duplicate descriptions of the same policy or procedure.
+
+A continuation page may summarize key information for navigation, but should reference the actual decision, requirement or evidence source. If a summary and its source disagree, reconcile the discrepancy rather than establishing a new independent policy in the summary.
+
+Use stable identifiers, links and the existing documentation index so both humans and AI assistants can locate information efficiently.
+
+=== Keep historical and current information separate
+
+Historical records should retain the facts, decisions, evidence and limitations applicable at the time of execution. A later change may justify a dated correction or additional observation, not an undocumented rewriting of history.
+
+Maintained state and operational documents should be updated when implementation changes. Mark planning snapshots and superseded claims explicitly where they remain useful for provenance.
+
+A document describing the current state should identify the revision or date actually observed. Do not imply that a later revision was inspected merely because the branch advanced.
+
+=== Documentation quality and privacy
+
+Follow the project's existing format, naming and link conventions. For AsciiDoc, use native syntax, stable anchors, valid cross-references, appropriate tables and explicit source blocks.
+
+Validate affected documentation using the repository's established renderer and link checks. Distinguish successful rendering from a warning-free result; report pre-existing rendering deficiencies separately.
+
+Never commit credentials, private handoff data, unnecessary personal information or sensitive raw logs to a public repository. Where full evidence must be retained privately, preserve it in an approved location and record suitable non-sensitive references and integrity information.
+
+== Context and conversation management
+
+=== When to start a new conversation
+
+[cols="3,5",options="header"]
+|===
+|Situation |Default approach
+
+|A major implementation milestone is complete
+|Prefer a new conversation after documentation and housekeeping.
+
+|A different GitHub issue or subsystem is becoming the focus
+|Usually start a new conversation with the relevant entry points.
+
+|Repeated context compaction or difficulty tracking decisions
+|Prepare a deliberate handoff before further substantial work.
+
+|Minor implementation increments within one coherent task
+|Continue if the current conversation remains useful and manageable.
+
+|Active debugging with valuable transient state
+|Usually continue until a safe checkpoint, or preserve the evidence and exact reproduction state before transitioning.
+
+|Unfinished local implementation
+|A handoff is possible if its state, scope, location, verification and recovery method are explicitly preserved.
+|===
+
+These are working recommendations, not fixed limits. The decision to transition should be based on continuity, risk and the ability to supervise the next task reliably.
+
+=== Context independence
+
+The next assistant should not be asked to recover months of history from another assistant's memory. It should be directed to the durable records relevant to its assigned task.
+
+A short task-specific context may still be necessary for facts not yet integrated into the repository, such as the presence of a local uncommitted draft or a pending operator action. These facts should also be preserved through the appropriate local handoff or issue record when practicable.
+
+== Handoff procedure
+
+=== Preferred handoff boundary
+
+The preferred transition point is after an accepted PR has been merged, the relevant documentation and issue updated, and the repository synchronized and safely cleaned up.
+
+This reduces the amount of transient state that a successor must understand. It is not necessary to finish an entire umbrella issue before transitioning.
+
+=== Prepare the persistent project state
+
+Before ending a substantial workstream or conversation:
+
+. Record accepted architectural decisions and any remaining unresolved questions in their designated sources.
+. Reconcile implementation and operational documentation with actual verified behavior.
+. Update the relevant issue with completed work, remaining requirements and the next concrete action.
+. Ensure significant execution evidence is retained according to the repository's retention and security rules.
+. Verify the actual repository, branch, worktree and PR state; do not assume a reported merge or deletion succeeded.
+. Preserve unfinished or unrelated work before any cleanup or synchronization.
+. Establish a discoverable continuation entry point and the next task.
+
+=== Handoff with an unfinished draft
+
+A local draft may be preserved instead of forcing an incomplete or unreviewed change into the repository.
+
+Record the repository and worktree location, branch, base revision, staged and unstaged status, relevant untracked files, scope, prior verification, outstanding concerns and whether the draft has been reviewed or accepted.
+
+Preserve a recoverable copy of the changes where appropriate. A patch alone may not capture untracked or ignored data, so verify that the chosen preservation method covers everything of value. Keep sensitive backups private and verify their integrity.
+
+If the base branch advances, reconcile the draft with the new baseline without losing code or newly accepted documentation. Resolve overlapping changes explicitly, inspect the resulting diff and record any changes introduced by reconciliation. Retain the original preservation copy until the reconciled work is safely accepted or no longer needed.
+
+Use non-forcing housekeeping operations where possible. Do not delete a worktree or branch until its valuable contents have been accounted for and the intended merge is verified.
+
+The successor should review and reuse a preserved draft where appropriate rather than assuming it is correct or starting from scratch.
+
+=== Handoff acceptance criteria
+
+A handoff is satisfactory when a successor can establish the following without the previous conversation:
+
+[cols="1,5",options="header"]
+|===
+|ID |Acceptance criterion
+
+|H-01
+|The repository, governing documentation and relevant task or issue are identifiable.
+
+|H-02
+|The intended architecture and accepted constraints are distinguishable from recommendations and unresolved decisions.
+
+|H-03
+|The current implementation state is discoverable, including what was verified, exercised and accepted.
+
+|H-04
+|Outstanding requirements, dependencies, risks and the next implementation step are identifiable.
+
+|H-05
+|Repository branches, worktrees, pending PRs and unfinished work are accounted for; valuable local changes are preserved.
+
+|H-06
+|The applicable verification results, known failures, limitations and relevant evidence can be located.
+
+|H-07
+|Operational status and authorization boundaries are clear where relevant; no sensitive data is exposed in the handoff.
+
+|H-08
+|The successor knows which actions are permitted and where to stop for further review or a decision.
+|===
+
+A handoff need not eliminate every open issue. It must make those issues and the present state discoverable and accurately understood.
+
+== Default continuation procedure
+
+=== Start from the current task
+
+When beginning a new conversation or implementation session:
+
+. Identify the repository, active issue and objective.
+. Read the applicable governance and documentation entry points.
+. Locate the maintained continuation or state document relevant to the task.
+. Have the repository-aware participant confirm the actual current state with a targeted check, including any preserved draft.
+. Compare the documented next step with the live state and resolve material discrepancies.
+. Review existing work before deciding whether further implementation is needed.
+. Proceed with the next authorized increment and report against its acceptance criteria.
+
+Do not initiate a new comprehensive architecture audit, redesign an established mechanism or repeat accepted implementation merely because the previous conversation is unavailable.
+
+=== Minimal continuation input
+
+A default continuation instruction should identify the repository, task or issue, relevant documentation entry point and any essential transient state not yet in persistent records.
+
+The goal is to reduce the size of handoff prompts over time. In a mature project, specifying the repository and the active issue, with a pointer to the documentation entry point, should ordinarily be sufficient to begin the next targeted investigation.
+
+The following appendices provide reusable prompts and report templates. They are templates for future use, not current assignments or execution authority.
+
+[appendix]
+== Reusable supervisory assistant prompt
+
+[source,text]
+----
+We are working on <repository>.
+
+I am the CTO and architectural decision-maker. A repository-aware
+implementation assistant operates directly in the repository. You act
+as the supervisory technical assistant.
+
+The repository documentation and governed GitHub issue records are
+the authoritative sources of requirements, established decisions,
+implementation state, governance and development procedures.
+
+Start with the repository's established documentation entry points.
+For CadenaBitcoin/signer_app, first read DEVELOPMENT_METHODOLOGY.adoc,
+then CLAUDE.md, GOVERNANCE.md and docs/index.adoc.
+
+Have the implementing assistant establish the relevant current state
+from the documentation, source code, tests and active issue. Do not
+reconstruct the architecture from assumptions or repeat completed
+investigations without a material reason.
+
+Reuse existing mechanisms and accepted decisions. Distinguish open
+questions, recommendations, accepted decisions, local drafts,
+integrated implementation, verification and operational outcomes.
+
+Work in controlled, reviewable increments. Identify necessary decisions
+before implementing their dependent steps. Follow repository governance,
+maintain documentation and preserve clean continuation points.
+
+Prepare precise assignments for the implementing assistant. Review its
+reports critically, disclose uncertainties and identify the next concrete
+action. Do not assume approval of actions outside the assigned scope.
+
+The repository must remain capable of handing over the project
+independently of our conversation history.
+----
+
+[appendix]
+== Task-specific continuation prompt template
+
+[source,text]
+----
+Continue work on <issue / task reference> in <repository>.
+
+Objective:
+<The remaining product or technical objective.>
+
+Authoritative entry point:
+<Relevant documentation path and stable identifier, if available.>
+
+Current state not already recorded there:
+<Essential transient facts only, e.g. preserved local draft, pending
+review, or newly confirmed operator action. Identify the source.>
+
+Next step:
+<The documented next action, or a request to identify it from the
+current repository state.>
+
+Constraints:
+<Only task-specific constraints not adequately covered by the governing
+documentation. Reference established decisions rather than copying them.>
+
+Review and reuse existing implementation where appropriate. Start
+with a targeted state confirmation. Do not repeat completed work or
+start subsequent steps without the necessary authority.
+----
+
+[appendix]
+== Implementation assignment template
+
+[source,text]
+----
+Task: <issue and increment identifier>
+
+Objective:
+<Required outcome.>
+
+Governing context:
+<Relevant decisions, documentation and existing implementation.>
+
+Scope:
+<Changes permitted for this increment.>
+
+Acceptance criteria:
+<Observable required behavior and preserved contracts.>
+
+Verification:
+<Relevant checks and expected evidence, including negative cases
+where appropriate.>
+
+Operational boundaries:
+<Whether editing, committing, pushing, merging, building, credential
+access or external operations are permitted. Follow governance.>
+
+Report:
+<Changed files, implementation summary, tests and limitations,
+remaining dependencies, and exact repository state.>
+
+Stopping condition:
+<Stop after this increment or at the next material decision.>
+----
+
+[appendix]
+== Handoff report template
+
+[source,text]
+----
+Project / repository:
+Active issue(s):
+Observation date and revision:
+Authoritative documentation entry point:
+
+Accepted objective and governing decisions:
+<References.>
+
+Completed and accepted work:
+<References to merged changes and evidence.>
+
+Current implementation and verification state:
+<Distinguish integrated, local, tested, exercised and accepted work.>
+
+Open decisions, requirements and blockers:
+<References, dependencies and implications for the next step.>
+
+Repository and workspace state:
+<Branch, revision, worktree, PR, staged/unstaged/untracked state,
+backup and recovery information as applicable.>
+
+Operational and authorization state (if relevant):
+<Verified status, pending operator actions, evidence references.
+Never include credentials or secret values.>
+
+Next concrete action:
+<One reviewable step and its prerequisites.>
+
+Actions not taken / remaining uncertainty:
+<Explicit limits of the report.>
+----
+
+[appendix]
+== Signer App application of this methodology
+
+The Signer App deployment infrastructure work demonstrates why this methodology is useful. A common development and staging lifecycle leads to production outputs across Android and iOS, with release identity, authorization, evidence, signing and delivery constraints that must remain consistent across implementation phases.
+
+The project already has a release specification, decision records, state documentation, operating procedures, delivery evidence and a dedicated deployment continuation page. These are the appropriate sources for the current technical architecture, roadmap and implementation facts.
+
+For continuing deployment work, use `docs/70-state/deployment-continuation.adoc` (STA-04) through the repository index. The current issue, actual branch state and any preserved local work must be verified when the next session starts. Do not use this appendix as an alternative deployment specification.
+
+The durable lesson is that completing a particular platform delivery, reviewing an implementation increment or opening a new AI conversation must not erase the wider architectural objective or create an unintended authorization to perform the remaining operations. The project should retain sufficient structured knowledge to continue that work independently of the assistants that helped establish it.

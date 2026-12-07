@@ -11,6 +11,12 @@ Contributions are welcome from the open-source community to improve security, re
 Join us in building a fully sovereign Bitcoin signer that empowers peer-to-peer financial freedom.
 ====
 
+[IMPORTANT]
+====
+*AI assistants, whether working in a local checkout or reading this repository on GitHub:* before planning,
+reviewing or changing anything, read link:DEVELOPMENT_METHODOLOGY.adoc[DEVELOPMENT_METHODOLOGY.adoc].
+====
+
 == Requirements
 
 * Flutter 3.35.3 (stable), with its bundled Dart SDK.
@@ -60,8 +66,9 @@ See link:docs/SECURITY_BOUNDARY.md[docs/SECURITY_BOUNDARY.md] for the backend tr
 
 See link:docs/ANDROID_CI.md[docs/ANDROID_CI.md] for the Android CI validation build and link:docs/IOS_CI.md[docs/IOS_CI.md] for the iOS one. Neither is for distribution.
 
-== Development with Claude Code
+== AI-assisted development
 
+The collaboration, review and handoff methodology is link:DEVELOPMENT_METHODOLOGY.adoc[DEVELOPMENT_METHODOLOGY.adoc].
 Project rules for AI-assisted development are in link:CLAUDE.md[CLAUDE.md]. The workflow is described in link:docs/AI_DEVELOPMENT_WORKFLOW.md[docs/AI_DEVELOPMENT_WORKFLOW.md].
 
 == Contact
