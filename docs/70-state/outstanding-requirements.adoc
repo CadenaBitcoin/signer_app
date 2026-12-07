@@ -17,7 +17,7 @@ ifndef::docsdir[:docsdir: ../]
 * "Existing issue" lists the GitHub issues that already cover the item. "New issue" is a recommendation only (<<out-issues>>).
 
 [[out-android-gate]]
-== Open blocker: the release gate is not platform-scoped (Android)
+== Open blockers of the Android production delivery
 
 [cols="2,5",options="header"]
 |===
@@ -27,13 +27,16 @@ ifndef::docsdir[:docsdir: ../]
 | `tool/build_manifest.py gate --channel production` compares the `pubspec.yaml` build number with the highest published floor of **every** platform. The iOS ledger entry `1.0.5` (`10005005`) therefore makes it fail (`ios: build ... is not above the published build number 10005005`) although the Android number is above the Android floor `1000035`.
 
 | Effect
-| `tool/release_android.sh` runs this gate and builds nothing when it fails. An Android production release with a number at or below `10005005` is blocked, including an Android release of `1.0.5+10005005` itself. The iOS delivery workflows do not run this gate; compile validation does not run it either.
+| `tool/release_android.sh` runs this gate and builds nothing when it fails. An Android production release with a number at or below `10005005` is blocked, including an Android release of `1.0.5+10005005` itself. The iOS delivery workflows do not run this gate; compile validation does not run it either. The unscoped gate is also what currently stops the script from building the `pubspec.yaml` number, which is not the accepted release (second blocker below).
 
 | Correction
 | A platform-scoped gate: a separate, controlled change. `tool/build_manifest.py` is a blob bound by the production gate, so the bindings of later authorizations change. Its tests include a case that records the limitation (`tool/test_release_versioning.sh`) and must be changed with it. **Not implemented; no workaround is authorized.**
 
 | Classification
-| INFRA and AUTH for Android. Neither for iOS. New issue recommended (<<out-issues>>).
+| INFRA and AUTH for Android. Neither for iOS. **Covered by #171; no separate issue** (CTO, 2026-12-02). Step A1 of xref:{docsdir}70-state/deployment-continuation.adoc#sta-continuation[STA-04]; not started.
+
+| Second blocker: version inheritance
+| `tool/release_android.sh` reads the version from `pubspec.yaml` and cannot build the accepted `1.0.5+10005005` (`DEC-34`, `PRD-17`). Step A2 of xref:{docsdir}70-state/deployment-continuation.adoc#sta-continuation[STA-04], covered by #171; not started.
 |===
 
 [[out-first-delivery]]
@@ -259,7 +262,7 @@ These are the points at which the implementation of the production infrastructur
 [[out-matrix]]
 == Ownership and dependency of the four open production decisions
 
-Read from the issues on 2026-11-29. #54 is the umbrella; its children relevant here are #71 (iOS signing and TestFlight delivery), #72 (Android release signing and artifact delivery) and #89 (native-library provenance); #66 (Google Play signing-key continuity) is an active investigation with #54 as its parent. **No child issue for the production promotion pipeline (P9) exists**; creating it is recommended in <<out-issues>> and is not done by WP-C5.
+Read from the issues on 2026-11-29. #54 is the umbrella; its children relevant here are #71 (iOS signing and TestFlight delivery), #72 (Android release signing and artifact delivery) and #89 (native-library provenance); #66 (Google Play signing-key continuity) is an active investigation with #54 as its parent. _At that time_ no child issue for the production promotion pipeline existed; since then **#171** is that issue (below, "the P9 child issue" means #171). Open Android execution decisions `D1` to `D5` and specification questions `S1` to `S3` are listed in xref:{docsdir}70-state/deployment-continuation.adoc#sta-continuation[STA-04].
 
 [cols="2,3,3,3,3,3",options="header"]
 |===
@@ -318,6 +321,11 @@ The authorization blockers that do not prevent independent infrastructure work s
 | A toolchain or deployment-target change is application or bound-file work, and changes the application content that production must inherit from staging.
 | P9: no. P10: **yes** for any upload after the deadline.
 |===
+
+[[out-dossier]]
+== Documentation defect in another workstream (#190)
+
+`docs/Compliance/_Cadena_ProductAndCorporateDossier-EN.adoc` includes `FrenchEncryptionComplianceHandoff.adoc`, a working note that is deliberately **not** in the repository. The dossier therefore renders with a missing include on `development`, and a locally rendered copy would embed the note. To be corrected under #190; not a deployment item. The other renderer warnings in `docs/Compliance/` come from rendering an include fragment on its own.
 
 [[out-fwdefects]]
 == Framework defects (`FW-DEFECT`)
@@ -385,8 +393,8 @@ Recorded under Chapter 10, "Framework defects", without a separate tracking syst
 | Requirement | Covered by | Recommendation
 
 | Release umbrella, version and promotion architecture
-| #54
-| None. Track the production promotion pipeline (step P9, window W4) as a child of #54 when its implementation starts: *new issue recommended*, because #71 (iOS) and #72 (Android) are platform children and no issue covers the common promotion trigger, gate, authorization record and delivery evidence.
+| #54, #171
+| #171 (the production pipeline issue). No new issue. The Android continuation, including the platform-scoped release gate, is tracked there.
 
 | iOS delivery and TestFlight acceptance of `10005005`
 | #71

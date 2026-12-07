@@ -9,6 +9,10 @@
 > [RELEASE_SIGNING_ARCHITECTURE.md](RELEASE_SIGNING_ARCHITECTURE.md),
 > [RELEASE_VERSIONING.md](RELEASE_VERSIONING.md), [BUILD_CONFIGURATION.md](BUILD_CONFIGURATION.md).
 >
+> **Production delivery of the accepted release (2026-12-02): not possible with this procedure yet.** The script reads the version from `pubspec.yaml` and does not inherit the accepted `1.0.5+10005005`, and the
+> release gate is not platform-scoped. The automated Android production procedure is the target; its sequence (A1 to A7) and open decisions are in
+> [Deployment architecture and continuation](70-state/deployment-continuation.adoc).
+>
 > **Publication terms (WP-C5).** Where this document says "website", the adopted target for the persistent public production APK is GitHub Releases (`DEC-35`, `PRD-10`), and which APK it is (the locally signed one or the Play-signed universal APK, sections 1 and 8) is the open decision `UNR-01` (c). Building and verifying an artifact, uploading the AAB to Google Play, and publishing the APK are different operations, and authorization of one is not authorization of another (`GOVERNANCE.md` section 4, _Publication terms_; the production baseline STA-02).
 
 ## 1. The signing strategy (decided, Issue #72)
@@ -228,9 +232,8 @@ production-only rule, nine of its cases fail.
   reviewed design.
 - The pinned native-library hashes are those of the stripped form made by NDK 27.0.12077973; another NDK may
   strip differently and need a reviewed ledger change.
-- The production gate now fails for the repository's own version: `pubspec.yaml` is at the published
-  1.0.4+1000035, and a build number is never reused. The next production release needs a reviewed
-  version bump above 1000035 (`config/release/published_versions.json`).
+- The production gate fails for the repository's own version: `pubspec.yaml` (`1.0.5+10005002`) is below the recorded iOS number `10005005`, and the gate judges every platform (the Android floor itself is
+  `1000035`). The correction is step A1 of [the continuation](70-state/deployment-continuation.adoc); do not work around it.
 - What Google Play signs delivered APKs with, and whether the website APK is the locally signed or the
   Play-signed one, are outside this repository (section 1).
 - Not established, and tracked outside this document: official Android **staging** signing and its
