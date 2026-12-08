@@ -1,20 +1,21 @@
 [package]
 name = "dlcplazacryptlib"
-version = "0.2.0"
+version = "1.0.0"
 edition = "2021"
+description = "Library for working with DLC's with adaptor signatures (Discrete Log Contracts), by Cadena Bitcoin"
+license = "MIT"
 
 [lib]
 name = "dlcplazacryptlib"
-crate-type = ["cdylib", "staticlib"]
+# cdylib: C-style linking (Android .so); staticlib: iOS .a; rlib: Rust use (lib-py)
+crate-type = ["cdylib", "staticlib", "rlib"]
 
 [dependencies]
 bip39 = "2.1.0"
 bitcoin = "0.32.4"
-pyo3 = { version = "0.23.1", optional = true }
 secp256k1-sys = "0.10.1"
 secp256k1-zkp = "0.11.0"
 
 [features]
 default = ["std"]
 std = ["bitcoin/std", "secp256k1-zkp/rand-std"]
-with-pyo3 = ["pyo3"]

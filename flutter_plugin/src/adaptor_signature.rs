@@ -1,59 +1,16 @@
+// Copyright (c) 2025-present Cadena Bitcoin
+// Distributed under the MIT software license, see the accompanying
+// file COPYING or http://www.opensource.org/licenses/mit-license.php.
+
 use bitcoin::hashes::{sha256, sha256t_hash_newtype, Hash};
 use bitcoin::hex::DisplayHex;
 use bitcoin::key::{Keypair, Secp256k1};
 use bitcoin::secp256k1::ecdsa::Signature;
 use bitcoin::secp256k1::{Message, PublicKey, SecretKey, XOnlyPublicKey};
 use bitcoin::EcdsaSighashType;
-use core::ptr;
-use secp256k1_sys::{
-    types::{c_int, c_uchar, c_void, size_t},
-    CPtr, SchnorrSigExtraParams,
-};
+use secp256k1_sys::CPtr;
 use secp256k1_zkp::schnorr::Signature as SchnorrSignature;
 use secp256k1_zkp::{EcdsaAdaptorSignature, Scalar, Signing, Verification};
-
-extern "C" fn constant_nonce_fn(
-    nonce32: *mut c_uchar,
-    _msg32: *const c_uchar,
-    _msg_len: size_t,
-    _key32: *const c_uchar,
-    _xonly_pk32: *const c_uchar,
-    _algo16: *const c_uchar,
-    _algo_len: size_t,
-    data: *mut c_void,
-) -> c_int {
-    unsafe {
-        ptr::copy_nonoverlapping(data as *const c_uchar, nonce32, 32);
-    }
-    1
-}
-
-/// Create a Schnorr signature using the provided nonce
-pub(crate) fn schnorrsig_sign_with_nonce<S: Signing>(
-    secp: &Secp256k1<S>,
-    msg: &Message,
-    keypair: &Keypair,
-    nonce: &[u8; 32],
-) -> SchnorrSignature {
-    unsafe {
-        let mut sig = [0u8; secp256k1_zkp::constants::SCHNORR_SIGNATURE_SIZE];
-        let extra_params =
-            SchnorrSigExtraParams::new(Some(constant_nonce_fn), nonce.as_c_ptr() as *const c_void);
-        assert_eq!(
-            1,
-            secp256k1_sys::secp256k1_schnorrsig_sign_custom(
-                secp.ctx().as_ref(),
-                sig.as_mut_c_ptr(),
-                msg.as_c_ptr(),
-                32_usize,
-                keypair.as_c_ptr(),
-                &extra_params,
-            )
-        );
-
-        SchnorrSignature::from_slice(&sig).unwrap()
-    }
-}
 
 pub(crate) fn sign_hash_ecdsa_with_key<S: Signing>(
     secp: &Secp256k1<S>,
@@ -101,19 +58,6 @@ pub(crate) fn schnorr_pubkey_to_pubkey(
     Ok(PublicKey::from_slice(&buf).map_err(|e| e.to_string())?)
 }
 
-/// Sign a message using Schnorr, using a key
-pub(crate) fn sign_schnorr_with_nonce_sec<S: Signing>(
-    secp: &Secp256k1<S>,
-    keypair: &Keypair,
-    msg: &str,
-    nonce_sec: &[u8; 32],
-) -> Result<SchnorrSignature, String> {
-    let msg_hash = sha256::Hash::hash(msg.as_bytes()).to_byte_array();
-    let msg_msg = Message::from_digest(msg_hash);
-    let sig = schnorrsig_sign_with_nonce(&secp, &msg_msg, &keypair, &nonce_sec);
-    Ok(sig)
-}
-
 /// Compute a signature point for the given public key, nonce and message.
 fn schnorrsig_compute_sig_point<S: Verification>(
     secp: &Secp256k1<S>,
@@ -147,6 +91,30 @@ fn schnorrsig_decompose(signature: &SchnorrSignature) -> Result<(XOnlyPublicKey,
 fn message_hash(msg: &str) -> Result<Message, String> {
     Message::from_digest_slice(sha256::Hash::hash(msg.as_bytes()).as_byte_array())
         .map_err(|e| e.to_string())
+}
+
+/// Verify a Schnorr signature on a message
+pub(crate) fn verify_schnorr<S: Signing>(
+    secp: &Secp256k1<S>,
+    sig: &SchnorrSignature,
+    public_key: &XOnlyPublicKey,
+    msg: &str,
+) -> Result<bool, String> {
+    let msg_hash = sha256::Hash::hash(msg.as_bytes()).to_byte_array();
+    let msg_msg = Message::from_digest(msg_hash);
+
+    let res_num: i32;
+    unsafe {
+        res_num = secp256k1_sys::secp256k1_schnorrsig_verify(
+            secp.ctx().as_ref(),
+            sig.as_c_ptr(),
+            msg_msg.as_c_ptr(),
+            32_usize,
+            public_key.as_c_ptr(),
+        );
+    }
+
+    Ok(res_num != 0)
 }
 
 pub(crate) fn create_digit_adaptor_sig_point<S: Signing + Verification>(
@@ -406,16 +374,19 @@ pub(crate) fn verify_ecdsa_signature(
     }
 }
 
-/// Decrypt a signature on a CET when outcome signatures are available.
-/// Return the decrypted signature.
-pub fn create_final_cet_signature(
-    pubkey: &PublicKey,
+/// Create signatures on a CET when outcome signatures are available
+pub fn create_final_cet_signatures<S: Signing>(
+    secp: &Secp256k1<S>,
+    signing_keypair: &Keypair,
+    other_pubkey: &PublicKey,
     num_digits: u8,
     oracle_signatures: &Vec<SchnorrSignature>,
     cet_value_wildcard: &str,
     cet_sighash: &[u8; 32],
-    adaptor_signature: &EcdsaAdaptorSignature,
-) -> Result<Vec<u8>, String> {
+    other_adaptor_signature: &EcdsaAdaptorSignature,
+) -> Result<(Vec<u8>, Vec<u8>), String> {
+    let signing_key = &signing_keypair.secret_key();
+
     // Decompose oracle signatures
     if oracle_signatures.len() != num_digits as usize {
         return Err(format!(
@@ -443,46 +414,21 @@ pub fn create_final_cet_signature(
     }
     let adaptor_secret_aggregate = aggregate_secret_values(&adaptor_secret_vec)?;
 
-    // Adaptor signature, from the other
-    let mut adapted_sig = adaptor_signature
+    // Adaptor signature from the OTHER
+    let mut adapted_sig = other_adaptor_signature
         .decrypt(&adaptor_secret_aggregate)
         .map_err(|e| format!("Error in adaptor signature decryption {}", e.to_string()))?
         .serialize_der()
         .to_vec();
     adapted_sig.push(EcdsaSighashType::All as u8);
     // verify signature
-    let _res = verify_ecdsa_signature(cet_sighash, &adapted_sig, &pubkey, true).map_err(|e| {
-        format!(
-            "Adaptor-derived signature verification failed {}",
-            e.to_string()
-        )
-    })?;
-
-    Ok(adapted_sig)
-}
-
-/// Create the two signatures on a CET when outcome signatures are available.
-/// Return the decrypted signature of the other, and my own signature (newly created).
-pub fn create_final_cet_signatures<S: Signing>(
-    secp: &Secp256k1<S>,
-    signing_keypair: &Keypair,
-    other_pubkey: &PublicKey,
-    num_digits: u8,
-    oracle_signatures: &Vec<SchnorrSignature>,
-    cet_value_wildcard: &str,
-    cet_sighash: &[u8; 32],
-    other_adaptor_signature: &EcdsaAdaptorSignature,
-) -> Result<(Vec<u8>, Vec<u8>), String> {
-    let signing_key = &signing_keypair.secret_key();
-
-    let adapted_sig = create_final_cet_signature(
-        other_pubkey,
-        num_digits,
-        oracle_signatures,
-        cet_value_wildcard,
-        cet_sighash,
-        other_adaptor_signature,
-    )?;
+    let _res =
+        verify_ecdsa_signature(cet_sighash, &adapted_sig, &other_pubkey, true).map_err(|e| {
+            format!(
+                "Adaptor-derived signature verification failed {}",
+                e.to_string()
+            )
+        })?;
 
     // Now sign the CET on my own part
     let my_sig = sign_hash_ecdsa_with_key(&secp, cet_sighash, &signing_key)?;

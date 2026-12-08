@@ -7,7 +7,7 @@
 // built from other source could silently use a different interface. Keep it equal to Cargo.toml and to
 // expectedNativeLibVersion in lib/dlc_wallet.dart (tool/check_native_lib_version.sh checks this).
 // Referencing lib_version_c also makes linking fail against a library older than the check.
-static NSString *const kExpectedNativeLibVersion = @"0.2.0";
+static NSString *const kExpectedNativeLibVersion = @"1.0.0";
 
 @implementation DlcWalletPlugin
 
