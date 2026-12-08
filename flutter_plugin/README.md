@@ -2,15 +2,19 @@
 
 The signer app's native code. Two crates, one Cargo workspace:
 
-- `cryptlib-core/`: **`dlccryptlib`**, the DLC crypto library (cryptlib: key derivation, ECDSA
-  signing, CET adaptor signatures). All cryptography is there. See its [README](cryptlib-core/README.md).
-- this directory: **`dlcplazacryptlib`**, a thin wrapper that is only the C interface the app uses.
-  Each C function converts its parameters, calls the same-named function of `dlccryptlib`, and returns
-  the result as a C string (an error as `ERROR: ...`); `free_cstring` frees a returned string.
-  It builds the binaries the app links: `libdlcplazacryptlib.so` (Android) and `libdlcplazacryptlib.a` (iOS).
+- `cryptlib-core/`: **`dlccryptlib`**, the DLC crypto library (cryptlib v3.0.0: key derivation, ECDSA
+  signing, CET adaptor signatures), without the Schnorr signing with a given nonce (see its
+  [README](cryptlib-core/README.md)). All cryptography is there, and most of the C interface:
+  `init_with_entropy_c`, `get_xpub_c`, `get_public_key_c`, `get_address_c`, `sign_hash_ecdsa_c`,
+  `create_cet_adaptor_sigs_c`, `free_cstring`.
+- this directory: **`dlcplazacryptlib`**, a thin wrapper that adds the two C functions the app needs and
+  the library does not have: `init_from_file_c` (calls the library's `init`) and `lib_version_c`.
+  It builds the binaries the app links, `libdlcplazacryptlib.so` (Android) and `libdlcplazacryptlib.a`
+  (iOS), which export the library's C functions and its own.
 
-The C functions (declared in `flutter_plugin/ios/Classes/dlc_wallet_bridge.h`, documented in
-[DLC_FUNCTIONS_GUIDE.md](DLC_FUNCTIONS_GUIDE.md)):
+All the C functions the binaries export (declared in `flutter_plugin/ios/Classes/dlc_wallet_bridge.h`,
+documented in [DLC_FUNCTIONS_GUIDE.md](DLC_FUNCTIONS_GUIDE.md)); each returns its result as a C string
+(an error as `ERROR: ...`), freed with `free_cstring`:
 `lib_version_c`, `init_with_entropy_c`, `init_from_file_c`, `get_xpub_c`, `get_public_key_c`,
 `get_address_c`, `sign_hash_ecdsa_c`, `create_cet_adaptor_sigs_c`, `free_cstring`.
 

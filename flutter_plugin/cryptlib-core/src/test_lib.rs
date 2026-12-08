@@ -3,15 +3,15 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
 use crate::adaptor_signature::{
-    create_digit_adaptor_sig_point, digit_message, validate_digit_string_template,
-    verify_ecdsa_signature,
+    create_digit_adaptor_sig_point, derive_nonce_secret, digit_message,
+    validate_digit_string_template, verify_ecdsa_signature,
 };
 use crate::{
-    combine_pubkeys, combine_seckeys, get_public_key, init_with_entropy, keypair_from_sec_key_hex,
-    verify_public_key, verify_schnorr, Lib,
+    combine_pubkeys, combine_seckeys, create_derived_nonces, get_public_key, init_with_entropy,
+    keypair_from_sec_key_hex, verify_derived_nonces, verify_public_key, verify_schnorr, Lib,
 };
-use bitcoin::hex::{DisplayHex, FromHex};
-use bitcoin::secp256k1::{PublicKey, Secp256k1};
+use bitcoin::hex::DisplayHex;
+use bitcoin::secp256k1::{Keypair, PublicKey, Secp256k1};
 use secp256k1_zkp::schnorr::Signature as SchnorrSignature;
 use secp256k1_zkp::EcdsaAdaptorSignature;
 use std::str::FromStr;
@@ -135,6 +135,299 @@ fn test_sign_hash_ecdsa() {
     // negative test, wrong index
     assert!(lib.sign_hash_ecdsa(&hash, 0, 31, &pubkey3).is_err());
     assert!(lib.sign_hash_ecdsa(&hash, 1, 3, &pubkey3).is_err());
+}
+
+// Oracle pubkey of the child key (0, 0), for entropy dummy_bytes32(3)
+const ORACLE3_PUBKEY_STR: &str =
+    "020a5e571a47cc259d3cc0454a8b7e58bba16e01156bb72d0ce490823f51117cce";
+const EVENT_ID: &str = "btcusd1741474920";
+
+fn oracle3_lib() -> Lib {
+    let mut lib = Lib::new_empty();
+    lib.init_with_entropy(&dummy_bytes32(3).to_vec(), DEFAULT_NETWORK)
+        .unwrap();
+    lib
+}
+
+#[test]
+fn test_derive_nonce_secret() {
+    // Expected values computed independently (Python hashlib), from the documented formula:
+    // tagged_hash("DLCPlaza/derived-nonce", oracle_seckey || oracle_pubkey || len(event_id)_BE32 || event_id || digit_index_BE32)
+    // Secret keys 1 and 2, with the public keys G and 2G
+    let secp = Secp256k1::new();
+    let oracle_keypair = Keypair::from_seckey_slice(&secp, &dummy_bytes32(1)).unwrap();
+    assert_eq!(
+        oracle_keypair.public_key().to_string(),
+        "0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"
+    );
+    let derive = |keypair: &Keypair, event_id: &str, digit_index: u8| -> String {
+        derive_nonce_secret(keypair, event_id, digit_index)
+            .unwrap()
+            .secret_bytes()
+            .to_lower_hex_string()
+    };
+    assert_eq!(
+        derive(&oracle_keypair, EVENT_ID, 0),
+        "c378d754df0c0bf7fc5ffa291f52ccc53b21865defded5ebe1671662d8f0637c"
+    );
+    assert_eq!(
+        derive(&oracle_keypair, EVENT_ID, 2),
+        "6322025fcba240d3745f8b7331b9411b0ff7794632d1cdeeb661ed2d07eec2e6"
+    );
+    assert_eq!(
+        derive(&oracle_keypair, "", 0),
+        "167e65fcc79da25ca19d00b8a3215af4f535af889122687234637adbc3effc66"
+    );
+
+    // Different signing key, different nonce
+    let other_keypair = Keypair::from_seckey_slice(&secp, &dummy_bytes32(2)).unwrap();
+    assert_eq!(
+        other_keypair.public_key().to_string(),
+        "02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5"
+    );
+    assert_eq!(
+        derive(&other_keypair, EVENT_ID, 0),
+        "4aed3d93b562bd3994e3a77a3aafd464860f7e087607a23cfbec7131f0489fe1"
+    );
+}
+
+#[test]
+fn test_create_derived_nonces_lib() {
+    let lib = oracle3_lib();
+    let oracle_pubkey = lib.get_child_public_key(0, 0).unwrap();
+    assert_eq!(oracle_pubkey.to_string(), ORACLE3_PUBKEY_STR);
+
+    let nonces = lib
+        .create_derived_nonces(0, 0, &oracle_pubkey, EVENT_ID, 4)
+        .unwrap();
+    assert_eq!(nonces.len(), 4);
+    // Fixed values, to catch any change in the derivation
+    assert_eq!(
+        nonces[0].to_string(),
+        "02f58100c3b1a0aa65b173a2db329d77ede4c7d7a2617ee577f3408f77cac1c1f1"
+    );
+    assert_eq!(
+        nonces[3].to_string(),
+        "038584fc293d0b45cd50b00f9a13a859cd313059d89c7450d3134cd9be834e8de8"
+    );
+    // Different for each digit
+    for i in 0..nonces.len() {
+        for j in (i + 1)..nonces.len() {
+            assert_ne!(nonces[i], nonces[j]);
+        }
+    }
+
+    // Same across calls, also from another instance with the same secret
+    let nonces2 = lib
+        .create_derived_nonces(0, 0, &oracle_pubkey, EVENT_ID, 4)
+        .unwrap();
+    assert_eq!(nonces2, nonces);
+    let nonces3 = oracle3_lib()
+        .create_derived_nonces(0, 0, &oracle_pubkey, EVENT_ID, 4)
+        .unwrap();
+    assert_eq!(nonces3, nonces);
+
+    // Fewer digits: the same nonces, prefix
+    let nonces_2digits = lib
+        .create_derived_nonces(0, 0, &oracle_pubkey, EVENT_ID, 2)
+        .unwrap();
+    assert_eq!(nonces_2digits, nonces[0..2].to_vec());
+
+    // Different event: different nonces
+    let nonces_other_event = lib
+        .create_derived_nonces(0, 0, &oracle_pubkey, "btcusd1741474921", 4)
+        .unwrap();
+    for i in 0..nonces.len() {
+        assert_ne!(nonces_other_event[i], nonces[i]);
+    }
+
+    // Different signing key, same event: different nonces
+    let other_pubkey = lib.get_child_public_key(0, 1).unwrap();
+    let nonces_other_key = lib
+        .create_derived_nonces(0, 1, &other_pubkey, EVENT_ID, 4)
+        .unwrap();
+    for i in 0..nonces.len() {
+        assert_ne!(nonces_other_key[i], nonces[i]);
+    }
+
+    // Different master secret: different nonces
+    let mut lib_other = Lib::new_empty();
+    lib_other
+        .init_with_entropy(&dummy_bytes32(4).to_vec(), DEFAULT_NETWORK)
+        .unwrap();
+    let other_oracle_pubkey = lib_other.get_child_public_key(0, 0).unwrap();
+    let nonces_other_secret = lib_other
+        .create_derived_nonces(0, 0, &other_oracle_pubkey, EVENT_ID, 4)
+        .unwrap();
+    for i in 0..nonces.len() {
+        assert_ne!(nonces_other_secret[i], nonces[i]);
+    }
+}
+
+#[test]
+fn test_create_derived_nonces_lib_errors() {
+    let lib = oracle3_lib();
+    let oracle_pubkey = lib.get_child_public_key(0, 0).unwrap();
+
+    // Pubkey doesn't match the indices
+    let err = lib
+        .create_derived_nonces(0, 1, &oracle_pubkey, EVENT_ID, 4)
+        .err()
+        .unwrap();
+    assert!(
+        err.starts_with("Oracle pubkey mismatch, index 0/1"),
+        "{}",
+        err
+    );
+    let err = lib
+        .create_derived_nonces(0, 0, &create_dummy_pubkey(9), EVENT_ID, 4)
+        .err()
+        .unwrap();
+    assert!(
+        err.starts_with("Oracle pubkey mismatch, index 0/0"),
+        "{}",
+        err
+    );
+
+    // No digits
+    assert!(lib
+        .create_derived_nonces(0, 0, &oracle_pubkey, EVENT_ID, 0)
+        .is_err());
+
+    // Library not initialized
+    let lib_empty = Lib::new_empty();
+    assert!(lib_empty
+        .create_derived_nonces(0, 0, &oracle_pubkey, EVENT_ID, 4)
+        .is_err());
+}
+
+#[test]
+fn test_create_derived_nonces() {
+    let _xpub = init_with_entropy(DUMMY_ENTROPY_STR, DEFAULT_NETWORK).unwrap();
+    let oracle_pubkey = get_public_key(0, 0).unwrap();
+
+    let nonces = create_derived_nonces(0, 0, &oracle_pubkey, EVENT_ID, 4).unwrap();
+    let nonces_split: Vec<_> = nonces.split(" ").collect();
+    assert_eq!(nonces_split.len(), 4);
+    for n in &nonces_split {
+        assert_eq!(n.len(), 66);
+        assert!(PublicKey::from_str(n).is_ok());
+    }
+    // Same across calls
+    assert_eq!(
+        create_derived_nonces(0, 0, &oracle_pubkey, EVENT_ID, 4).unwrap(),
+        nonces
+    );
+
+    // Errors: wrong pubkey for the indices, invalid pubkey string
+    assert!(create_derived_nonces(1, 0, &oracle_pubkey, EVENT_ID, 4).is_err());
+    assert!(create_derived_nonces(0, 0, "02abcd", EVENT_ID, 4).is_err());
+}
+
+#[test]
+fn test_verify_derived_nonces_lib() {
+    let secp = Secp256k1::new();
+    let lib = oracle3_lib();
+    let oracle_pubkey = lib.get_child_public_key(0, 0).unwrap();
+    let nonces = lib
+        .create_derived_nonces(0, 0, &oracle_pubkey, EVENT_ID, 4)
+        .unwrap();
+    let verify = |index4: u32,
+                  index5: u32,
+                  pubkey: &PublicKey,
+                  event_id: &str,
+                  num_digits: u8,
+                  nonces: &Vec<PublicKey>| {
+        lib.verify_derived_nonces(index4, index5, pubkey, event_id, num_digits, nonces)
+    };
+
+    assert_eq!(verify(0, 0, &oracle_pubkey, EVENT_ID, 4, &nonces), Ok(true));
+
+    // Compared x-only: a nonce with the other parity is accepted
+    let mut nonces_other_parity = nonces.clone();
+    nonces_other_parity[1] = nonces[1].negate(&secp);
+    assert_ne!(nonces_other_parity[1], nonces[1]);
+    assert_eq!(
+        verify(0, 0, &oracle_pubkey, EVENT_ID, 4, &nonces_other_parity),
+        Ok(true)
+    );
+
+    // Not the derived nonces: false
+    assert_eq!(
+        verify(0, 0, &oracle_pubkey, "btcusd1741474921", 4, &nonces),
+        Ok(false)
+    );
+    let mut nonces_swapped = nonces.clone();
+    nonces_swapped.swap(0, 1);
+    assert_eq!(
+        verify(0, 0, &oracle_pubkey, EVENT_ID, 4, &nonces_swapped),
+        Ok(false)
+    );
+    let mut nonces_one_wrong = nonces.clone();
+    nonces_one_wrong[3] = create_dummy_pubkey(9);
+    assert_eq!(
+        verify(0, 0, &oracle_pubkey, EVENT_ID, 4, &nonces_one_wrong),
+        Ok(false)
+    );
+    // Nonces derived for another key of the same wallet
+    let other_pubkey = lib.get_child_public_key(0, 1).unwrap();
+    let nonces_other_key = lib
+        .create_derived_nonces(0, 1, &other_pubkey, EVENT_ID, 4)
+        .unwrap();
+    assert_eq!(
+        verify(0, 0, &oracle_pubkey, EVENT_ID, 4, &nonces_other_key),
+        Ok(false)
+    );
+
+    // Wrong number of nonces: error
+    assert!(verify(0, 0, &oracle_pubkey, EVENT_ID, 3, &nonces).is_err());
+    assert!(verify(0, 0, &oracle_pubkey, EVENT_ID, 5, &nonces).is_err());
+    assert!(verify(0, 0, &oracle_pubkey, EVENT_ID, 0, &vec![]).is_err());
+
+    // Pubkey doesn't match the indices: error
+    let err = verify(1, 0, &oracle_pubkey, EVENT_ID, 4, &nonces)
+        .err()
+        .unwrap();
+    assert!(
+        err.starts_with("Oracle pubkey mismatch, index 1/0"),
+        "{}",
+        err
+    );
+    assert!(verify(0, 0, &other_pubkey, EVENT_ID, 4, &nonces).is_err());
+}
+
+#[test]
+fn test_verify_derived_nonces() {
+    let _xpub = init_with_entropy(DUMMY_ENTROPY_STR, DEFAULT_NETWORK).unwrap();
+    let oracle_pubkey = get_public_key(0, 0).unwrap();
+    let nonces = create_derived_nonces(0, 0, &oracle_pubkey, EVENT_ID, 4).unwrap();
+
+    assert_eq!(
+        verify_derived_nonces(0, 0, &oracle_pubkey, EVENT_ID, 4, &nonces),
+        Ok(true)
+    );
+    // Extra spaces are ignored
+    assert_eq!(
+        verify_derived_nonces(0, 0, &oracle_pubkey, EVENT_ID, 4, &format!(" {}  ", nonces)),
+        Ok(true)
+    );
+    assert_eq!(
+        verify_derived_nonces(0, 0, &oracle_pubkey, "btcusd1741474921", 4, &nonces),
+        Ok(false)
+    );
+
+    // Errors: wrong pubkey for the indices, wrong number of nonces, invalid nonce string
+    assert!(verify_derived_nonces(0, 1, &oracle_pubkey, EVENT_ID, 4, &nonces).is_err());
+    assert!(verify_derived_nonces(0, 0, &oracle_pubkey, EVENT_ID, 5, &nonces).is_err());
+    assert!(verify_derived_nonces(
+        0,
+        0,
+        &oracle_pubkey,
+        EVENT_ID,
+        4,
+        &format!("{} 02ab", nonces)
+    )
+    .is_err());
 }
 
 #[test]
@@ -492,6 +785,7 @@ fn test_verify_cet_adaptor_sigs() {
 
 #[test]
 fn test_create_final_cet_sigs_full() {
+    let event_id = "btcusd1741474920";
     let digits_template_string = "Outcome:btcusd1741474920:{digit_index}:{digit_outcome}";
     let digits = 4 as u8;
     let final_cet_wildcard = "9534";
@@ -506,50 +800,32 @@ fn test_create_final_cet_sigs_full() {
         "020a5e571a47cc259d3cc0454a8b7e58bba16e01156bb72d0ce490823f51117cce"
     );
 
-    // Prepare nonces
-    let mut nonces_pub_vec = Vec::new();
-    let mut nonces = String::new();
-    // Fixed oracle nonces (test data); the assertion below pins their public keys
-    let nonce_secs = [
-        "b68b2cf92663608ff438356debff62dbcab63a7138550b7cf294abd656e81721",
-        "613f517d7cc6a91ea92750eff554f37b433bd70431a1e810baa77e9be4f64d64",
-        "55c44293eb2e2daacf1c794503809f51a1b1c464ced6ea506a9744e87867a3a7",
-        "01a4ee8791fc54eda1aea9dc8c392ae950c5712a5d6c3bdea66e6b51fa7b598d",
-    ];
-    let secp = bitcoin::key::Secp256k1::new();
-    for nsec_hex in nonce_secs {
-        let nsec = <[u8; 32]>::from_hex(nsec_hex).unwrap();
-        let npub = bitcoin::secp256k1::SecretKey::from_slice(&nsec)
-            .unwrap()
-            .public_key(&secp);
-        nonces_pub_vec.push(npub);
-        nonces += &format!("{} ", npub);
-    }
-    assert_eq!(nonces, "03829589a7db8530b521577ce5b9560e31cb29b943927b417c580ec3b6e57317a9 0278d6b6808d5370da62c9304f66415c1f9f408a2ee9d95a9dc836512218a7b04f 027c14675c2bd2e728e5760d5017d4ae2b22a4a33193689654e5eb13111ab7f491 02e7657c7d006d27b248642974875348b41299690a6415bc019ac71e6988434daa ");
-
-    // Fixed oracle attestations (test data): the oracle's Schnorr signatures of the digit outcomes, made
-    // with the nonces above; each one is verified against the oracle key and its digit string here.
-    let oracle_sig_hexes = [
-        "829589a7db8530b521577ce5b9560e31cb29b943927b417c580ec3b6e57317a91e36a673186742bd75a85f6751473fd10155f44fec71a62e95ca6e2f6a436de6",
-        "78d6b6808d5370da62c9304f66415c1f9f408a2ee9d95a9dc836512218a7b04fd67ccbe7eefd9cd96c396a64b5ddc8e6a42d82e8e753ced18e162d238787da50",
-        "7c14675c2bd2e728e5760d5017d4ae2b22a4a33193689654e5eb13111ab7f491f5889b410410014ddc5bef26d55b3cfd6f3c0bec338fc8c29edc323da3e301e1",
-        "e7657c7d006d27b248642974875348b41299690a6415bc019ac71e6988434daaf722c5e3e015c26180d7a5e5543f6668297d188536e98b9de6313df4c5ca5f60",
-    ];
-    let mut oracle_signatures = Vec::new();
-    for i in 0..(digits as usize) {
-        let digit_value = final_cet_wildcard.chars().collect::<Vec<_>>()[i as usize];
-        let digit_string = digits_template_string
-            .replace("{digit_index}", &format!("{}", i))
-            .replace("{digit_outcome}", &format!("{}", digit_value));
-        let sig = crate::parse::schnorr_sig_from_hex(oracle_sig_hexes[i]).unwrap();
+    // Nonces and attestation, with derived nonces
+    let nonces_pub_vec = lib_ora
+        .create_derived_nonces(0, 0, &oracle_pubkey, event_id, digits)
+        .unwrap();
+    // The Oracle's attestation (fixed test data: this library does not sign attestations), checked here
+    // against the Oracle key and the digit messages of the outcome
+    let oracle_signatures: Vec<SchnorrSignature> = [
+        "f58100c3b1a0aa65b173a2db329d77ede4c7d7a2617ee577f3408f77cac1c1f1ac3b80f6636534a768132cfc494833b099f6d85b4a16bd4d26e7272fa294b1c5",
+        "ec8c69d2a17688a2e5a1c7e16136599633dabf3c10d59e84e8296b32f60e2d407a32187e98ee6b8f2d6a3af74ebe54a82eae9f89abbfc49441a5f532292d925a",
+        "437e7cfaca4e5298cf3c2fc52a0f9d4f5d9f9bff1dbf228fc808254dd02df0b846a0e94f9ff2f0791fbdb7ce24719e86b6efeab21e982549e64deeed29062f35",
+        "8584fc293d0b45cd50b00f9a13a859cd313059d89c7450d3134cd9be834e8de8c7429ff5c97a424f73a2fef23014072bc4afa798870370a8a5642564cccafb23",
+    ]
+    .iter()
+    .map(|h| SchnorrSignature::from_str(h).unwrap())
+    .collect();
+    let secp = Secp256k1::new();
+    for d in 0..digits {
+        let digit_value = final_cet_wildcard.as_bytes()[d as usize] - b'0';
+        let msg = digit_message(digits_template_string, d, digit_value);
         assert!(crate::adaptor_signature::verify_schnorr(
             &secp,
-            &sig,
+            &oracle_signatures[d as usize],
             &oracle_pubkey.x_only_public_key().0,
-            &digit_string
+            &msg
         )
         .unwrap());
-        oracle_signatures.push(sig);
     }
 
     // Second, create adaptor sig of other
@@ -667,6 +943,7 @@ fn test_create_final_cet_sigs() {
 
 #[test]
 fn test_create_final_cet_sig_full() {
+    let event_id = "btcusd1741474920";
     let digits_template_string = "Outcome:btcusd1741474920:{digit_index}:{digit_outcome}";
     let digits = 4 as u8;
     let final_cet_wildcard = "9534";
@@ -681,50 +958,32 @@ fn test_create_final_cet_sig_full() {
         "020a5e571a47cc259d3cc0454a8b7e58bba16e01156bb72d0ce490823f51117cce"
     );
 
-    // Prepare nonces
-    let mut nonces_pub_vec = Vec::new();
-    let mut nonces = String::new();
-    // Fixed oracle nonces (test data); the assertion below pins their public keys
-    let nonce_secs = [
-        "b68b2cf92663608ff438356debff62dbcab63a7138550b7cf294abd656e81721",
-        "613f517d7cc6a91ea92750eff554f37b433bd70431a1e810baa77e9be4f64d64",
-        "55c44293eb2e2daacf1c794503809f51a1b1c464ced6ea506a9744e87867a3a7",
-        "01a4ee8791fc54eda1aea9dc8c392ae950c5712a5d6c3bdea66e6b51fa7b598d",
-    ];
-    let secp = bitcoin::key::Secp256k1::new();
-    for nsec_hex in nonce_secs {
-        let nsec = <[u8; 32]>::from_hex(nsec_hex).unwrap();
-        let npub = bitcoin::secp256k1::SecretKey::from_slice(&nsec)
-            .unwrap()
-            .public_key(&secp);
-        nonces_pub_vec.push(npub);
-        nonces += &format!("{} ", npub);
-    }
-    assert_eq!(nonces, "03829589a7db8530b521577ce5b9560e31cb29b943927b417c580ec3b6e57317a9 0278d6b6808d5370da62c9304f66415c1f9f408a2ee9d95a9dc836512218a7b04f 027c14675c2bd2e728e5760d5017d4ae2b22a4a33193689654e5eb13111ab7f491 02e7657c7d006d27b248642974875348b41299690a6415bc019ac71e6988434daa ");
-
-    // Fixed oracle attestations (test data): the oracle's Schnorr signatures of the digit outcomes, made
-    // with the nonces above; each one is verified against the oracle key and its digit string here.
-    let oracle_sig_hexes = [
-        "829589a7db8530b521577ce5b9560e31cb29b943927b417c580ec3b6e57317a91e36a673186742bd75a85f6751473fd10155f44fec71a62e95ca6e2f6a436de6",
-        "78d6b6808d5370da62c9304f66415c1f9f408a2ee9d95a9dc836512218a7b04fd67ccbe7eefd9cd96c396a64b5ddc8e6a42d82e8e753ced18e162d238787da50",
-        "7c14675c2bd2e728e5760d5017d4ae2b22a4a33193689654e5eb13111ab7f491f5889b410410014ddc5bef26d55b3cfd6f3c0bec338fc8c29edc323da3e301e1",
-        "e7657c7d006d27b248642974875348b41299690a6415bc019ac71e6988434daaf722c5e3e015c26180d7a5e5543f6668297d188536e98b9de6313df4c5ca5f60",
-    ];
-    let mut oracle_signatures = Vec::new();
-    for i in 0..(digits as usize) {
-        let digit_value = final_cet_wildcard.chars().collect::<Vec<_>>()[i as usize];
-        let digit_string = digits_template_string
-            .replace("{digit_index}", &format!("{}", i))
-            .replace("{digit_outcome}", &format!("{}", digit_value));
-        let sig = crate::parse::schnorr_sig_from_hex(oracle_sig_hexes[i]).unwrap();
+    // Nonces and attestation, with derived nonces
+    let nonces_pub_vec = lib_ora
+        .create_derived_nonces(0, 0, &oracle_pubkey, event_id, digits)
+        .unwrap();
+    // The Oracle's attestation (fixed test data: this library does not sign attestations), checked here
+    // against the Oracle key and the digit messages of the outcome
+    let oracle_signatures: Vec<SchnorrSignature> = [
+        "f58100c3b1a0aa65b173a2db329d77ede4c7d7a2617ee577f3408f77cac1c1f1ac3b80f6636534a768132cfc494833b099f6d85b4a16bd4d26e7272fa294b1c5",
+        "ec8c69d2a17688a2e5a1c7e16136599633dabf3c10d59e84e8296b32f60e2d407a32187e98ee6b8f2d6a3af74ebe54a82eae9f89abbfc49441a5f532292d925a",
+        "437e7cfaca4e5298cf3c2fc52a0f9d4f5d9f9bff1dbf228fc808254dd02df0b846a0e94f9ff2f0791fbdb7ce24719e86b6efeab21e982549e64deeed29062f35",
+        "8584fc293d0b45cd50b00f9a13a859cd313059d89c7450d3134cd9be834e8de8c7429ff5c97a424f73a2fef23014072bc4afa798870370a8a5642564cccafb23",
+    ]
+    .iter()
+    .map(|h| SchnorrSignature::from_str(h).unwrap())
+    .collect();
+    let secp = Secp256k1::new();
+    for d in 0..digits {
+        let digit_value = final_cet_wildcard.as_bytes()[d as usize] - b'0';
+        let msg = digit_message(digits_template_string, d, digit_value);
         assert!(crate::adaptor_signature::verify_schnorr(
             &secp,
-            &sig,
+            &oracle_signatures[d as usize],
             &oracle_pubkey.x_only_public_key().0,
-            &digit_string
+            &msg
         )
         .unwrap());
-        oracle_signatures.push(sig);
     }
 
     let mut lib1 = Lib::new_empty();

@@ -7,9 +7,8 @@ license = "MIT"
 
 [lib]
 name = "dlccryptlib"
-# A Rust library only: the C interface of the app is the wrapper crate (dlcplazacryptlib, in the
-# parent directory), which calls into this one. (cryptlib itself also builds a cdylib.)
-crate-type = ["rlib"]
+# Dual crate type, cdylib needed for C-style linking
+crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 bip39 = "2.1.0"

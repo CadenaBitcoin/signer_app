@@ -11,7 +11,7 @@ name = "dlcplazacryptlib"
 crate-type = ["cdylib", "staticlib"]
 
 [dependencies]
-# The DLC crypto library (cryptlib). This crate is only its C interface for the app.
+# The DLC crypto library (cryptlib), with its own C functions. This crate adds the two the app also needs.
 dlccryptlib = { path = "cryptlib-core" }
 
 # One workspace, so that both crates share Cargo.lock, the toolchain (rust-toolchain.toml) and target/.

@@ -4,7 +4,7 @@
 
 use crate::adaptor_signature::{
     create_cet_adaptor_signatures, create_final_cet_signature, create_final_cet_signatures,
-    sign_hash_ecdsa_with_key, verify_cet_adaptor_signatures, verify_schnorr,
+    derive_nonce_secret, sign_hash_ecdsa_with_key, verify_cet_adaptor_signatures, verify_schnorr,
 };
 use crate::hd_wallet_storage::HDWalletStorage;
 
@@ -131,6 +131,101 @@ impl Lib {
             self.verify_child_public_key_intern(index4, index5, signer_pubkey, "Signer pubkey")?;
 
         sign_hash_ecdsa_with_key(&self.secp, hash, &keypair.secret_key())
+    }
+
+    /// Derive the secret nonce (keypair) for an event and digit index, from the Oracle signing key.
+    /// See `derive_nonce_secret` for the derivation.
+    /// The secret must never leave the library: only the attestation signing uses it.
+    fn create_derived_nonce_sec(
+        &self,
+        oracle_keypair: &Keypair,
+        event_id: &str,
+        digit_index: u8,
+    ) -> Result<Keypair, String> {
+        let nonce_sec = derive_nonce_secret(oracle_keypair, event_id, digit_index)?;
+        Ok(Keypair::from_secret_key(&self.secp, &nonce_sec))
+    }
+
+    /// Derive the public nonce for an event and digit index.
+    fn create_derived_nonce(
+        &self,
+        oracle_keypair: &Keypair,
+        event_id: &str,
+        digit_index: u8,
+    ) -> Result<PublicKey, String> {
+        Ok(self
+            .create_derived_nonce_sec(oracle_keypair, event_id, digit_index)?
+            .public_key())
+    }
+
+    /// Check that the Oracle pubkey belongs to the child key at the given indices.
+    /// A mismatch is an error.
+    fn verify_oracle_pubkey(
+        &self,
+        index4: u32,
+        index5: u32,
+        oracle_pubkey: &PublicKey,
+    ) -> Result<(), String> {
+        let _ =
+            self.verify_child_public_key_intern(index4, index5, oracle_pubkey, "Oracle pubkey")?;
+        Ok(())
+    }
+
+    /// Create the derived public nonces for an event, one for each digit.
+    /// The nonces are deterministic: the same inputs give the same nonces.
+    /// `oracle_pubkey` is checked against the child key at `(index4, index5)`.
+    pub(crate) fn create_derived_nonces(
+        &self,
+        index4: u32,
+        index5: u32,
+        oracle_pubkey: &PublicKey,
+        event_id: &str,
+        num_digits: u8,
+    ) -> Result<Vec<PublicKey>, String> {
+        self.verify_oracle_pubkey(index4, index5, oracle_pubkey)?;
+        let oracle_keypair = self.get_child_keypair(index4, index5)?;
+        check_num_digits(num_digits)?;
+        (0..num_digits)
+            .map(|d| self.create_derived_nonce(&oracle_keypair, event_id, d))
+            .collect()
+    }
+
+    /// Check that a public nonce is the derived nonce for the event and digit index.
+    /// Compares x-only, so the nonce may be given with either parity.
+    fn verify_derived_nonce(
+        &self,
+        oracle_keypair: &Keypair,
+        event_id: &str,
+        digit_index: u8,
+        nonce_pub: &PublicKey,
+    ) -> Result<bool, String> {
+        let derived = self.create_derived_nonce(oracle_keypair, event_id, digit_index)?;
+        Ok(derived.x_only_public_key().0 == nonce_pub.x_only_public_key().0)
+    }
+
+    /// Check that the given public nonces are the derived nonces for the event, one for each digit.
+    /// `oracle_pubkey` is checked against the child key at `(index4, index5)`; a mismatch is an error,
+    /// as is a wrong number of nonces.
+    /// Return `false` if any of the nonces is not the derived nonce for its digit.
+    pub(crate) fn verify_derived_nonces(
+        &self,
+        index4: u32,
+        index5: u32,
+        oracle_pubkey: &PublicKey,
+        event_id: &str,
+        num_digits: u8,
+        nonces: &Vec<PublicKey>,
+    ) -> Result<bool, String> {
+        self.verify_oracle_pubkey(index4, index5, oracle_pubkey)?;
+        let oracle_keypair = self.get_child_keypair(index4, index5)?;
+        check_num_digits(num_digits)?;
+        check_num_nonces(nonces, num_digits)?;
+        for d in 0..num_digits {
+            if !self.verify_derived_nonce(&oracle_keypair, event_id, d, &nonces[d as usize])? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     /// Verify a Schnorr signature on a message, using a child key
@@ -276,6 +371,24 @@ impl Lib {
             adaptor_signature,
         )
     }
+}
+
+fn check_num_digits(num_digits: u8) -> Result<(), String> {
+    if num_digits == 0 {
+        return Err("Number of digits must be at least 1".to_string());
+    }
+    Ok(())
+}
+
+fn check_num_nonces(nonces: &Vec<PublicKey>, num_digits: u8) -> Result<(), String> {
+    if nonces.len() != num_digits as usize {
+        return Err(format!(
+            "Wrong number of nonces {} {}",
+            nonces.len(),
+            num_digits
+        ));
+    }
+    Ok(())
 }
 
 pub(crate) fn global_lib() -> &'static RwLock<Lib> {

@@ -1,11 +1,11 @@
 # Native library build (dlcplazacryptlib)
 
 The app's cryptography (key derivation, ECDSA signing, CET adaptor signatures) is the Rust library
-`dlccryptlib` (cryptlib), in `flutter_plugin/cryptlib-core`. The app reaches it through
-`dlcplazacryptlib` in `flutter_plugin/` (source `flutter_plugin/src`): a thin wrapper crate that is
-only the C interface (the nine C functions, each converting its parameters and calling the
-same-named function of `dlccryptlib`). The two crates are one Cargo workspace (one `Cargo.lock`, one
-toolchain); the built binaries are the wrapper's, with the library linked in. The Flutter plugin `dlc_wallet`
+`dlccryptlib` (cryptlib v3.0.0, without its Schnorr signing with a given nonce, Issue #22), in
+`flutter_plugin/cryptlib-core`. It has seven of the app's nine C functions itself. The app reaches it through
+`dlcplazacryptlib` in `flutter_plugin/` (source `flutter_plugin/src`): a thin wrapper crate that adds
+the other two (`init_from_file_c`, `lib_version_c`) and builds the binaries, with the library linked in.
+The two crates are one Cargo workspace (one `Cargo.lock`, one toolchain, `flutter_plugin/rust-toolchain.toml`). The Flutter plugin `dlc_wallet`
 (`flutter_plugin/flutter_plugin`) calls it through a C interface: by FFI from Dart on Android
 (`lib/dlc_wallet.dart`), and from the Objective-C plugin on iOS (`ios/Classes/DlcWalletPlugin.m`).
 

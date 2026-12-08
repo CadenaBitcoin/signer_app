@@ -2,6 +2,8 @@
 
 This library provides methods for working with Discreet Log Contracts -- DLCs -- with adaptor signatures, on the Bitcoin chain.
 
+See [MODEL.md](MODEL.md) for the use case this library supports (actors, protocol steps, and the cryptography behind them).
+
 This library is part of the Cadena Bitcoin platform, and used in places where DLC signatures are required (the Oracle server, the client application).
 
 The [secp256k1_zkp](https://docs.rs/secp256k1-zkp/latest/secp256k1_zkp/) library is used for the cryptographic primitives -- this is the most complete and secure adaptor signatures implementation available.
@@ -14,30 +16,24 @@ The library is written in Rust (a programming environment popular for crypto imp
 - Initialize from a secret seed: either load it from an encrypted file, or pass the entropy directly
 - Get the account XPUB; get child public keys and addresses; verify that a public key belongs to a child key
 - Sign a hash (ECDSA) using a child key
+- Derived nonces: create the public nonces for an event deterministically from the Oracle secret key (no secret nonces to store), and verify them
 - Verify a Schnorr signature of a message, using a child key
 - Combine (add) public keys or secret keys
 - Create CET adaptor signatures (batch)
 - Verify CET adaptor signatures (batch)
 - Create final CET signatures from the Oracle's attestation: decrypt the counterparty's adaptor signature and add our own signature, or only decrypt
 
-This copy leaves out the Oracle-side functions of `cryptlib` (derived nonces and attestation signing,
-the Schnorr signer with a given nonce): the signer app does not use them (Issue #22).
+All functions are available from Rust and Python. The C interface covers a subset (initialization with entropy, XPUB, public key, address, hash signing, CET adaptor signature creation).
 
-
-## Roadmap
-
-Currently `cryptlib` lives in two copies (with slight differences):
-
-- Lib, this repo: https://github.com/CadenaWizard/cryptlib
-
-- Client app: https://github.com/CadenaWizard/signer_app/tree/main/flutter_plugin
-
-In the Oracle it is used from here, with a light Python wrapper. https://github.com/CadenaWizard/oracle/tree/main/dlcplazacryptlib
-
-We plan to unify them into this repository.
+**This copy (in the signer app) differs from cryptlib v3.0.0** in one respect: it has no Schnorr signing with a given nonce,
+so neither `sign_schnorr_with_nonce` nor the attestation signing (`sign_attestation_with_derived_nonces`), nor the internal
+signer they use (Issue #22 of the signer app: the app must not contain a signer that takes a caller-supplied nonce).
+The tests that use them are removed or use fixed attestations. Everything else, `MODEL.md` included, is as in cryptlib v3.0.0.
 
 
 ## Developing
+
+Minimum supported Rust version (MSRV): **1.85**.
 
 To build and test in Rust:
 
