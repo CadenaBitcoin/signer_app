@@ -16,17 +16,27 @@ Rust. They package the binaries committed in the repository, and pin them:
 | File | Used by | Pinned by |
 |---|---|---|
 | `flutter_plugin/flutter_plugin/android/src/main/jniLibs/<abi>/libdlcplazacryptlib.so` (arm64-v8a, armeabi-v7a, x86_64) | Gradle packages it; Dart opens it (`DynamicLibrary.open`) | `config/release/native_libs.json` (SHA-256 of the stripped form the APK/AAB carries), checked by `tool/verify_android_release.py` |
-| `.../jniLibs/<abi>/libsecp256k1_zkp-<hash>.so` | nothing loads it: `libdlcplazacryptlib.so` does not depend on it and already contains secp256k1 | `config/release/native_libs.json` (as above) |
 | `flutter_plugin/flutter_plugin/ios/Classes/libdlcplazacryptlib.a` (arm64 device + x86_64 simulator) | the `dlc_wallet` podspec links it (`vendored_libraries`, `-force_load`) | `EXPECTED_RUST_LIB_SHA256` in the iOS workflows |
 | `.../ios/Classes/device/`, `.../ios/Classes/simulator/`, `libdlcplazacryptlib_selected.a`, `select_library.sh` | nothing (the podspec never runs `select_library.sh`) | nothing |
 
-**Current state (observed on `development` at `63b3bb5`, 2026-12-08).** All of these were committed in the
-first commit (`df269f6`, 2025-11-05) and never rebuilt. They were built by hand outside the repository,
-on two different Macs, the Android files with rustc 1.88.0 and NDK r25b, the iOS file with rustc 1.89.0,
-with different dependency versions (there was no `Cargo.lock`). They predate the removal of the nonce
-helper (PR #97) and still export `create_deterministic_nonce_c` (Issue #22), and they have no
-`lib_version_c` (section 3). See `UNR-07` in
+**Current state (2026-12-08, Issues #89, #22).** The committed `libdlcplazacryptlib.so` files and
+`libdlcplazacryptlib.a` were built by `native-libs.yml` run [48023507931](https://github.com/CadenaBitcoin/signer_app/actions/runs/48023507931) from commit `e7c52fd`
+(library version 0.2.0), and checked again after download against that run's manifests (hashes, exports,
+dependencies, forbidden symbols). They export no `create_deterministic_nonce_c`.
+
+They replace a hand-built set that was committed in the first commit (`df269f6`, 2025-11-05) and never
+rebuilt: built outside the repository on two different Macs, the Android files with rustc 1.88.0 and NDK r25b,
+the iOS file with rustc 1.89.0, with different dependency versions (there was no `Cargo.lock`). That set
+still exported `create_deterministic_nonce_c` (PR #97 removed it from the source only), had no
+`lib_version_c`, and carried an unused `libsecp256k1_zkp-<hash>.so` per Android ABI (a by-product of the
+`secp256k1-zkp` dependency's own `cdylib` crate type, which `cargo ndk -o` copied along). The deliveries that
+shipped it record its hashes in [the release records](release-records/). See `UNR-07` in
 [outstanding requirements](70-state/outstanding-requirements.adoc) and Issue #89.
+
+**Consequence for the iOS deliveries.** A new `.a` changes the built `dlc_wallet` framework. The staging and
+production delivery workflows require that framework's hash to equal the one the authorization record
+authorizes (`G2S-STAGING-DLC-WALLET-SHA256` in `config/release/authorization/staging.record`, and its production
+counterpart), so the next delivery stops there until a reviewed record pull request authorizes the new hash.
 
 ## 2. How the binaries are built: `native-libs.yml`
 
@@ -104,10 +114,9 @@ One pull request carries the source change, the version change and the binaries 
 5. The commit with the binaries changes no source, so the last run's artifacts stay the ones that match it:
    note the run URL in the pull request.
 
-The first replacement must also settle the leftovers of the hand-built set: the new build produces no
-`libsecp256k1_zkp-*.so`, so those files go, together with their entries in `native_libs.json` and the
-"two libraries per ABI" expectation in `tool/test_android_release.sh`. The unused iOS files of section 1 can
-go in the same change or separately.
+The first replacement (2026-12-08) also removed the hand-built set's `libsecp256k1_zkp-*.so` files, their
+entries in `native_libs.json` and the "two libraries per ABI" expectation in `tool/test_android_release.sh`.
+The unused iOS files of section 1 remain; they can go separately.
 
 ## 5. Limits
 

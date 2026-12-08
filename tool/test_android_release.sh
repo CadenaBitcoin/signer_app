@@ -129,10 +129,10 @@ t "ledger: native_libs.json lists, per ABI, files that exist in the plugin's jni
 import json,os,sys
 d=json.load(open(sys.argv[1])); base=sys.argv[2]
 print(all(os.path.isfile(os.path.join(base,abi,name)) for abi,libs in d["abis"].items() for name in libs))' "$NATIVE_JSON" "$root/flutter_plugin/flutter_plugin/android/src/main/jniLibs")" True
-t "ledger: every ABI lists the Rust library and the secp256k1 library" eq "$(jq_py '
+t "ledger: every ABI lists exactly the Rust library (it contains secp256k1; docs/NATIVE_LIBRARY_BUILD.md)" eq "$(jq_py '
 import json,sys
 d=json.load(open(sys.argv[1]))
-print(sorted(d["abis"])==["arm64-v8a","armeabi-v7a","x86_64"] and all(len(v)==2 and "libdlcplazacryptlib.so" in v for v in d["abis"].values()))' "$NATIVE_JSON")" True
+print(sorted(d["abis"])==["arm64-v8a","armeabi-v7a","x86_64"] and all(list(v)==["libdlcplazacryptlib.so"] for v in d["abis"].values()))' "$NATIVE_JSON")" True
 
 # ---------------------------------------------------------------------------------------------
 # 3. Unit tests of the verifier's building blocks
