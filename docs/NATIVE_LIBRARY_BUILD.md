@@ -57,6 +57,8 @@ Jobs:
    checks, per architecture.
 
 Each platform's artifact (`native-libs-android-<commit>`, `native-libs-ios-<commit>`, kept 30 days)
+is built from, and named after, one commit: on a pull request its **head commit** (the workflow checks it
+out instead of GitHub's temporary merge commit), on a manual run the selected branch's commit. It
 holds the binaries and a `manifest.json` (`tool/native_libs_manifest.py`): the source commit and
 workflow run, the library version, the SHA-256 of `Cargo.lock`, the toolchain versions, the size and
 SHA-256 of every file (and of its stripped form for Android), and the exported C functions. The manifest is

@@ -9,7 +9,7 @@ For every --file it records the path (relative to the directory of --out), size 
 =STRIPPED_PATH it also records the SHA-256 of that stripped copy: for Android this is the form the
 app ships (the Android Gradle plugin strips native libraries; config/release/native_libs.json pins
 that form). It also records the source (commit, ref, workflow run, taken from the GitHub Actions
-environment when present), the library version (flutter_plugin/Cargo.toml), the SHA-256 of
+environment when present; on a pull request the head commit, see SOURCE_SHA in the workflow), the library version (flutter_plugin/Cargo.toml), the SHA-256 of
 flutter_plugin/Cargo.lock, the pinned Rust toolchain (flutter_plugin/rust-toolchain.toml), the
 given --toolchain values and the exported C functions (--exports-file, one name per line).
 
@@ -92,7 +92,11 @@ def main(argv):
         "library_version": first_match(os.path.join(crate, "Cargo.toml"), r'^version\s*=\s*"([^"]+)"'),
         "source": {
             "repository": env("GITHUB_REPOSITORY"),
-            "commit": env("GITHUB_SHA"),
+            # The commit built (the workflow's SOURCE_SHA: a pull request's head commit); the event's own
+            # commit (for a pull request, GitHub's temporary merge commit) is kept for reference.
+            "commit": env("SOURCE_SHA") or env("GITHUB_SHA"),
+            "event": env("GITHUB_EVENT_NAME"),
+            "event_sha": env("GITHUB_SHA"),
             "ref": env("GITHUB_REF"),
             "workflow_run": run_url,
             "run_attempt": env("GITHUB_RUN_ATTEMPT"),

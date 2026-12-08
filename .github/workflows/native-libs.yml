@@ -56,6 +56,10 @@ env:
   # Symbols that must not be present at all (extended regular expression).
   FORBIDDEN_SYMBOLS: "sign_schnorr_with_nonce|schnorrsig_sign_with_nonce|constant_nonce_fn|create_deterministic_nonce"
   CARGO_TERM_COLOR: never
+  # The commit that is built, named and recorded: on a pull request its head commit (not the temporary
+  # merge commit github.sha names there), so the binaries come from exactly the commit they are committed
+  # next to; on a manual run, the commit of the selected branch.
+  SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
 
 jobs:
   check:
@@ -66,6 +70,7 @@ jobs:
       - name: Checkout exact commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
 
       - name: Native library version is consistent
@@ -98,6 +103,7 @@ jobs:
       - name: Checkout exact commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
 
       - name: Install the pinned Rust toolchain and Android targets
@@ -205,7 +211,7 @@ jobs:
       - name: Upload
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: native-libs-android-${{ github.sha }}
+          name: native-libs-android-${{ github.event.pull_request.head.sha || github.sha }}
           path: out/native-libs-android
           if-no-files-found: error
           retention-days: 30
@@ -225,6 +231,7 @@ jobs:
       - name: Checkout exact commit
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
 
       - name: Select Xcode 26.3
@@ -295,7 +302,7 @@ jobs:
       - name: Upload
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: native-libs-ios-${{ github.sha }}
+          name: native-libs-ios-${{ github.event.pull_request.head.sha || github.sha }}
           path: out/native-libs-ios
           if-no-files-found: error
           retention-days: 30
