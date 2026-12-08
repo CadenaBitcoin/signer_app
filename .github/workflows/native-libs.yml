@@ -130,7 +130,20 @@ jobs:
           export RUSTFLAGS="--remap-path-prefix=$HOME/.cargo=/cargo --remap-path-prefix=$GITHUB_WORKSPACE=/src"
           targets=()
           for abi in $ABIS; do targets+=(-t "$abi"); done
-          cargo ndk --platform "$ANDROID_API" "${targets[@]}" -o "$OUT/jniLibs" build --release --locked
+          cargo ndk --platform "$ANDROID_API" "${targets[@]}" build --release --locked
+          # Take only our library. Not `cargo ndk -o`: it copies every .so of the build, including the
+          # by-product libsecp256k1_zkp-<hash>.so (the secp256k1-zkp crate declares a cdylib crate type),
+          # which nothing loads: libdlcplazacryptlib.so contains secp256k1 (checked by the next step).
+          for abi in $ABIS; do
+            case "$abi" in
+              arm64-v8a) triple=aarch64-linux-android ;;
+              armeabi-v7a) triple=armv7-linux-androideabi ;;
+              x86_64) triple=x86_64-linux-android ;;
+              *) echo "::error::No Rust target for ABI $abi."; exit 1 ;;
+            esac
+            mkdir -p "$OUT/jniLibs/$abi"
+            cp "target/$triple/release/libdlcplazacryptlib.so" "$OUT/jniLibs/$abi/"
+          done
 
       - name: Verify the binaries
         run: |
@@ -143,6 +156,16 @@ jobs:
               echo "::error::$abi holds '$files', expected exactly libdlcplazacryptlib.so."; fail=1; continue
             fi
             so="$dir/libdlcplazacryptlib.so"
+            # Self-contained: it may depend on Android system libraries only (in particular not on the
+            # libsecp256k1_zkp by-product, which is not shipped).
+            needed="$("$NDK_BIN/llvm-readelf" -dW "$so" | sed -n -E 's/.*\(NEEDED\).*\[(.*)\].*/\1/p' | sort | tr '\n' ' ' | sed 's/ $//')"
+            echo "$abi needs: $needed"
+            for lib in $needed; do
+              case "$lib" in
+                libc.so|libdl.so|libm.so|liblog.so) ;;
+                *) echo "::error::$abi depends on $lib, which is not an Android system library."; fail=1 ;;
+              esac
+            done
             exports="$("$NDK_BIN/llvm-nm" -D --defined-only "$so" | awk '$2 == "T" {print $3}' | grep -E '(_c|^free_cstring)$' | sort | tr '\n' ' ' | sed 's/ $//')"
             echo "$abi exports: $exports"
             if [ "$exports" != "$EXPECTED_EXPORTS" ]; then
