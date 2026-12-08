@@ -110,7 +110,9 @@ final nonce = await DlcWallet.createDeterministicNonce(
 - **Parameters**:
   - `numDigits`: Number of oracle outcome digits
   - `numCets`: Number of CETs
-  - `digitStringTemplate`: Template for outcomes
+  - `digitStringTemplate`: Template of the message the oracle signs for each digit, e.g.
+    `Outcome:btcusd1741474920:{digit_index}:{digit_outcome}`. It must contain both `{digit_index}` and
+    `{digit_outcome}`, otherwise the call fails (since library version 3.0.0)
   - `oraclePublicKey`: Oracle's public key
   - `signingKeyIndex4`: First child index of signing key (always `0` in the app)
   - `signingKeyIndex5`: Index of signing key
@@ -124,7 +126,7 @@ final nonce = await DlcWallet.createDeterministicNonce(
 final signatures = await DlcWallet.createCetAdaptorSigs(
   numDigits: 2,
   numCets: 3,
-  digitStringTemplate: 'BTCUSD',
+  digitStringTemplate: 'Outcome:btcusd1741474920:{digit_index}:{digit_outcome}',
   oraclePublicKey: '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
   signingKeyIndex: 0,
   signingPublicKey: await DlcWallet.getPublicKey(0),
