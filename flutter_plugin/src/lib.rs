@@ -591,7 +591,6 @@ pub extern "C" fn create_cet_adaptor_sigs_c(
     }
 }
 
-// Additional C exports for Flutter wallet operations
 #[no_mangle]
 pub extern "C" fn get_xpub_c() -> *mut c_char {
     match get_xpub() {

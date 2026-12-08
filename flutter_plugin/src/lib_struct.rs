@@ -133,7 +133,7 @@ impl Lib {
         sign_hash_ecdsa_with_key(&self.secp, hash, &keypair.secret_key())
     }
 
-    /// Verify a Schnorr signature on a message using Schnorr, using a child key
+    /// Verify a Schnorr signature on a message, using a child key
     pub(crate) fn verify_schnorr(
         &self,
         msg: &str,
