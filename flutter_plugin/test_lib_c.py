@@ -5,6 +5,9 @@ import os
 import sys
 from ctypes import cdll, c_char_p, c_uint32, c_uint8
 
+# Constant first child index (index4) used by the app
+INDEX4 = 0
+
 class RustInterface:
     def __init__(self):
         try:
@@ -21,14 +24,16 @@ class RustInterface:
         except OSError as e:
             raise RuntimeError(f"Could not load Rust shared library: {e}")
 
-        # Define Rust method signatures
+        # Define Rust method signatures.
+        # Child keys are derived with two indices, index4 and index5; the app always uses index4 = 0
+        # (same keys as the earlier single-index library), so the wrappers below pass INDEX4.
         self.lib.init_with_entropy_c.argtypes = [c_char_p, c_char_p]
         self.lib.init_with_entropy_c.restype = c_char_p
-        self.lib.get_public_key_c.argtypes = [c_uint32]
+        self.lib.get_public_key_c.argtypes = [c_uint32, c_uint32]
         self.lib.get_public_key_c.restype = c_char_p
-        self.lib.sign_hash_ecdsa_c.argtypes = [c_char_p, c_uint32, c_char_p]
+        self.lib.sign_hash_ecdsa_c.argtypes = [c_char_p, c_uint32, c_uint32, c_char_p]
         self.lib.sign_hash_ecdsa_c.restype = c_char_p
-        self.lib.create_cet_adaptor_sigs_c.argtypes = [c_uint8, c_uint32, c_char_p, c_char_p, c_uint32, c_char_p, c_char_p, c_char_p, c_char_p]
+        self.lib.create_cet_adaptor_sigs_c.argtypes = [c_uint8, c_uint32, c_char_p, c_char_p, c_uint32, c_uint32, c_char_p, c_char_p, c_char_p, c_char_p]
         self.lib.create_cet_adaptor_sigs_c.restype = c_char_p
         # self.lib.create_deterministic_nonce_c.argtypes = [c_char_p, c_char_p]
         # self.lib.create_deterministic_nonce_c.restype = c_char_p
@@ -41,17 +46,17 @@ class RustInterface:
     # Sign a hash with a child private key (specified by index).
     def sign_hash_ecdsa(self, hash, signer_index, signer_pubkey):
         # Call the Rust function (sign_hash_ecdsa_c) from the .so library
-        return self.lib.sign_hash_ecdsa_c(hash.encode('utf-8'), signer_index, signer_pubkey.encode('utf-8')).decode('utf-8')
+        return self.lib.sign_hash_ecdsa_c(hash.encode('utf-8'), INDEX4, signer_index, signer_pubkey.encode('utf-8')).decode('utf-8')
 
     # Create adaptor signatures for a number of CETs
     def create_cet_adaptor_sigs(self, num_digits: int, num_cets: int, digit_string_template: str, oracle_pubkey: str, signing_key_index: int, signing_pubkey: str, nonces: str, interval_wildcards: str, sighashes: str):
         # Call the Rust function (create_cet_adaptor_sigs_c) from the .so library
-        return self.lib.create_cet_adaptor_sigs_c(num_digits, num_cets, digit_string_template.encode('utf-8'), oracle_pubkey.encode('utf-8'), signing_key_index, signing_pubkey.encode('utf-8'), nonces.encode('utf-8'), interval_wildcards.encode('utf-8'), sighashes.encode('utf-8')).decode('utf-8')
+        return self.lib.create_cet_adaptor_sigs_c(num_digits, num_cets, digit_string_template.encode('utf-8'), oracle_pubkey.encode('utf-8'), INDEX4, signing_key_index, signing_pubkey.encode('utf-8'), nonces.encode('utf-8'), interval_wildcards.encode('utf-8'), sighashes.encode('utf-8')).decode('utf-8')
 
     # Return a child public key.
     def get_public_key(self, index):
         # Call the Rust function (get_public_key_c) from the .so library
-        return self.lib.get_public_key_c(index).decode("utf-8")
+        return self.lib.get_public_key_c(INDEX4, index).decode("utf-8")
 
     # def create_deterministic_nonce(self, event_id, index):
     #     # Call the Rust function (create_deterministic_nonce_c) from the .so library

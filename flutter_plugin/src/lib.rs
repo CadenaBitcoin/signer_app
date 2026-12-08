@@ -58,50 +58,60 @@ pub fn get_xpub() -> Result<String, String> {
     Ok(xpub.to_string())
 }
 
-pub fn get_public_key(index: u32) -> Result<String, String> {
-    let pubkey = global_lib().read().unwrap().get_child_public_key(index)?;
+pub fn get_public_key(index4: u32, index5: u32) -> Result<String, String> {
+    let pubkey = global_lib()
+        .read()
+        .unwrap()
+        .get_child_public_key(index4, index5)?;
     Ok(pubkey.to_string())
 }
 
-pub fn get_address(index: u32) -> Result<String, String> {
-    let address = global_lib().read().unwrap().get_address(index)?;
+pub fn get_address(index4: u32, index5: u32) -> Result<String, String> {
+    let address = global_lib().read().unwrap().get_address(index4, index5)?;
     Ok(address.to_string())
 }
 
-pub fn verify_public_key(index: u32, pubkey_str: &str) -> Result<bool, String> {
+pub fn verify_public_key(index4: u32, index5: u32, pubkey_str: &str) -> Result<bool, String> {
     let pubkey =
         pubkey_from_hex(pubkey_str).map_err(|e| format!("Failed to parse pubkey {}", e))?;
     let verify_result = global_lib()
         .read()
         .unwrap()
-        .verify_child_public_key(index, &pubkey)?;
+        .verify_child_public_key(index4, index5, &pubkey)?;
     Ok(verify_result)
 }
 
 pub fn sign_hash_ecdsa(
     hash_str: &str,
-    index: u32,
+    index4: u32,
+    index5: u32,
     signer_pubkey_str: &str,
 ) -> Result<String, String> {
     let hash = <[u8; 32]>::from_hex(hash_str)
         .map_err(|e| format!("Failed to parse hash hex, {}", e.to_string()))?;
     let signer_pubkey = pubkey_from_hex(signer_pubkey_str)
         .map_err(|e| format!("Failed to parse signer pubkey {}", e))?;
-    let sig = global_lib()
-        .read()
-        .unwrap()
-        .sign_hash_ecdsa(&hash, index, &signer_pubkey)?;
+    let sig =
+        global_lib()
+            .read()
+            .unwrap()
+            .sign_hash_ecdsa(&hash, index4, index5, &signer_pubkey)?;
     Ok(sig.to_lower_hex_string())
 }
 
 // Schnorr signature verification
-pub fn verify_schnorr(msg: &str, signature_hex: &str, index: u32) -> Result<bool, String> {
+pub fn verify_schnorr(
+    msg: &str,
+    signature_hex: &str,
+    index4: u32,
+    index5: u32,
+) -> Result<bool, String> {
     let signature = schnorr_sig_from_hex(signature_hex)
         .map_err(|e| format!("Error in signature hex string {}", e))?;
     let res = global_lib()
         .read()
         .unwrap()
-        .verify_schnorr(msg, &signature, index)?;
+        .verify_schnorr(msg, &signature, index4, index5)?;
     Ok(res)
 }
 
@@ -140,7 +150,8 @@ pub fn create_cet_adaptor_sigs(
     num_cets: u64,
     digit_string_template: &str,
     oracle_pubkey_str: &str,
-    signing_key_index: u32,
+    signing_key_index4: u32,
+    signing_key_index5: u32,
     signing_pubkey_str: &str,
     nonces: &str,
     interval_wildcards: &str,
@@ -208,7 +219,8 @@ pub fn create_cet_adaptor_sigs(
         num_cets,
         digit_string_template,
         &oracle_pubkey,
-        signing_key_index,
+        signing_key_index4,
+        signing_key_index5,
         &signing_pubkey,
         &nonces,
         &wcs,
@@ -325,7 +337,8 @@ pub fn verify_cet_adaptor_sigs(
 }
 
 pub fn create_final_cet_sigs(
-    signing_key_index: u32,
+    signing_key_index4: u32,
+    signing_key_index5: u32,
     signing_pubkey_str: &str,
     other_pubkey_str: &str,
     num_digits: u8,
@@ -366,7 +379,8 @@ pub fn create_final_cet_sigs(
         EcdsaAdaptorSignature::from_slice(&other_adaptor_signature_bin)
             .map_err(|e| format!("Failed to parse other adaptor sig {}", e))?;
     let (sig1, sig2) = global_lib().read().unwrap().create_final_cet_sigs(
-        signing_key_index,
+        signing_key_index4,
+        signing_key_index5,
         &signing_pubkey,
         &other_pubkey,
         num_digits,
@@ -382,6 +396,54 @@ pub fn create_final_cet_sigs(
         sig2.to_lower_hex_string()
     );
     Ok(sigs)
+}
+
+pub fn create_final_cet_sig(
+    pubkey_str: &str,
+    num_digits: u8,
+    oracle_signatures_str: &str,
+    cet_value_wildcard: &str,
+    cet_sighash_str: &str,
+    adaptor_signature_str: &str,
+) -> Result<String, String> {
+    let pubkey =
+        pubkey_from_hex(pubkey_str).map_err(|e| format!("Failed to parse other pubkey {}", e))?;
+
+    let sigs_split: Vec<_> = oracle_signatures_str.split(" ").collect();
+    let mut sigs = Vec::<SchnorrSignature>::with_capacity(sigs_split.len());
+    for i in 0..sigs_split.len() {
+        let sig_hex = sigs_split[i].trim();
+        if sig_hex.len() > 0 {
+            let sig = schnorr_sig_from_hex(&sig_hex)
+                .map_err(|e| format!("Failed to parse element {} {}", i, e))?;
+            sigs.push(sig);
+        }
+    }
+    if sigs.len() != num_digits as usize {
+        return Err(format!(
+            "Wrong number of signatures {} {}",
+            sigs.len(),
+            num_digits
+        ));
+    }
+
+    let cet_sighash =
+        hash_from_hex(cet_sighash_str).map_err(|e| format!("Failed to parse sighash {}", e))?;
+
+    let adaptor_signature_bin = Vec::from_hex(adaptor_signature_str)
+        .map_err(|e| format!("Failed to parse adaptor sig {}", e))?;
+    let adaptor_signature = EcdsaAdaptorSignature::from_slice(&adaptor_signature_bin)
+        .map_err(|e| format!("Failed to parse adaptor sig {}", e))?;
+    let sig = global_lib().read().unwrap().create_final_cet_sig(
+        &pubkey,
+        num_digits,
+        &sigs,
+        cet_value_wildcard,
+        &cet_sighash,
+        &adaptor_signature,
+    )?;
+
+    Ok(sig.to_lower_hex_string())
 }
 
 // ##### Facade functions for C-style-interface invocations
@@ -424,8 +486,8 @@ pub extern "C" fn init_with_entropy_c(
 
 /// Return a child public key (specified by its index).
 #[no_mangle]
-pub extern "C" fn get_public_key_c(index: u32) -> *mut c_char {
-    match get_public_key(index) {
+pub extern "C" fn get_public_key_c(index4: u32, index5: u32) -> *mut c_char {
+    match get_public_key(index4, index5) {
         Ok(pubkey) => {
             // Return as a C string
             CString::new(pubkey).unwrap().into_raw()
@@ -438,7 +500,8 @@ pub extern "C" fn get_public_key_c(index: u32) -> *mut c_char {
 #[no_mangle]
 pub extern "C" fn sign_hash_ecdsa_c(
     hash: *const c_char,
-    signer_index: u32,
+    signer_index4: u32,
+    signer_index5: u32,
     signer_pubkey: *const c_char,
 ) -> *mut c_char {
     // Convert input parameter from raw pointer to Rust string
@@ -453,7 +516,7 @@ pub extern "C" fn sign_hash_ecdsa_c(
             .unwrap_or("Error in signer_pubkey parameter")
     };
 
-    match sign_hash_ecdsa(hash_str, signer_index, signer_pubkey_str) {
+    match sign_hash_ecdsa(hash_str, signer_index4, signer_index5, signer_pubkey_str) {
         Ok(sig) => {
             // Return as a C string
             CString::new(sig).unwrap().into_raw()
@@ -469,7 +532,8 @@ pub extern "C" fn create_cet_adaptor_sigs_c(
     num_cets: u32,
     digit_string_template: *const c_char,
     oracle_pubkey: *const c_char,
-    signing_key_index: u32,
+    signing_key_index4: u32,
+    signing_key_index5: u32,
     signing_pubkey: *const c_char,
     nonces: *const c_char,
     interval_wildcards: *const c_char,
@@ -512,7 +576,8 @@ pub extern "C" fn create_cet_adaptor_sigs_c(
         num_cets as u64,
         digit_string_template_str,
         oracle_pubkey_str,
-        signing_key_index,
+        signing_key_index4,
+        signing_key_index5,
         signing_pubkey_str,
         nonces_str,
         interval_wildcards_str,
@@ -536,8 +601,8 @@ pub extern "C" fn get_xpub_c() -> *mut c_char {
 }
 
 #[no_mangle]
-pub extern "C" fn get_address_c(index: u32) -> *mut c_char {
-    match get_address(index) {
+pub extern "C" fn get_address_c(index4: u32, index5: u32) -> *mut c_char {
+    match get_address(index4, index5) {
         Ok(address) => CString::new(address).unwrap().into_raw(),
         Err(e) => error_as_cstr_prefix(e),
     }

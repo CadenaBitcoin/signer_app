@@ -2,6 +2,11 @@
 
 ## 📋 **Complete Function Reference**
 
+> **Key indices.** Child keys are derived at `.../index4/index5`. The C functions that take a key
+> take both indices. The app always passes `index4 = 0`, which gives the same keys as the earlier
+> single-index library. The Dart API (`DlcWallet`) takes only the key index (`index5`) and passes
+> `index4 = 0` itself: in the FFI calls on Android, and in the iOS plugin (`DlcWalletPlugin.m`).
+
 ### **1. Wallet Management Functions**
 
 #### `init_with_entropy_c(entropy, network)`
@@ -40,18 +45,22 @@ final xpub = await DlcWallet.initFromFile(
 final xpub = await DlcWallet.getXpub();
 ```
 
-#### `get_public_key_c(index)`
+#### `get_public_key_c(index4, index5)`
 - **Purpose**: Get child public key at index
-- **Parameters**: `index`: Child key index (0, 1, 2, ...)
+- **Parameters**:
+  - `index4`: First child index (always `0` in the app)
+  - `index5`: Child key index (0, 1, 2, ...)
 - **Returns**: Public key hex string
 - **Flutter Usage**:
 ```dart
 final pubkey = await DlcWallet.getPublicKey(0);
 ```
 
-#### `get_address_c(index)`
+#### `get_address_c(index4, index5)`
 - **Purpose**: Get Bitcoin address at index
-- **Parameters**: `index`: Address index
+- **Parameters**:
+  - `index4`: First child index (always `0` in the app)
+  - `index5`: Address index
 - **Returns**: Bitcoin address string
 - **Flutter Usage**:
 ```dart
@@ -60,11 +69,12 @@ final address = await DlcWallet.getAddress(0);
 
 ### **2. Signing Operations**
 
-#### `sign_hash_ecdsa_c(hash, signerIndex, signerPubkey)`
+#### `sign_hash_ecdsa_c(hash, signerIndex4, signerIndex5, signerPubkey)`
 - **Purpose**: Sign hash with ECDSA
 - **Parameters**:
   - `hash`: 32-byte hash (hex)
-  - `signerIndex`: Key index for signing
+  - `signerIndex4`: First child index (always `0` in the app)
+  - `signerIndex5`: Key index for signing
   - `signerPubkey`: Signer's public key
 - **Returns**: ECDSA signature
 - **Flutter Usage**:
@@ -95,20 +105,21 @@ final nonce = await DlcWallet.createDeterministicNonce(
 
 ### **3. DLC-Specific Operations**
 
-#### `create_cet_adaptor_sigs_c(...)`
+#### `create_cet_adaptor_sigs_c(numDigits, numCets, digitStringTemplate, oraclePublicKey, signingKeyIndex4, signingKeyIndex5, signingPublicKey, nonces, intervalWildcards, sighashes)`
 - **Purpose**: Create Contract Execution Transaction adaptor signatures
 - **Parameters**:
   - `numDigits`: Number of oracle outcome digits
   - `numCets`: Number of CETs
   - `digitStringTemplate`: Template for outcomes
   - `oraclePublicKey`: Oracle's public key
-  - `signingKeyIndex`: Index of signing key
+  - `signingKeyIndex4`: First child index of signing key (always `0` in the app)
+  - `signingKeyIndex5`: Index of signing key
   - `signingPublicKey`: Signer's public key
   - `nonces`: Oracle nonces (space-separated)
   - `intervalWildcards`: Outcome intervals
   - `sighashes`: Transaction hashes to sign
 - **Returns**: List of adaptor signatures
-- **Flutter Usage**:
+- **Flutter Usage** (`signingKeyIndex` is `index5`; `index4 = 0` is added by the plugin):
 ```dart
 final signatures = await DlcWallet.createCetAdaptorSigs(
   numDigits: 2,
