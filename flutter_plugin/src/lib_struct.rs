@@ -1,12 +1,14 @@
+// Copyright (c) 2025-present Cadena Bitcoin
+// Distributed under the MIT software license, see the accompanying
+// file COPYING or http://www.opensource.org/licenses/mit-license.php.
+
 use crate::adaptor_signature::{
-    create_cet_adaptor_signatures, create_final_cet_signature, create_final_cet_signatures,
-    sign_hash_ecdsa_with_key, sign_schnorr_with_nonce_sec, verify_cet_adaptor_signatures,
+    create_cet_adaptor_signatures, create_final_cet_signatures, sign_hash_ecdsa_with_key,
+    verify_cet_adaptor_signatures, verify_schnorr,
 };
 use crate::hd_wallet_storage::HDWalletStorage;
 
 use bitcoin::bip32::Xpub;
-// use bitcoin::hashes::{sha256, Hash};
-// use bitcoin::hex::DisplayHex;
 use bitcoin::key::{Keypair, Secp256k1};
 use bitcoin::secp256k1::{All, PublicKey, SecretKey};
 use bitcoin::Address;
@@ -123,28 +125,15 @@ impl Lib {
         sign_hash_ecdsa_with_key(&self.secp, hash, &keypair.secret_key())
     }
 
-    // /// Create a nonce value deterministically
-    // pub(crate) fn create_deterministic_nonce(
-    //     &self,
-    //     event_id: &str,
-    //     index: u32,
-    // ) -> Result<(String, PublicKey), String> {
-    //     let msg = format!("This is a message for creating a deterministic nonce for event with ID {} and index {}", event_id, index);
-    //     let hash = sha256::Hash::hash(msg.as_bytes()).to_byte_array();
-    //     let secretkey = SecretKey::from_slice(&hash).map_err(|e| e.to_string())?;
-    //     let publickey = secretkey.public_key(&self.secp);
-    //     Ok((hash.to_lower_hex_string(), publickey))
-    // }
-
-    /// Sign a message using Schnorr, using a child key
-    pub(crate) fn sign_schnorr_with_nonce(
+    /// Verify a Schnorr signature on a message using Schnorr, using a child key
+    pub(crate) fn verify_schnorr(
         &self,
         msg: &str,
-        nonce_sec: &[u8; 32],
+        signature: &SchnorrSignature,
         index: u32,
-    ) -> Result<SchnorrSignature, String> {
-        let kp = self.get_child_keypair(index)?;
-        sign_schnorr_with_nonce_sec(&self.secp, &kp, msg, nonce_sec)
+    ) -> Result<bool, String> {
+        let pubkey = self.get_child_public_key(index)?.x_only_public_key().0;
+        verify_schnorr(&self.secp, signature, &pubkey, msg)
     }
 
     pub(crate) fn combine_seckeys(secrets: &Vec<SecretKey>) -> Result<SecretKey, String> {
@@ -218,28 +207,7 @@ impl Lib {
         )
     }
 
-    /// Decrypt a signature on a CET when outcome signatures are available.
-    /// Return the decrypted signature.
-    pub fn create_final_cet_sig(
-        pubkey: &PublicKey,
-        num_digits: u8,
-        oracle_signatures: &Vec<SchnorrSignature>,
-        cet_value_wildcard: &str,
-        cet_sighash: &[u8; 32],
-        adaptor_signature: &EcdsaAdaptorSignature,
-    ) -> Result<Vec<u8>, String> {
-        create_final_cet_signature(
-            pubkey,
-            num_digits,
-            oracle_signatures,
-            cet_value_wildcard,
-            cet_sighash,
-            adaptor_signature,
-        )
-    }
-
-    /// Create the two signatures on a CET when outcome signatures are available.
-    /// Return the decrypted signature of the other, and my own signature (newly created).
+    /// Create signatures on a CET when outcome signatures are available
     pub fn create_final_cet_sigs(
         &self,
         signing_key_index: u32,

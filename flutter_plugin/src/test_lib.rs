@@ -1,12 +1,13 @@
+// Copyright (c) 2025-present Cadena Bitcoin
+// Distributed under the MIT software license, see the accompanying
+// file COPYING or http://www.opensource.org/licenses/mit-license.php.
+
 use crate::adaptor_signature::verify_ecdsa_signature;
 use crate::{
-    combine_pubkeys_intern, combine_seckeys_intern, /* create_deterministic_nonce_intern, */
-    get_public_key_intern, init_with_entropy_intern, keypair_from_sec_key_hex,
-    sign_schnorr_with_nonce_intern, verify_public_key_intern, Lib,
+    combine_pubkeys, combine_seckeys, get_public_key,
+    init_with_entropy, keypair_from_sec_key_hex, verify_public_key,
+    verify_schnorr, Lib,
 };
-// The Python facade exists only with the with-pyo3 feature
-#[cfg(feature = "with-pyo3")]
-use crate::init_with_entropy;
 use bitcoin::hex::FromHex;
 use bitcoin::secp256k1::PublicKey;
 
@@ -47,26 +48,6 @@ fn test_init_with_entropy_lib() {
 }
 
 #[test]
-fn test_init_with_entropy_intern() {
-    let xpub = init_with_entropy_intern(DUMMY_ENTROPY_STR, DEFAULT_NETWORK).unwrap();
-    assert_eq!(
-            xpub,
-            "tpubDCWivZp6qaqCALCt8MyLqAb3awnWm4hfbBPjdZqirYFXYeZ5YsfbWVaPacULZTGtK1RPBSZ92UWNjnhL4fB9UVrF2FjgW8cgmBjxPBmB4iB"
-        );
-}
-
-#[cfg(feature = "with-pyo3")]
-#[test]
-fn test_init_with_entropy() {
-    let xpub =
-        init_with_entropy(DUMMY_ENTROPY_STR.to_string(), DEFAULT_NETWORK.to_string()).unwrap();
-    assert_eq!(
-            xpub,
-            "tpubDCWivZp6qaqCALCt8MyLqAb3awnWm4hfbBPjdZqirYFXYeZ5YsfbWVaPacULZTGtK1RPBSZ92UWNjnhL4fB9UVrF2FjgW8cgmBjxPBmB4iB"
-        );
-}
-
-#[test]
 fn test_init_with_entropy_lib_mainnet() {
     let mut lib = Lib::new_empty();
     let _ = lib
@@ -81,15 +62,15 @@ fn test_init_with_entropy_lib_mainnet() {
 
 #[test]
 fn test_get_public_key() {
-    let _xpub = init_with_entropy_intern(DUMMY_ENTROPY_STR, DEFAULT_NETWORK).unwrap();
+    let _xpub = init_with_entropy(DUMMY_ENTROPY_STR, DEFAULT_NETWORK).unwrap();
 
-    let pubkey0 = get_public_key_intern(0).unwrap();
+    let pubkey0 = get_public_key(0).unwrap();
     assert_eq!(
         pubkey0.to_string(),
         "0298720ece754e377af1b2716256e63c2e2427ff6ebdc66c2071c43ae80132ca32"
     );
 
-    let pubkey3 = get_public_key_intern(3).unwrap();
+    let pubkey3 = get_public_key(3).unwrap();
     assert_eq!(
         pubkey3.to_string(),
         "03b74dc470965932fc976459096526b08a0f939a95e4b72db8f9aadce18a08a72e"
@@ -98,21 +79,21 @@ fn test_get_public_key() {
 
 #[test]
 fn test_verify_public_key() {
-    let _xpub = init_with_entropy_intern(DUMMY_ENTROPY_STR, DEFAULT_NETWORK).unwrap();
+    let _xpub = init_with_entropy(DUMMY_ENTROPY_STR, DEFAULT_NETWORK).unwrap();
 
-    assert!(verify_public_key_intern(
+    assert!(verify_public_key(
         0,
         "0298720ece754e377af1b2716256e63c2e2427ff6ebdc66c2071c43ae80132ca32"
     )
     .unwrap());
-    assert_eq!(verify_public_key_intern(0, "03b74dc470965932fc976459096526b08a0f939a95e4b72db8f9aadce18a08a72e").err().unwrap(),
+    assert_eq!(verify_public_key(0, "03b74dc470965932fc976459096526b08a0f939a95e4b72db8f9aadce18a08a72e").err().unwrap(),
             "Pubkey mismatch, index 0, 03b74dc470965932fc976459096526b08a0f939a95e4b72db8f9aadce18a08a72e vs. 0298720ece754e377af1b2716256e63c2e2427ff6ebdc66c2071c43ae80132ca32");
-    assert!(verify_public_key_intern(
+    assert!(verify_public_key(
         3,
         "03b74dc470965932fc976459096526b08a0f939a95e4b72db8f9aadce18a08a72e"
     )
     .unwrap());
-    assert_eq!(verify_public_key_intern(3, "0298720ece754e377af1b2716256e63c2e2427ff6ebdc66c2071c43ae80132ca32").err().unwrap(),
+    assert_eq!(verify_public_key(3, "0298720ece754e377af1b2716256e63c2e2427ff6ebdc66c2071c43ae80132ca32").err().unwrap(),
             "Pubkey mismatch, index 3, 0298720ece754e377af1b2716256e63c2e2427ff6ebdc66c2071c43ae80132ca32 vs. 03b74dc470965932fc976459096526b08a0f939a95e4b72db8f9aadce18a08a72e");
 }
 
@@ -140,36 +121,25 @@ fn test_sign_hash_ecdsa() {
     assert!(lib.sign_hash_ecdsa(&hash, 31, &pubkey3).is_err());
 }
 
-// #[test]
-// fn test_create_deterministic_nonce() {
-//     let (sk1, pk1) = create_deterministic_nonce_intern("event01", 0).unwrap();
-//     assert_eq!(sk1.len(), 64);
-//     assert_eq!(pk1.len(), 66);
-//     assert_ne!(sk1, pk1);
-//     let (sk2, pk2) = create_deterministic_nonce_intern("event01", 1).unwrap();
-//     assert_ne!(sk1, sk2);
-//     assert_ne!(pk1, pk2);
-// }
-
 #[test]
-fn test_sign_schnorr_with_nonce() {
-    let _xpub = init_with_entropy_intern(DUMMY_ENTROPY_STR, DEFAULT_NETWORK).unwrap();
+fn test_verify_schnorr() {
+    let _xpub = init_with_entropy(DUMMY_ENTROPY_STR, DEFAULT_NETWORK).unwrap();
 
     let msg = "This is a message";
-    let nonce = "0123450000000000006897528962743076432965432697856340567500000100";
-    let sig = sign_schnorr_with_nonce_intern(msg, nonce, 0).unwrap();
-    let expected_sig = "ff4cb99e0a9be8ec7dea1e51904cf22f71717c19fc3e7dcbc8346eb28bebffbb892c4c41e05c2383efda00f5acc9c7f3622d88a90630cd62d49db598c8ce10b9";
-    assert_eq!(sig.len(), 128);
-    assert_eq!(sig.to_string(), expected_sig);
 
-    // sign again
-    let sig2 = sign_schnorr_with_nonce_intern(msg, nonce, 0).unwrap();
-    assert_eq!(sig2.to_string(), expected_sig);
+    // Constant signature (by key index 0 on this message)
+    let sig = "ff4cb99e0a9be8ec7dea1e51904cf22f71717c19fc3e7dcbc8346eb28bebffbb892c4c41e05c2383efda00f5acc9c7f3622d88a90630cd62d49db598c8ce10b9";
+    let verify_res = verify_schnorr(msg, &sig, 0).unwrap();
+    assert_eq!(verify_res, true);
 
-    // sign with different nonce
-    let nonce2 = "0123450000000000006897528962743076432965432697856340567500000199";
-    let sig3 = sign_schnorr_with_nonce_intern(msg, nonce2, 0).unwrap();
-    assert_eq!(sig3.to_string(), "4578740620e7a2c56eabea07c835dba35e832115930d023d0a7778652fbbf7d97a9f4a207dcb1456f1b0f57c4856085c32c79f4efce81cd276c272190aab5e3c");
+    // Verify with different key index
+    let verify_res = verify_schnorr(msg, &sig, 1).unwrap();
+    assert_eq!(verify_res, false);
+
+    // Verify with a different message
+    let msg2 = "This is ANOTHER message";
+    let verify_res = verify_schnorr(msg2, &sig, 0).unwrap();
+    assert_eq!(verify_res, false);
 }
 
 fn create_dummy_pubkey(index: u8) -> PublicKey {
@@ -188,7 +158,7 @@ fn test_combine_pubkeys() {
     for i in 0..3 {
         input_str += &(create_dummy_pubkey(i).to_string() + " ");
     }
-    let combined = combine_pubkeys_intern(&input_str).unwrap();
+    let combined = combine_pubkeys(&input_str).unwrap();
     assert_eq!(
         combined,
         "030d7a38fb6eab9933efd3149f7ce0c466e93eb0680442856acb664719b60ae977"
@@ -200,7 +170,7 @@ fn test_combine_seckeys() {
     let input_str = "0123450000000000006897528962743076432965432697856340567500000100 \
             0123450000000000006897528962743076432965432697856340567500000200 \
             0123450000000000006897528962743076432965432697856340567500000300";
-    let combined = combine_seckeys_intern(input_str).unwrap();
+    let combined = combine_seckeys(input_str).unwrap();
     assert_eq!(
         combined,
         "0369cf00000000000139c5f79c275c9162c97c2fc973c69029c1035f00000600"
@@ -326,17 +296,8 @@ fn test_create_final_cet_sigs() {
     );
 
     // Prepare nonces
-    let mut nonces_sec_vec = Vec::new();
     let mut nonces_pub_vec = Vec::new();
     let mut nonces = String::new();
-    // for i in 0..(digits as usize) {
-    //     let (nsec, npub) = lib_ora
-    //         .create_deterministic_nonce(event_id, i as u32)
-    //         .unwrap();
-    //     nonces_sec_vec.push(<[u8; 32]>::from_hex(&nsec).unwrap());
-    //     nonces_pub_vec.push(npub.clone());
-    //     nonces += &format!("{} ", npub);
-    // }
     // Fixed oracle nonces (test data); the assertion below pins their public keys
     let nonce_secs = [
         "b68b2cf92663608ff438356debff62dbcab63a7138550b7cf294abd656e81721",
@@ -350,21 +311,33 @@ fn test_create_final_cet_sigs() {
         let npub = bitcoin::secp256k1::SecretKey::from_slice(&nsec)
             .unwrap()
             .public_key(&secp);
-        nonces_sec_vec.push(nsec);
         nonces_pub_vec.push(npub);
         nonces += &format!("{} ", npub);
     }
     assert_eq!(nonces, "03829589a7db8530b521577ce5b9560e31cb29b943927b417c580ec3b6e57317a9 0278d6b6808d5370da62c9304f66415c1f9f408a2ee9d95a9dc836512218a7b04f 027c14675c2bd2e728e5760d5017d4ae2b22a4a33193689654e5eb13111ab7f491 02e7657c7d006d27b248642974875348b41299690a6415bc019ac71e6988434daa ");
 
+    // Fixed oracle attestations (test data): the oracle's Schnorr signatures of the digit outcomes, made
+    // with the nonces above; each one is verified against the oracle key and its digit string here.
+    let oracle_sig_hexes = [
+        "829589a7db8530b521577ce5b9560e31cb29b943927b417c580ec3b6e57317a91e36a673186742bd75a85f6751473fd10155f44fec71a62e95ca6e2f6a436de6",
+        "78d6b6808d5370da62c9304f66415c1f9f408a2ee9d95a9dc836512218a7b04fd67ccbe7eefd9cd96c396a64b5ddc8e6a42d82e8e753ced18e162d238787da50",
+        "7c14675c2bd2e728e5760d5017d4ae2b22a4a33193689654e5eb13111ab7f491f5889b410410014ddc5bef26d55b3cfd6f3c0bec338fc8c29edc323da3e301e1",
+        "e7657c7d006d27b248642974875348b41299690a6415bc019ac71e6988434daaf722c5e3e015c26180d7a5e5543f6668297d188536e98b9de6313df4c5ca5f60",
+    ];
     let mut oracle_signatures = Vec::new();
     for i in 0..(digits as usize) {
         let digit_value = final_cet_wildcard.chars().collect::<Vec<_>>()[i as usize];
         let digit_string = digits_template_string
             .replace("{digit_index}", &format!("{}", i))
             .replace("{digit_outcome}", &format!("{}", digit_value));
-        let sig = lib_ora
-            .sign_schnorr_with_nonce(&digit_string, &nonces_sec_vec[i], 0)
-            .unwrap();
+        let sig = crate::parse::schnorr_sig_from_hex(oracle_sig_hexes[i]).unwrap();
+        assert!(crate::adaptor_signature::verify_schnorr(
+            &secp,
+            &sig,
+            &oracle_pubkey.x_only_public_key().0,
+            &digit_string
+        )
+        .unwrap());
         oracle_signatures.push(sig);
     }
 

@@ -66,7 +66,7 @@ typedef LibVersionCDart = Pointer<Utf8> Function();
 /// it is refused: calling a library built from other source could silently use a different interface.
 /// Keep it equal to Cargo.toml and to kExpectedNativeLibVersion in ios/Classes/DlcWalletPlugin.m
 /// (tool/check_native_lib_version.sh checks this).
-const String expectedNativeLibVersion = '0.2.0';
+const String expectedNativeLibVersion = '1.0.0';
 
 class DlcWallet {
   static DynamicLibrary? _lib;
