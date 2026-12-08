@@ -455,6 +455,15 @@ fn create_final_cet_sigs_intern(
 
 // ##### Facade functions for C-style-interface invocations
 
+/// Return the version of this library (the package version from Cargo.toml).
+/// Callers compare it with the version they were written for, and refuse to work with any other build,
+/// so that a stale prebuilt binary is detected instead of being called with a mismatching interface.
+/// The result points to a static string: it must NOT be freed (do not pass it to `free_cstring`).
+#[no_mangle]
+pub extern "C" fn lib_version_c() -> *const c_char {
+    concat!(env!("CARGO_PKG_VERSION"), "\0").as_ptr() as *const c_char
+}
+
 /// Initialize the library, provide the secret as parameter. Return the XPUB.
 #[no_mangle]
 pub extern "C" fn init_with_entropy_c(entropy: *const c_char, network: *const c_char) -> *mut c_char {

@@ -121,6 +121,10 @@ The roles are:
 | Implementation
 | Validation builds and encrypted artifact retention.
 
+| link:NATIVE_LIBRARY_BUILD.md[NATIVE_LIBRARY_BUILD.md]
+| Implementation and operational
+| The committed native library (`dlcplazacryptlib`): what uses it, its build workflow, the version guard, and how the binaries are replaced.
+
 | link:ANDROID_RELEASE.md[ANDROID_RELEASE.md]
 | Operational and implementation
 | Android release signing, verification and the local procedure.

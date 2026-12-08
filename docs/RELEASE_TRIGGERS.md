@@ -249,6 +249,12 @@ that `build-variants.yml` still has no `pull_request` trigger. That workflow del
 filter would leave a required check "skipped". The version-advancement check required by RELEASE_POLICY.md 7.3
 (not implemented) must follow the same rule: it runs on every pull request into a release branch.
 
+`.github/workflows/native-libs.yml` also runs on pull requests, but only on those that change the native
+library or its version declarations (path filter), and by hand. It builds the native library
+(`dlcplazacryptlib`) from source and uploads it with a manifest; it builds no application, commits and pins
+nothing, has read-only permissions and no secret, and is not a release trigger. It is not meant to be a
+required check (its path filter would leave it "skipped"). See [NATIVE_LIBRARY_BUILD.md](NATIVE_LIBRARY_BUILD.md).
+
 ## Concurrency
 
 Every promotion is built; none is superseded. The concurrency group of a push contains

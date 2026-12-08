@@ -58,6 +58,16 @@ typedef CreateCetAdaptorSigsCDart = Pointer<Utf8> Function(
 typedef FreeCStringC = Void Function(Pointer<Utf8> s);
 typedef FreeCStringCDart = void Function(Pointer<Utf8> s);
 
+typedef LibVersionC = Pointer<Utf8> Function();
+typedef LibVersionCDart = Pointer<Utf8> Function();
+
+/// The version of the native library (dlcplazacryptlib, `version` in flutter_plugin/Cargo.toml)
+/// this code is written for. The library must report exactly this version (lib_version_c), otherwise
+/// it is refused: calling a library built from other source could silently use a different interface.
+/// Keep it equal to Cargo.toml and to kExpectedNativeLibVersion in ios/Classes/DlcWalletPlugin.m
+/// (tool/check_native_lib_version.sh checks this).
+const String expectedNativeLibVersion = '0.2.0';
+
 class DlcWallet {
   static DynamicLibrary? _lib;
   static late final InitWithEntropyCDart _initWithEntropy;
@@ -95,6 +105,9 @@ class DlcWallet {
         throw Exception('Failed to load native library: library is null');
       }
 
+      // Refuse a library of another version before binding any of its functions.
+      _checkLibraryVersion(_lib!);
+
       // Load function pointers with proper error handling
       try {
         _initWithEntropy = _lib!
@@ -127,7 +140,32 @@ class DlcWallet {
         throw Exception('Failed to load function pointers from native library: $e');
       }
     } catch (e) {
+      // A refused or failed library is not kept: every later call fails the same way.
+      _lib = null;
       throw Exception('Failed to initialize DLC wallet library: $e');
+    }
+  }
+
+  /// Check that [lib] reports [expectedNativeLibVersion]; throw otherwise.
+  /// A library without lib_version_c is older than the check, and is refused too.
+  static void _checkLibraryVersion(DynamicLibrary lib) {
+    final LibVersionCDart libVersion;
+    try {
+      libVersion =
+          lib.lookup<NativeFunction<LibVersionC>>('lib_version_c').asFunction();
+    } catch (e) {
+      throw Exception(
+          'Native library has no lib_version_c (an outdated build); expected version $expectedNativeLibVersion');
+    }
+    final ptr = libVersion();
+    if (ptr == nullptr) {
+      throw Exception('Native library returned no version');
+    }
+    // A static string owned by the library: it must not be freed.
+    final version = ptr.toDartString();
+    if (version != expectedNativeLibVersion) {
+      throw Exception(
+          'Native library version $version does not match the expected $expectedNativeLibVersion');
     }
   }
 

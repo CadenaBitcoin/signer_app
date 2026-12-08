@@ -1,9 +1,12 @@
 use crate::adaptor_signature::verify_ecdsa_signature;
 use crate::{
     combine_pubkeys_intern, combine_seckeys_intern, /* create_deterministic_nonce_intern, */
-    get_public_key_intern, init_with_entropy, init_with_entropy_intern, keypair_from_sec_key_hex,
+    get_public_key_intern, init_with_entropy_intern, keypair_from_sec_key_hex,
     sign_schnorr_with_nonce_intern, verify_public_key_intern, Lib,
 };
+// The Python facade exists only with the with-pyo3 feature
+#[cfg(feature = "with-pyo3")]
+use crate::init_with_entropy;
 use bitcoin::hex::FromHex;
 use bitcoin::secp256k1::PublicKey;
 
@@ -20,6 +23,14 @@ fn dummy_bytes32(last_byte: u8) -> [u8; 32] {
 
 fn dummy_entropy() -> Vec<u8> {
     dummy_bytes32(0).to_vec()
+}
+
+#[test]
+fn test_lib_version_c() {
+    let version = unsafe { std::ffi::CStr::from_ptr(crate::lib_version_c()) };
+    assert_eq!(version.to_str().unwrap(), env!("CARGO_PKG_VERSION"));
+    // The same static string on every call (it is never freed)
+    assert_eq!(crate::lib_version_c(), crate::lib_version_c());
 }
 
 #[test]
@@ -44,6 +55,7 @@ fn test_init_with_entropy_intern() {
         );
 }
 
+#[cfg(feature = "with-pyo3")]
 #[test]
 fn test_init_with_entropy() {
     let xpub =

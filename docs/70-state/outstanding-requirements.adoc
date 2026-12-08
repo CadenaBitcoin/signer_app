@@ -94,7 +94,7 @@ This register classifies `UNR-07`, `UNR-08` and `FQ-14` / `INV-11` as blocking a
 | #54. Ch. 3: before final production authorization enforcement.
 
 | `UNR-07`: native-library provenance
-| Open. The prebuilt `libdlcplazacryptlib` binaries are committed; their build and provenance are not documented; the iOS `dlc_wallet` framework is pinned by hash only.
+| Open. The prebuilt `libdlcplazacryptlib` binaries are committed; their build and provenance are not documented; the iOS `dlc_wallet` framework is pinned by hash only. A source build with pinned inputs and a provenance manifest exists (`native-libs.yml`, `docs/NATIVE_LIBRARY_BUILD.md`); the committed binaries are not yet produced by it.
 | No
 | **Yes**
 | #89 (Rust dependency locking and native build reproducibility), #22. Ch. 3: before final production security acceptance.

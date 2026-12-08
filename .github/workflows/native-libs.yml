@@ -1,0 +1,278 @@
+# Native library build (dlcplazacryptlib).
+#
+# Builds the Rust library in flutter_plugin/ (the dlc_wallet plugin's native code) from source, for the
+# platforms the app ships, and publishes the result with a provenance manifest:
+#   - Android: libdlcplazacryptlib.so for arm64-v8a, armeabi-v7a and x86_64 (cargo-ndk, NDK 27.0.12077973,
+#     the NDK of android/app/build.gradle.kts, API level 21, the plugin's minSdkVersion);
+#   - iOS:     libdlcplazacryptlib.a, universal: arm64 (device) + x86_64 (simulator), the layout the
+#     dlc_wallet podspec links; minimum iOS 14.0 (the Runner's IPHONEOS_DEPLOYMENT_TARGET).
+# Inputs are pinned: the Rust toolchain (flutter_plugin/rust-toolchain.toml), the dependency versions
+# (flutter_plugin/Cargo.lock, --locked), cargo-ndk and the NDK (below), Xcode (as build-variants.yml).
+#
+# What it checks before publishing:
+#   - the library's unit tests (cargo test --locked) and tool/check_native_lib_version.sh;
+#   - every binary exports exactly the C functions in EXPECTED_EXPORTS (the interface lib/dlc_wallet.dart
+#     and ios/Classes/DlcWalletPlugin.m use, plus lib_version_c);
+#   - no binary contains a symbol matching FORBIDDEN_SYMBOLS (the custom Schnorr signer and the removed
+#     nonce helper, Issue #22; the same names docs/IOS_RELEASE.md checks for the iOS release);
+#   - Android: each ABI directory holds exactly libdlcplazacryptlib.so; iOS: exactly arm64 and x86_64.
+#
+# What it does NOT do: it commits nothing and changes no pin. The app is built from the COMMITTED
+# binaries (flutter_plugin/flutter_plugin/android/src/main/jniLibs, .../ios/Classes/libdlcplazacryptlib.a),
+# pinned by config/release/native_libs.json and EXPECTED_RUST_LIB_SHA256. Replacing them is a reviewed pull
+# request that takes the files of one run of this workflow and updates the pins from its manifests
+# (docs/NATIVE_LIBRARY_BUILD.md). The artifacts are build outputs, not release artifacts.
+#
+# Least privilege: read-only permissions; no secret and no environment is used.
+
+name: Native library build
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "flutter_plugin/src/**"
+      - "flutter_plugin/Cargo.toml"
+      - "flutter_plugin/Cargo.lock"
+      - "flutter_plugin/rust-toolchain.toml"
+      - "flutter_plugin/flutter_plugin/lib/dlc_wallet.dart"
+      - "flutter_plugin/flutter_plugin/ios/Classes/DlcWalletPlugin.m"
+      - "flutter_plugin/flutter_plugin/ios/Classes/dlc_wallet_bridge.h"
+      - "tool/check_native_lib_version.sh"
+      - "tool/native_libs_manifest.py"
+      - ".github/workflows/native-libs.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-libs-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CRATE_DIR: flutter_plugin
+  # The C interface every binary must export, exactly (sorted, space separated).
+  EXPECTED_EXPORTS: "create_cet_adaptor_sigs_c free_cstring get_address_c get_public_key_c get_xpub_c init_from_file_c init_with_entropy_c lib_version_c sign_hash_ecdsa_c"
+  # Symbols that must not be present at all (extended regular expression).
+  FORBIDDEN_SYMBOLS: "sign_schnorr_with_nonce|schnorrsig_sign_with_nonce|constant_nonce_fn|create_deterministic_nonce"
+  CARGO_TERM_COLOR: never
+
+jobs:
+  check:
+    name: Unit tests and version consistency
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout exact commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Native library version is consistent
+        run: tool/check_native_lib_version.sh
+
+      - name: Install the pinned Rust toolchain
+        working-directory: ${{ env.CRATE_DIR }}
+        run: |
+          channel="$(sed -n -E 's/^channel[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' rust-toolchain.toml)"
+          rustup toolchain install "$channel" --profile minimal
+          rustc --version
+          rustc --version | grep -q "^rustc $channel " || { echo "::error::rustc is not the pinned $channel."; exit 1; }
+
+      - name: Unit tests
+        working-directory: ${{ env.CRATE_DIR }}
+        run: cargo test --locked
+
+  android:
+    name: Android (cargo-ndk)
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      NDK_VERSION: 27.0.12077973
+      CARGO_NDK_VERSION: 4.1.2
+      ANDROID_API: "21"
+      ABIS: "arm64-v8a armeabi-v7a x86_64"
+      OUT: ${{ github.workspace }}/out/native-libs-android
+    steps:
+      - name: Checkout exact commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Rust toolchain and Android targets
+        working-directory: ${{ env.CRATE_DIR }}
+        run: |
+          channel="$(sed -n -E 's/^channel[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' rust-toolchain.toml)"
+          rustup toolchain install "$channel" --profile minimal \
+            --target aarch64-linux-android --target armv7-linux-androideabi --target x86_64-linux-android
+          rustc --version | grep -q "^rustc $channel " || { echo "::error::rustc is not the pinned $channel."; exit 1; }
+
+      - name: Install cargo-ndk ${{ env.CARGO_NDK_VERSION }}
+        # Outside the crate directory: cargo-ndk is built with the runner's default toolchain.
+        working-directory: ${{ runner.temp }}
+        run: |
+          cargo install cargo-ndk --version "$CARGO_NDK_VERSION" --locked
+          cargo ndk --version
+
+      - name: Install NDK ${{ env.NDK_VERSION }}
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK_VERSION" > /dev/null
+          ndk="$ANDROID_HOME/ndk/$NDK_VERSION"
+          grep -q "^Pkg.Revision = $NDK_VERSION" "$ndk/source.properties" || { echo "::error::NDK $NDK_VERSION not installed."; exit 1; }
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+          echo "NDK_BIN=$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin" >> "$GITHUB_ENV"
+
+      - name: Build
+        working-directory: ${{ env.CRATE_DIR }}
+        run: |
+          # Keep the runner's paths out of the binaries.
+          export RUSTFLAGS="--remap-path-prefix=$HOME/.cargo=/cargo --remap-path-prefix=$GITHUB_WORKSPACE=/src"
+          targets=()
+          for abi in $ABIS; do targets+=(-t "$abi"); done
+          cargo ndk --platform "$ANDROID_API" "${targets[@]}" -o "$OUT/jniLibs" build --release --locked
+
+      - name: Verify the binaries
+        run: |
+          fail=0
+          : > "$RUNNER_TEMP/exports.txt"
+          for abi in $ABIS; do
+            dir="$OUT/jniLibs/$abi"
+            files="$(cd "$dir" && ls | tr '\n' ' ' | sed 's/ $//')"
+            if [ "$files" != "libdlcplazacryptlib.so" ]; then
+              echo "::error::$abi holds '$files', expected exactly libdlcplazacryptlib.so."; fail=1; continue
+            fi
+            so="$dir/libdlcplazacryptlib.so"
+            exports="$("$NDK_BIN/llvm-nm" -D --defined-only "$so" | awk '$2 == "T" {print $3}' | grep -E '(_c|^free_cstring)$' | sort | tr '\n' ' ' | sed 's/ $//')"
+            echo "$abi exports: $exports"
+            if [ "$exports" != "$EXPECTED_EXPORTS" ]; then
+              echo "::error::$abi exports '$exports', expected '$EXPECTED_EXPORTS'."; fail=1
+            fi
+            if "$NDK_BIN/llvm-nm" -a "$so" | grep -E "$FORBIDDEN_SYMBOLS"; then
+              echo "::error::$abi contains a forbidden symbol (above)."; fail=1
+            fi
+            echo "$exports" | tr ' ' '\n' >> "$RUNNER_TEMP/exports.txt"
+            # Reported, not enforced: the segment alignment (0x4000 = 16 KB pages, required by Google Play
+            # for apps targeting Android 15+; 0x1000 = 4 KB only).
+            align="$("$NDK_BIN/llvm-readelf" -lW "$so" | awk '$1 == "LOAD" {print $NF}' | sort -u | tr '\n' ' ')"
+            echo "$abi LOAD alignment: $align" | tee -a "$GITHUB_STEP_SUMMARY"
+            # The form the app ships: the Android Gradle plugin strips with --strip-unneeded.
+            mkdir -p "$RUNNER_TEMP/stripped/$abi"
+            "$NDK_BIN/llvm-strip" --strip-unneeded -o "$RUNNER_TEMP/stripped/$abi/libdlcplazacryptlib.so" "$so"
+          done
+          exit "$fail"
+
+      - name: Write the manifest
+        run: |
+          args=()
+          for abi in $ABIS; do
+            args+=(--file "$OUT/jniLibs/$abi/libdlcplazacryptlib.so=$RUNNER_TEMP/stripped/$abi/libdlcplazacryptlib.so")
+          done
+          (cd "$CRATE_DIR" && rustc --version) > "$RUNNER_TEMP/rustc.txt"
+          python3 -I tool/native_libs_manifest.py --platform android --out "$OUT/manifest.json" --repo-root . \
+            --toolchain "rustc=$(cat "$RUNNER_TEMP/rustc.txt")" \
+            --toolchain "cargo-ndk=$(cargo ndk --version | head -n 1)" \
+            --toolchain "ndk=$NDK_VERSION" \
+            --toolchain "android_api=$ANDROID_API" \
+            --exports-file "$RUNNER_TEMP/exports.txt" \
+            "${args[@]}"
+          cat "$OUT/manifest.json"
+          cat "$OUT/manifest.json" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: native-libs-android-${{ github.sha }}
+          path: out/native-libs-android
+          if-no-files-found: error
+          retention-days: 30
+
+  ios:
+    name: iOS (universal static library)
+    needs: check
+    # macos-15 is the arm64 image; Xcode as in build-variants.yml.
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      XCODE_APP: /Applications/Xcode_26.3.app
+      EXPECTED_XCODE: "26.3"
+      IPHONEOS_DEPLOYMENT_TARGET: "14.0"
+      OUT: ${{ github.workspace }}/out/native-libs-ios
+    steps:
+      - name: Checkout exact commit
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Select Xcode 26.3
+        run: |
+          sudo xcode-select -s "$XCODE_APP/Contents/Developer"
+          xcodebuild -version
+          actual="$(xcodebuild -version | sed -n '1s/^Xcode //p')"
+          if [ "$actual" != "$EXPECTED_XCODE" ]; then
+            echo "::error::Expected Xcode $EXPECTED_XCODE at $XCODE_APP but xcodebuild reports '$actual'."
+            exit 1
+          fi
+
+      - name: Install the pinned Rust toolchain and iOS targets
+        working-directory: ${{ env.CRATE_DIR }}
+        run: |
+          channel="$(sed -n -E 's/^channel[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' rust-toolchain.toml)"
+          rustup toolchain install "$channel" --profile minimal --target aarch64-apple-ios --target x86_64-apple-ios
+          rustc --version | grep -q "^rustc $channel " || { echo "::error::rustc is not the pinned $channel."; exit 1; }
+
+      - name: Build
+        working-directory: ${{ env.CRATE_DIR }}
+        run: |
+          export RUSTFLAGS="--remap-path-prefix=$HOME/.cargo=/cargo --remap-path-prefix=$GITHUB_WORKSPACE=/src"
+          for target in aarch64-apple-ios x86_64-apple-ios; do
+            cargo build --release --locked --target "$target"
+          done
+          mkdir -p "$OUT"
+          lipo -create -output "$OUT/libdlcplazacryptlib.a" \
+            target/aarch64-apple-ios/release/libdlcplazacryptlib.a \
+            target/x86_64-apple-ios/release/libdlcplazacryptlib.a
+
+      - name: Verify the binary
+        run: |
+          lib="$OUT/libdlcplazacryptlib.a"
+          fail=0
+          archs="$(lipo -archs "$lib" | tr ' ' '\n' | sort | tr '\n' ' ' | sed 's/ $//')"
+          echo "architectures: $archs"
+          [ "$archs" = "arm64 x86_64" ] || { echo "::error::architectures '$archs', expected 'arm64 x86_64'."; fail=1; }
+          python3 -I tool/macho_info.py "$lib"
+          : > "$RUNNER_TEMP/exports.txt"
+          for arch in arm64 x86_64; do
+            exports="$(nm -gU -arch "$arch" "$lib" 2>/dev/null | awk '$2 == "T" {print $3}' | sed 's/^_//' | grep -E '(_c|^free_cstring)$' | sort -u | tr '\n' ' ' | sed 's/ $//')"
+            echo "$arch exports: $exports"
+            if [ "$exports" != "$EXPECTED_EXPORTS" ]; then
+              echo "::error::$arch exports '$exports', expected '$EXPECTED_EXPORTS'."; fail=1
+            fi
+            if nm -a -arch "$arch" "$lib" 2>/dev/null | grep -E "$FORBIDDEN_SYMBOLS"; then
+              echo "::error::$arch contains a forbidden symbol (above)."; fail=1
+            fi
+            echo "$exports" | tr ' ' '\n' >> "$RUNNER_TEMP/exports.txt"
+          done
+          exit "$fail"
+
+      - name: Write the manifest
+        run: |
+          (cd "$CRATE_DIR" && rustc --version) > "$RUNNER_TEMP/rustc.txt"
+          python3 -I tool/native_libs_manifest.py --platform ios --out "$OUT/manifest.json" --repo-root . \
+            --toolchain "rustc=$(cat "$RUNNER_TEMP/rustc.txt")" \
+            --toolchain "xcode=$(xcodebuild -version | tr '\n' ' ' | sed 's/ $//')" \
+            --toolchain "iphoneos_sdk=$(xcrun --sdk iphoneos --show-sdk-version)" \
+            --toolchain "iphoneos_deployment_target=$IPHONEOS_DEPLOYMENT_TARGET" \
+            --toolchain "macho_info=$(python3 -I tool/macho_info.py "$OUT/libdlcplazacryptlib.a" | tr '\n' ';')" \
+            --exports-file "$RUNNER_TEMP/exports.txt" \
+            --file "$OUT/libdlcplazacryptlib.a"
+          cat "$OUT/manifest.json"
+          cat "$OUT/manifest.json" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: native-libs-ios-${{ github.sha }}
+          path: out/native-libs-ios
+          if-no-files-found: error
+          retention-days: 30
