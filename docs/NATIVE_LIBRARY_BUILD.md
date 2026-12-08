@@ -1,7 +1,11 @@
 # Native library build (dlcplazacryptlib)
 
 The app's cryptography (key derivation, ECDSA signing, CET adaptor signatures) is the Rust library
-`dlcplazacryptlib` in `flutter_plugin/` (source `flutter_plugin/src`). The Flutter plugin `dlc_wallet`
+`dlccryptlib` (cryptlib), in `flutter_plugin/cryptlib-core`. The app reaches it through
+`dlcplazacryptlib` in `flutter_plugin/` (source `flutter_plugin/src`): a thin wrapper crate that is
+only the C interface (the nine C functions, each converting its parameters and calling the
+same-named function of `dlccryptlib`). The two crates are one Cargo workspace (one `Cargo.lock`, one
+toolchain); the built binaries are the wrapper's, with the library linked in. The Flutter plugin `dlc_wallet`
 (`flutter_plugin/flutter_plugin`) calls it through a C interface: by FFI from Dart on Android
 (`lib/dlc_wallet.dart`), and from the Objective-C plugin on iOS (`ios/Classes/DlcWalletPlugin.m`).
 
@@ -56,7 +60,7 @@ Pinned inputs:
 
 Jobs:
 
-1. `check`: `tool/check_native_lib_version.sh` and the unit tests (`cargo test --locked`).
+1. `check`: `tool/check_native_lib_version.sh` and the unit tests of both crates (`cargo test --workspace --locked`).
 2. `android`: `cargo ndk` for arm64-v8a, armeabi-v7a, x86_64. It checks that each ABI directory holds
    exactly `libdlcplazacryptlib.so`, that it exports exactly the expected C functions, and that no
    forbidden symbol (the custom Schnorr signer and the nonce helper, Issue #22) is present. It reports

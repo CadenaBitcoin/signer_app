@@ -2,7 +2,7 @@
 # Read-only check that the native library version is declared consistently.
 # Usage:  tool/check_native_lib_version.sh [repo-root]
 #
-# The native library (dlcplazacryptlib, flutter_plugin/src) reports its version through lib_version_c,
+# The native library (dlcplazacryptlib, the C-interface wrapper in flutter_plugin/src) reports its version through lib_version_c,
 # and the Flutter plugin refuses a library of any other version (docs/NATIVE_LIBRARY_BUILD.md).
 # The expected version is written in three places, which must agree:
 #   1. flutter_plugin/Cargo.toml                                  [package] version
