@@ -77,6 +77,14 @@ The roles are:
 | Normative (authority, process, reporting)
 | Branch model, who may merge, promote, release and sign. Their migration into the hierarchy is later work (step P8).
 
+| link:../AI_AUTHORIZATION.md[AI_AUTHORIZATION.md]
+| Policy (status: proposed for adoption)
+| The authorization boundaries for AI assistants: roles, remote-editing and live-infrastructure prohibitions, credentials. Written to be common to all CadenaBitcoin repositories.
+
+| link:BRANCH_MANAGEMENT.md[BRANCH_MANAGEMENT.md]
+| Policy
+| The standard branch lifecycle (`development` to `staging` to `production`, no `main`) and source promotion. Binding where adopted. A standalone file, kept apart from the governance files.
+
 | link:../DEVELOPMENT_METHODOLOGY.adoc[DEVELOPMENT_METHODOLOGY.adoc]
 | Operational
 | How work is investigated, reviewed and handed over between people and assistants. Overrides no governance rule or decision.
