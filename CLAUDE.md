@@ -58,8 +58,9 @@ maintained; this file only summarizes policy and never overrides them.
   release branch). Promotion is forward only; no application logic is developed
   independently on `staging` or `production`.
 - `development` is the **active integration and GitHub default branch**. `staging`
-  is a protected promotion branch. `main` is legacy and is not an integration
-  target. `production` exists and is protected; it was created at the adopted
+  is a protected promotion branch. There is no `main` branch: the legacy one was
+  retired in December 2026 (`docs/BRANCH_MANAGEMENT.md`, Section 6). `production`
+  exists and is protected; it was created at the adopted
   initial baseline `7b63c97` (Issue #68), the best-supported historical commit and not
   an exact reconstruction of the published application, and it changes only by
   promotion pull requests from `staging`.
@@ -67,7 +68,7 @@ maintained; this file only summarizes policy and never overrides them.
   git pull --ff-only`, confirm clean, then branch). Branch name:
   `issue/<N>-<short-name>` (older branches use other spellings).
 - Issue branches enter the integration branch **by pull request**. Never commit
-  directly to `development`, `staging`, `production` or `main`.
+  directly to `development`, `staging` or `production`.
 - PRs reference their issue with `Implements #N`, not automatic closing keywords
   (`fixes #N`, `closes #N`); a maintainer closes the issue explicitly.
 - Protected-branch review and merge authority belongs to the
