@@ -13,12 +13,31 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PY="$(python3 -I -c 'import sys; print(sys.executable)')"   # one real interpreter: a version-manager shim would slow every one of the processes below
 python3() { "$PY" "$@"; }
 tool="$root/tool/magic.py"; wf="$root/.github/workflows/magic.yml"; fx="$root/tool/fixtures/magic"
-tmp="$(mktemp -d "${TMPDIR:-/tmp}/magic-test.XXXXXX")"; trap 'rm -rf "$tmp"' EXIT
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/magic-test.XXXXXX")"
+# A run that ends before its summary (an `exit`, an abort) is a failure, never a pass: the trap keeps the exit status only of a run that completed.
+complete=0
+trap 'rc=$?; rm -rf "$tmp"; [ "$complete" -eq 1 ] || { echo "FAIL the test run ended before its summary (status $rc)"; exit 1; }; exit "$rc"' EXIT
 pass=0; failed=0
 ok() { pass=$((pass + 1)); echo "ok   $1"; }
 bad() { failed=$((failed + 1)); echo "FAIL $1"; [ -z "${2:-}" ] || echo "     $2"; }
 chk() { if [ "$2" -eq 0 ]; then ok "$1"; else bad "$1" "${3:-}"; fi; }
-pyt() { local out; out="$(python3 -I - "$@" 2>&1)"; printf '%s\n' "$out"; pass=$((pass + $(grep -c '^ok   ' <<<"$out"))); failed=$((failed + $(grep -c '^FAIL ' <<<"$out"))); }
+# A block of Python assertions. A traceback, a non-zero exit, a block that does not run to its end (an early sys.exit, an abort) and a block that
+# runs no assertion at all are failures of THIS run, not a silent absence of assertions: an end marker is appended to the block, and its absence is noticed.
+# $pyt_ok is the number of `ok` lines of the last block.
+END_MARK="--end-of-python-block--"; pyt_ok=0
+pyt() {
+  local out rc n_bad
+  out="$( { cat; printf '\nprint("%s")\n' "$END_MARK"; } | python3 -I - "$@" 2>&1 )"; rc=$?
+  printf '%s\n' "$out" | grep -vxF -- "$END_MARK"
+  pyt_ok="$(grep -c '^ok   ' <<<"$out")"; n_bad="$(grep -c '^FAIL ' <<<"$out")"
+  pass=$((pass + pyt_ok)); failed=$((failed + n_bad))
+  [ "$rc" -eq 0 ] || bad "a Python test block exited with status $rc" "$(tail -3 <<<"$out" | tr '\n' ' ')"
+  grep -qxF -- "$END_MARK" <<<"$out" || bad "a Python test block did not run to its end"
+  [ $((pyt_ok + n_bad)) -gt 0 ] || bad "a Python test block ran no assertion"
+}
+# The helpers below run inside $( ) or as statements whose status nothing reads: a helper that fails records a fault, and a run with a fault fails.
+faults="$tmp/helper_faults"
+fault() { printf '%s\n' "$*" >> "$faults"; }
 
 mkdir -p "$tmp/bin"
 printf '#!/bin/sh\nexec "%s" -I "%s/fake_gh.py" "$@"\n' "$PY" "$fx" > "$tmp/bin/gh"; chmod +x "$tmp/bin/gh"
@@ -38,17 +57,17 @@ def refused(fn, *a, **kw):
     return False
 EOF
 reset() { echo "{\"repo\": \"$REPO\", \"refs\": {}, \"releases\": {}, \"faults\": {}}" > "$FAKE_GH_STATE"; : > "$FAKE_GH_LOG"; }
-st() { python3 -I - "$FAKE_GH_STATE" "$1" <<'PY'
+st() { python3 -I - "$FAKE_GH_STATE" "$1" <<'PY' || fault "st failed: $1"
 import json, sys
 s = json.load(open(sys.argv[1])); exec(sys.argv[2]); json.dump(s, open(sys.argv[1], "w"))
 PY
 }
-jq_() { python3 -I - "$FAKE_GH_STATE" "$1" <<'PY'
+jq_() { python3 -I - "$FAKE_GH_STATE" "$1" <<'PY' || fault "jq_ failed: $1"
 import json, sys
 s = json.load(open(sys.argv[1])); print(eval(sys.argv[2]))
 PY
 }
-calls() { python3 -I - "$FAKE_GH_LOG" "$@" <<'PY'
+calls() { python3 -I - "$FAKE_GH_LOG" "$@" <<'PY' || fault "calls failed: $*"
 import json, sys
 w = sys.argv[2:]; print(sum(1 for l in open(sys.argv[1]) if json.loads(l)[:len(w)] == w))
 PY
@@ -59,8 +78,28 @@ has() { grep -qF -- "$1" <<<"$OUT"; }
 pubspec() { printf 'name: signer\ndescription: x\n\n# the version\nversion: %s  # reviewed\nenvironment:\n  sdk: ^3.9.2\n' "$1" > "$tmp/pubspec.yaml"; }
 allocate() { GITHUB_OUTPUT="$tmp/gh_output" mag allocate --repo "$REPO" --sha "$1" --pubspec "$tmp/pubspec.yaml"; }
 
+echo "== the harness detects its own failures (Issue #203)"
+# Each case runs the real `pyt` or helper on a synthetic block in a subshell with its own counters, so nothing reaches the counters of this run.
+sel() { ( pass=0; failed=0; pyt <<<"$1" >/dev/null 2>&1; echo "$pass $failed" ); }
+sel_failed() { local p f; read -r p f <<<"$(sel "$1")"; echo "${f:-none}"; }
+[ "$(sel 'print("ok   one")')" = "1 0" ]; chk "a block of passing assertions counts as passes and no failure" $?
+[ "$(sel $'print("ok   one")\nprint("FAIL two")')" = "1 1" ]; chk "an assertion that FAILS is still counted as a failure (the intentional negative cases are unchanged)" $?
+[ "$(sel_failed $'print("ok   one")\nraise RuntimeError("boom")')" -ge 1 ]; chk "an uncaught exception after some passes is a failure" $?
+[ "$(sel_failed 'print(sys.argv)')" -ge 1 ]; chk "the original defect, a block that uses sys without importing it (NameError), is a failure" $?
+[ "$(sel_failed $'import sys\nprint("ok   one")\nsys.exit(0)')" -ge 1 ]; chk "a block that stops early with status 0 is a failure (it did not run to its end)" $?
+[ "$(sel_failed 'pass')" -ge 1 ]; chk "a block that runs no assertion is a failure" $?
+echo '{}' > "$tmp/selftest_state.json"
+( faults="$tmp/selftest_faults"; : > "$faults"; FAKE_GH_STATE="$tmp/selftest_state.json"; jq_ "1/0" >/dev/null 2>&1; [ -s "$faults" ] ); chk "a failing jq_ records a helper fault" $?
+( faults="$tmp/selftest_faults2"; : > "$faults"; FAKE_GH_STATE="$tmp/selftest_state.json"; st "raise RuntimeError('x')" >/dev/null 2>&1; [ -s "$faults" ] ); chk "a failing st records a helper fault" $?
+( faults="$tmp/selftest_faults3"; : > "$faults"; FAKE_GH_LOG="$tmp/no-such-log"; calls release >/dev/null 2>&1; [ -s "$faults" ] ); chk "a failing calls records a helper fault" $?
+# A copy of this script that ends right before this section must NOT pass: the trap turns an unfinished run into a failure.
+sed -e "s|^root=.*|root='$root'|" -e 's|^echo "== the harness detects its own failures.*|exit 0|' "${BASH_SOURCE[0]}" > "$tmp/truncated.sh"
+bash "$tmp/truncated.sh" >"$tmp/truncated.out" 2>&1; rc_trunc=$?
+[ "$rc_trunc" -ne 0 ] && grep -qF "ended before its summary" "$tmp/truncated.out"; chk "a run that ends early (exit 0 before the summary) fails instead of passing" $? "status $rc_trunc"
+
 echo "== the numbering (DEC-30)"
 pyt "$tool" "$tmp/prelude.py" <<'PY'
+import sys
 exec(open(sys.argv[2]).read())
 nb, base = M.next_build, M.base_of
 t("DEC-30 example: version 2.1.34, revision 65 is build 20134065", base(2, 1, 34) + 65 == 20134065)
@@ -80,6 +119,7 @@ t("minor 100, major 10 and major 0 are outside the established numbering", refus
 refs = ["refs/tags/magic/1.0.5+10005003", "refs/tags/magic/junk", "refs/tags/magic/1.0.5+x", "refs/tags/other/1.0.5+10005009", "refs/heads/magic/1.0.5+10005010"]
 t("only well-formed Magic tags are allocations", M.consumed_from_refs(refs) == [10005003])
 PY
+[ "$pyt_ok" -ge 15 ]; chk "the DEC-30 numbering section really ran its assertions (at least 15 ok lines, got $pyt_ok)" $?
 
 echo "== apply: only the build number of this runner's pubspec.yaml"
 pubspec "1.0.5+10005002"; cp "$tmp/pubspec.yaml" "$tmp/pubspec.orig"
@@ -134,7 +174,7 @@ reset; pubspec "1.0.5+10005999"; allocate "$SHA1"; [ "$RC" -ne 0 ] && has "consu
 echo "== publish"
 APK="$tmp/app.apk"; head -c 4096 /dev/urandom > "$APK"; printf 'variant=android-staging-apk\ncommit=%s\n' "$SHA1" > "$tmp/evidence.txt"
 manifest() { # TAG-VERSION BUILD  [python expression mutating m]
-  python3 -I - "$APK" "$SHA1" "$1" "$2" "${3:-pass}" > "$tmp/manifest.json" <<'PY'
+  python3 -I - "$APK" "$SHA1" "$1" "$2" "${3:-pass}" > "$tmp/manifest.json" <<'PY' || fault "manifest failed: $*"
 import hashlib, json, sys
 apk, sha, name, build, mutate = sys.argv[1:6]
 m = {"schema": "cadena-build-manifest/2", "variant": "android-staging-apk", "platform": "android", "kind": "apk", "environment": "staging",
@@ -258,6 +298,9 @@ t("only Magic is named Magic", [n for n, d in docs.items() if d.get("name") == "
 PY
 if command -v actionlint >/dev/null 2>&1; then actionlint "$wf" >"$tmp/actionlint.out" 2>&1; chk "actionlint accepts the workflow" $? "$(head -5 "$tmp/actionlint.out")"; else echo "skip actionlint is not installed"; fi
 
+[ ! -s "$faults" ]; chk "no test helper failed silently (a failed helper makes the checks that used it untrustworthy)" $? "$(head -5 "$faults" 2>/dev/null | tr '\n' ';')"
+
 echo
 echo "passed: $pass, failed: $failed"
+complete=1
 [ "$failed" -eq 0 ]
