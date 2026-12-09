@@ -13,3 +13,7 @@ Before planning, reviewing or changing anything, read, in this order:
 6. [docs/index.adoc](docs/index.adoc): the documentation entry point.
 
 If you cannot read one of these files, say so instead of assuming its content.
+
+To establish whether `development`, `staging` and `production` are consistent, run
+`tool/check_branch_progression.sh --fetch` (read-only) and report its result. Do not
+infer it from ahead/behind commit counts: promotion merge commits make those misleading.

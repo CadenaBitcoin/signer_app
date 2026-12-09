@@ -64,6 +64,12 @@ maintained; this file only summarizes policy and never overrides them.
   initial baseline `7b63c97` (Issue #68), the best-supported historical commit and not
   an exact reconstruction of the published application, and it changes only by
   promotion pull requests from `staging`.
+- **Judge the branches by content, not by commit counts.** Every promotion creates a
+  merge commit on its target, so `staging` and `production` always show commits that
+  `development` lacks; that is expected. `tool/check_branch_progression.sh [--fetch]`
+  (read-only) states whether `production` ⊆ `staging` ⊆ `development` by content and how
+  many files each stage lags behind. Run it before and after a promotion or a large
+  merge, and report its output instead of ahead/behind counts.
 - Every issue starts from `development` (`git switch development &&
   git pull --ff-only`, confirm clean, then branch). Branch name:
   `issue/<N>-<short-name>` (older branches use other spellings).
