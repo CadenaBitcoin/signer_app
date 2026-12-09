@@ -277,7 +277,10 @@ The governance migration has been performed:
   `development`, `staging` and `production`; and
 - GitHub Private Vulnerability Reporting is enabled.
 
-`main` remains a legacy branch and is not an integration or promotion target.
+The legacy `main` branch was retired on 2026-12-09 and no longer exists, in line with
+[docs/BRANCH_MANAGEMENT.md](docs/BRANCH_MANAGEMENT.md) Section 6. Its last tip was `806ac95`;
+the only commit on it that was not on `development` was a test file. Its two open pull
+requests (#17, #21) were retargeted to `development` beforehand.
 
 `production` was created at the adopted initial baseline `7b63c97` after the
 released source lineage was examined (Issue #68). The baseline is the
@@ -292,7 +295,6 @@ The open requirements, decisions and issues of the release work are kept in one 
 the starting point of the production pipeline is
 [docs/70-state/production-baseline.adoc](docs/70-state/production-baseline.adoc). Governance items that stay here:
 
-- Decide what to do with the legacy `main` branch.
 - Designate continuity signing custodians (no approval role); this belongs to the
   Android signing and Apple credential decisions of the register.
 - Where useful, add required CI/status checks and automated promotion-source
