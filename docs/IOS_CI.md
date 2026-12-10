@@ -294,10 +294,14 @@ any of them fails the build. The build is otherwise self-contained.
 
 ## Native Rust library (unverified provenance)
 
+> **Update 2026-12-10 (Issues #89, #22).** Replaced again by the library version 3.0.0 built by `native-libs.yml` (run
+> 48522253018, commit `600c22e`; SHA-256 `7cf58dbe9d8707c056859d948e44affff89fdf2064333c807dfb3dd1d54586f3`,
+> 43,969,992 bytes); the iOS workflows now pin that hash.
+>
 > **Update 2026-12-08 (Issues #89, #22).** The committed `libdlcplazacryptlib.a` was replaced by one built from
 > source by `native-libs.yml` (run 48023507931, commit `e7c52fd`; SHA-256
 > `dd58c1484b9b2decf2a08484d648ed47978a81fd24bf35564f07992492c2bc72`, 43,692,392 bytes, minimum iOS 14.0 for the objects
-> built from this repository's source), and the iOS workflows pin that hash. The facts below describe the earlier,
+> built from this repository's source), and the iOS workflows pinned that hash. The facts below describe the earlier,
 > hand-built library and are kept as recorded. Current state: [NATIVE_LIBRARY_BUILD.md](NATIVE_LIBRARY_BUILD.md).
 
 `dlc_wallet` links `flutter_plugin/flutter_plugin/ios/Classes/libdlcplazacryptlib.a`

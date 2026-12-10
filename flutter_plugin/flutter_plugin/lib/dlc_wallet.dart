@@ -18,16 +18,21 @@ typedef InitFromFileCDart = Pointer<Utf8> Function(
 typedef GetXpubC = Pointer<Utf8> Function();
 typedef GetXpubCDart = Pointer<Utf8> Function();
 
-typedef GetPublicKeyC = Pointer<Utf8> Function(Uint32 index);
-typedef GetPublicKeyCDart = Pointer<Utf8> Function(int index);
+// Key derivation uses two child indices: index4 and index5 (the key index).
+// The app always uses index4 = 0, which gives the same keys as the earlier
+// single-index library.
+const int _index4 = 0;
 
-typedef GetAddressC = Pointer<Utf8> Function(Uint32 index);
-typedef GetAddressCDart = Pointer<Utf8> Function(int index);
+typedef GetPublicKeyC = Pointer<Utf8> Function(Uint32 index4, Uint32 index5);
+typedef GetPublicKeyCDart = Pointer<Utf8> Function(int index4, int index5);
 
-typedef SignHashEcdsaC = Pointer<Utf8> Function(
-    Pointer<Utf8> hash, Uint32 signerIndex, Pointer<Utf8> signerPubkey);
-typedef SignHashEcdsaCDart = Pointer<Utf8> Function(
-    Pointer<Utf8> hash, int signerIndex, Pointer<Utf8> signerPubkey);
+typedef GetAddressC = Pointer<Utf8> Function(Uint32 index4, Uint32 index5);
+typedef GetAddressCDart = Pointer<Utf8> Function(int index4, int index5);
+
+typedef SignHashEcdsaC = Pointer<Utf8> Function(Pointer<Utf8> hash,
+    Uint32 signerIndex4, Uint32 signerIndex5, Pointer<Utf8> signerPubkey);
+typedef SignHashEcdsaCDart = Pointer<Utf8> Function(Pointer<Utf8> hash,
+    int signerIndex4, int signerIndex5, Pointer<Utf8> signerPubkey);
 
 // typedef CreateDeterministicNonceC = Pointer<Utf8> Function(
 //     Pointer<Utf8> eventId, Uint32 index);
@@ -39,7 +44,8 @@ typedef CreateCetAdaptorSigsC = Pointer<Utf8> Function(
     Uint32 numCets,
     Pointer<Utf8> digitStringTemplate,
     Pointer<Utf8> oraclePublicKey,
-    Uint32 signingKeyIndex,
+    Uint32 signingKeyIndex4,
+    Uint32 signingKeyIndex5,
     Pointer<Utf8> signingPublicKey,
     Pointer<Utf8> nonces,
     Pointer<Utf8> intervalWildcards,
@@ -49,7 +55,8 @@ typedef CreateCetAdaptorSigsCDart = Pointer<Utf8> Function(
     int numCets,
     Pointer<Utf8> digitStringTemplate,
     Pointer<Utf8> oraclePublicKey,
-    int signingKeyIndex,
+    int signingKeyIndex4,
+    int signingKeyIndex5,
     Pointer<Utf8> signingPublicKey,
     Pointer<Utf8> nonces,
     Pointer<Utf8> intervalWildcards,
@@ -66,7 +73,7 @@ typedef LibVersionCDart = Pointer<Utf8> Function();
 /// it is refused: calling a library built from other source could silently use a different interface.
 /// Keep it equal to Cargo.toml and to kExpectedNativeLibVersion in ios/Classes/DlcWalletPlugin.m
 /// (tool/check_native_lib_version.sh checks this).
-const String expectedNativeLibVersion = '0.2.0';
+const String expectedNativeLibVersion = '3.0.0';
 
 class DlcWallet {
   static DynamicLibrary? _lib;
@@ -250,7 +257,7 @@ class DlcWallet {
   /// Used for: Address generation, verification
   static Future<String> getPublicKey(int index) async {
     _loadLibrary();
-    final result = _getPublicKey(index);
+    final result = _getPublicKey(_index4, index);
     return _convertCStringAndFree(result);
   }
 
@@ -258,7 +265,7 @@ class DlcWallet {
   /// Used for: Receiving Bitcoin payments
   static Future<String> getAddress(int index) async {
     _loadLibrary();
-    final result = _getAddress(index);
+    final result = _getAddress(_index4, index);
     return _convertCStringAndFree(result);
   }
 
@@ -292,7 +299,7 @@ class DlcWallet {
       final signerPubkeyPtr = signerPubkey.toNativeUtf8();
 
       try {
-        final result = _signHashEcdsa(hashPtr, signerIndex, signerPubkeyPtr);
+        final result = _signHashEcdsa(hashPtr, _index4, signerIndex, signerPubkeyPtr);
 
         return _convertCStringAndFree(result);
       } finally {
@@ -391,6 +398,7 @@ class DlcWallet {
           numCets,
           digitStringTemplatePtr,
           oraclePublicKeyPtr,
+          _index4,
           signingKeyIndex,
           signingPublicKeyPtr,
           noncesPtr,

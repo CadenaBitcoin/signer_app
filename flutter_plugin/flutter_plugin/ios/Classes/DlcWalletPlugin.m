@@ -7,7 +7,7 @@
 // built from other source could silently use a different interface. Keep it equal to Cargo.toml and to
 // expectedNativeLibVersion in lib/dlc_wallet.dart (tool/check_native_lib_version.sh checks this).
 // Referencing lib_version_c also makes linking fail against a library older than the check.
-static NSString *const kExpectedNativeLibVersion = @"0.2.0";
+static NSString *const kExpectedNativeLibVersion = @"3.0.0";
 
 @implementation DlcWalletPlugin
 
@@ -74,7 +74,7 @@ static NSString *const kExpectedNativeLibVersion = @"0.2.0";
   const char *signerPubkeyCStr = [signerPubkey UTF8String];
   uint32_t signerIndexU32 = [signerIndex unsignedIntValue];
   
-  char *signatureCStr = sign_hash_ecdsa_c(hashCStr, signerIndexU32, signerPubkeyCStr);
+  char *signatureCStr = sign_hash_ecdsa_c(hashCStr, 0 /* index4 */, signerIndexU32, signerPubkeyCStr);
   
   if (signatureCStr == NULL) {
     result([FlutterError errorWithCode:@"SIGNATURE_ERROR"
@@ -137,7 +137,7 @@ static NSString *const kExpectedNativeLibVersion = @"0.2.0";
   
   char *signaturesCStr = create_cet_adaptor_sigs_c(
     numDigitsU8, numCetsU32, digitStringTemplateCStr, oraclePublicKeyCStr,
-    signingKeyIndexU32, signingPublicKeyCStr, noncesCStr, intervalWildcardsCStr, sighashesCStr
+    0 /* index4 */, signingKeyIndexU32, signingPublicKeyCStr, noncesCStr, intervalWildcardsCStr, sighashesCStr
   );
   
   if (signaturesCStr == NULL) {

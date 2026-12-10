@@ -1,7 +1,8 @@
 # Native library build (dlcplazacryptlib).
 #
-# Builds the Rust library in flutter_plugin/ (the dlc_wallet plugin's native code) from source, for the
-# platforms the app ships, and publishes the result with a provenance manifest:
+# Builds the Rust library in flutter_plugin/ (the dlc_wallet plugin's native code: the C-interface wrapper
+# crate dlcplazacryptlib, and the library it calls, dlccryptlib in flutter_plugin/cryptlib-core) from
+# source, for the platforms the app ships, and publishes the result with a provenance manifest:
 #   - Android: libdlcplazacryptlib.so for arm64-v8a, armeabi-v7a and x86_64 (cargo-ndk, NDK 27.0.12077973,
 #     the NDK of android/app/build.gradle.kts, API level 21, the plugin's minSdkVersion);
 #   - iOS:     libdlcplazacryptlib.a, universal: arm64 (device) + x86_64 (simulator), the layout the
@@ -10,7 +11,7 @@
 # (flutter_plugin/Cargo.lock, --locked), cargo-ndk and the NDK (below), Xcode (as build-variants.yml).
 #
 # What it checks before publishing:
-#   - the library's unit tests (cargo test --locked) and tool/check_native_lib_version.sh;
+#   - the unit tests of both crates (cargo test --workspace --locked) and tool/check_native_lib_version.sh;
 #   - every binary exports exactly the C functions in EXPECTED_EXPORTS (the interface lib/dlc_wallet.dart
 #     and ios/Classes/DlcWalletPlugin.m use, plus lib_version_c);
 #   - no binary contains a symbol matching FORBIDDEN_SYMBOLS (the custom Schnorr signer and the removed
@@ -32,6 +33,7 @@ on:
   pull_request:
     paths:
       - "flutter_plugin/src/**"
+      - "flutter_plugin/cryptlib-core/**"
       - "flutter_plugin/Cargo.toml"
       - "flutter_plugin/Cargo.lock"
       - "flutter_plugin/rust-toolchain.toml"
@@ -86,7 +88,7 @@ jobs:
 
       - name: Unit tests
         working-directory: ${{ env.CRATE_DIR }}
-        run: cargo test --locked
+        run: cargo test --workspace --locked
 
   android:
     name: Android (cargo-ndk)

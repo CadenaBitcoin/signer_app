@@ -1,20 +1,19 @@
 [package]
 name = "dlcplazacryptlib"
-version = "0.2.0"
+version = "3.0.0"
 edition = "2021"
+description = "C interface of the DLC crypto library (dlccryptlib) for the Cadena signer app"
+license = "MIT"
 
 [lib]
 name = "dlcplazacryptlib"
+# cdylib: C-style linking (Android .so); staticlib: iOS .a
 crate-type = ["cdylib", "staticlib"]
 
 [dependencies]
-bip39 = "2.1.0"
-bitcoin = "0.32.4"
-pyo3 = { version = "0.23.1", optional = true }
-secp256k1-sys = "0.10.1"
-secp256k1-zkp = "0.11.0"
+# The DLC crypto library (cryptlib), with its own C functions. This crate adds the two the app also needs.
+dlccryptlib = { path = "cryptlib-core" }
 
-[features]
-default = ["std"]
-std = ["bitcoin/std", "secp256k1-zkp/rand-std"]
-with-pyo3 = ["pyo3"]
+# One workspace, so that both crates share Cargo.lock, the toolchain (rust-toolchain.toml) and target/.
+[workspace]
+members = ["cryptlib-core"]

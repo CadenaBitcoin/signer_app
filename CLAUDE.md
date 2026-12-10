@@ -45,8 +45,9 @@ maintained; this file only summarizes policy and never overrides them.
 - **Backend interaction**: HTTPS only, through `DataService`
   (`lib/services/dataService/`) and the endpoint wrappers in `ApiService`.
   Authentication is a backend-issued JWT; see `docs/SECURITY_BOUNDARY.md`.
-- **Native code**: a Rust crypto library (`dlcplazacryptlib`, source in
-  `flutter_plugin/src`, `flutter_plugin/Cargo.toml`) is reached through FFI by the
+- **Native code**: a Rust crypto library (`dlccryptlib`, source in
+  `flutter_plugin/cryptlib-core`), through its C-interface wrapper crate (`dlcplazacryptlib`,
+  source in `flutter_plugin/src`, `flutter_plugin/Cargo.toml`), is reached through FFI by the
   local Flutter plugin `dlc_wallet` (`flutter_plugin/flutter_plugin`, a path
   dependency in the root `pubspec.yaml`). Prebuilt binaries (`.so` under
   `jniLibs/`, `.a` under `ios/Classes/`) are committed.
