@@ -36,7 +36,7 @@ preserves the contributor's commit history; the binaries are tied to those commi
 |---|---|---|
 | **Established compatibility** (fact) | Wire format, message construction and derivation of the 3.0.0 source are compatible with the deployed backend and with the historical library, for every valid template (sections 2 to 4 and 9). | Evidence in section 9 |
 | **Integrated baseline** (fact, observed 2026-12-10) | cryptlib 3.0.0 is on `development` (`b3c765d`, PR #199). The committed binaries correspond to the source, the pins match, the declared version is 3.0.0 (section 9). | PR #199; Issue #89 stays open |
-| **Outstanding release verification** (open) | Not established and required before a release: the iOS archive with the rebuilt library, an end-to-end signing run against a running staging backend, the explicit handling of a missing or malformed template (#210, a production release blocker), and the runtime behaviour of the version guard. | Section 8; Issues #210, #205 |
+| **Outstanding release verification** (open) | Not established and required before a release: the runtime behaviour of the iOS build with the rebuilt library (its archive builds, section 8), an end-to-end signing run against a running staging backend, the explicit handling of a missing or malformed template (#210, a production release blocker), and the runtime behaviour of the version guard. | Section 8; Issues #210, #205 |
 
 History: an earlier head of #199 (`600c22e8b9`, after a rebase) declared 3.0.0 but still carried the 0.2.0 binaries and pins; it
 was reported, not accepted, and corrected before the merge (section 9). Compatibility of the source does not by itself establish
@@ -159,7 +159,7 @@ that sends the field.
 |---|---|
 | Template fallback and native error handling (production release blocker, not a development integration blocker) | #210 |
 | Compile-time exclusion of oracle-side code (Backlog) | #211 |
-| iOS archive verification with the rebuilt library (`ios-staging-archive-preflight.yml`, credential-free; the framework hash will differ from the pin of the staging authorization record, which is expected and is not a failure) | mandatory before a release |
+| iOS archive verification with the rebuilt library. **Archive construction established** (2026-12-10): the credential-free preflight run `48609339967` on `development` `9b9d4ba` compiled, linked and validated the unsigned staging archive with the 3.0.0 library `7cf58dbe…` and failed only at the expected framework hash comparison (new `dlc_wallet` framework `de4bc50b…`); evidence in `docs/release-records/evidence/staging-1.0.5-10005006/preflight/`. **Not established:** the signed build, its runtime behaviour on a device and the version guard at run time | the staging delivery of `1.0.5+10005006` (#54) and its end-to-end run; mandatory before a release |
 | End-to-end signing run on Android and iOS against a running staging backend and oracle | before a release |
 | Version of cryptlib in the oracle servers | backend maintainers |
 | A `signer_index4` mapping, if the backend starts to send it | #35 Phase 2 |

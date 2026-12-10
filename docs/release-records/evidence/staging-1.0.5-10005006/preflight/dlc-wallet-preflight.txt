@@ -1,0 +1,9 @@
+preflight_result=DIFFERENT
+dlc_wallet_archive_binary_sha256=de4bc50bc8235659f578eb9789f4d23e9e67bb1f01d995566314c670adfcc758
+dlc_wallet_proposed_pin_sha256=92231f38c71864833cd6bcdf03c4849c72e6e0a7d66bd59b826dd2798680646d
+bundle_id=com.app.cadenabitcoin.staging
+display_name=Cadena Signer STAGING
+version=1.0.5+10005002
+rust_lib_sha256=7cf58dbe9d8707c056859d948e44affff89fdf2064333c807dfb3dd1d54586f3
+archive_tar_sha256=f32411c76d89b09204e605675b481e9ea45faff6bc486b2223918214a6069bd5
+note=Evidence only. This run authorizes nothing; the delivery's own check before any secret is the final one.
