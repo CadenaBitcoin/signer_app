@@ -93,7 +93,7 @@ workflow that signs would be a separate, reviewed change with protected environm
 | APK signature | `apksigner` verifies; schemes v2 and v3 present; exactly one signer |
 | AAB signature | `jarsigner` verifies and no entry lies outside the signature; exactly one signer; certificate valid beyond 2033-10-22 |
 | Signer | SHA-256 equals the expected upload fingerprint; not a debug certificate; not an identity in `do_not_use`; not the Play app-signing certificate (no local build can hold it). Classified `release-local`, `play-signed`, `debug` or `unknown` |
-| Native code | Exactly the ABIs `arm64-v8a`, `armeabi-v7a`, `x86_64`; `libflutter.so` and `libapp.so` present; `libdlcplazacryptlib.so` and the `libsecp256k1_zkp` library are byte-identical to `config/release/native_libs.json` (the stripped, shipped form; the unstripped inputs are the committed `jniLibs`) |
+| Native code | Exactly the ABIs `arm64-v8a`, `armeabi-v7a`, `x86_64`; `libflutter.so` and `libapp.so` present; every library listed in `config/release/native_libs.json` (since 2026-12-08 only `libdlcplazacryptlib.so`; earlier also a `libsecp256k1_zkp` library) is byte-identical to it (the stripped, shipped form; the unstripped inputs are the committed `jniLibs`) |
 | 16 KB pages | Every 64-bit library has ELF `PT_LOAD` alignment of at least 16 KB; an APK is also zip-aligned for 16 KB pages (`zipalign -P 16`). 32-bit libraries are not subject to the requirement |
 | Pair | The APK and the AAB agree on ID, name, versions, signing certificate and every native library |
 | Provenance | `release` only: commit, clean tracked tree, configuration digest, ledger digests, toolchain, production gate |

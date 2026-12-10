@@ -1,0 +1,6 @@
+# Rust toolchain pinned for building the native library (dlcplazacryptlib).
+# The native-libs workflow (.github/workflows/native-libs.yml) builds the committed Android and iOS
+# binaries with exactly this version; local builds use it too. Changing it is a reviewed change.
+[toolchain]
+channel = "1.89.0"
+profile = "minimal"

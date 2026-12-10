@@ -303,7 +303,7 @@ mutate "a minimum SDK below Apple's floor is rejected" $V 's|EXPECTED_MIN_SDK_MA
 mutate "the minimum SDK differing between workflows is rejected" $B 's|EXPECTED_MIN_SDK_MAJOR: "26"|EXPECTED_MIN_SDK_MAJOR: "27"|' "EXPECTED_MIN_SDK_MAJOR differs"
 mutate "CocoaPods differing between workflows is rejected" $B 's|EXPECTED_COCOAPODS: "1.17.0"|EXPECTED_COCOAPODS: "1.16.2"|' "EXPECTED_COCOAPODS differs"
 mutate "the Flutter version differing between workflows is rejected" $V 's|EXPECTED_FLUTTER: "3.35.3"|EXPECTED_FLUTTER: "3.38.0"|' "EXPECTED_FLUTTER differs"
-mutate "the Rust library checksum differing between workflows is rejected" $B 's|EXPECTED_RUST_LIB_SHA256: 203dcd|EXPECTED_RUST_LIB_SHA256: 203dce|' "EXPECTED_RUST_LIB_SHA256 differs"
+mutate "the Rust library checksum differing between workflows is rejected" $B 's|EXPECTED_RUST_LIB_SHA256: dd58c1|EXPECTED_RUST_LIB_SHA256: dd58c0|' "EXPECTED_RUST_LIB_SHA256 differs"
 mutate "a moving runner image is rejected" $V 's|runs-on: macos-15|runs-on: macos-latest|' "runs-on differs"
 mutate "a different runner image in one workflow is rejected" $B 's|runs-on: macos-15|runs-on: macos-26|' "runs-on differs"
 mutate "a renamed Xcode step is rejected" $V 's|name: Select Xcode 26.3|name: Select Xcode 16.4|' "no step 'Select Xcode 26.3'"

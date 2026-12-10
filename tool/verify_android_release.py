@@ -23,7 +23,7 @@ It reads the artifact as a stranger would and trusts nothing the build says abou
                 identity), `play-signed` (the Google Play app-signing certificate of the ledger),
                 `debug` or `unknown`. A locally signed APK is NOT a Google Play-signed APK: it carries
                 another certificate and therefore cannot update an installation that came from Play;
-  native        the Rust libraries (libdlcplazacryptlib.so and the libsecp256k1_zkp it loads) of every
+  native        the Rust libraries listed in config/release/native_libs.json (libdlcplazacryptlib.so) of every
                 ABI are present and byte-identical to config/release/native_libs.json, libflutter.so
                 and libapp.so exist, no other ABI is shipped, and every 64-bit library is 16 KB
                 page aligned (ELF segments); an APK is also zip-aligned for 16 KB pages (zipalign);

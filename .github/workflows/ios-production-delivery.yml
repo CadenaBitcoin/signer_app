@@ -84,7 +84,7 @@ env:
   EXPECTED_FLUTTER_REVISION: a402d9a437
   EXPECTED_DART: "3.9.2"
   RUST_LIB: flutter_plugin/flutter_plugin/ios/Classes/libdlcplazacryptlib.a
-  EXPECTED_RUST_LIB_SHA256: 203dcd7abe4187de0b756638a55f691b2d5c680b17d4fbfa7dda550ed703949b
+  EXPECTED_RUST_LIB_SHA256: dd58c1484b9b2decf2a08484d648ed47978a81fd24bf35564f07992492c2bc72
   # The list of tool/check_production_authorization.sh (DEC-40, identical content), which includes the bundled Flutter assets; tool/production_inheritance.py refuses a shorter one.
   CONTENT_PATHS: "lib ios flutter_plugin pubspec.yaml pubspec.lock config/build android assets"
   # The App Store Connect application is NOT a constant here: it is the numeric Apple ID in the production record (G2S-PRODUCTION-APP-APPLE-ID), which the gate

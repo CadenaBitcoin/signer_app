@@ -54,7 +54,7 @@ env:
   # Never rebuilt here. This is the SHA-256 audited when this workflow was written;
   # a changed library must be re-reviewed (with provenance) and this value updated.
   RUST_LIB: flutter_plugin/flutter_plugin/ios/Classes/libdlcplazacryptlib.a
-  EXPECTED_RUST_LIB_SHA256: 203dcd7abe4187de0b756638a55f691b2d5c680b17d4fbfa7dda550ed703949b
+  EXPECTED_RUST_LIB_SHA256: dd58c1484b9b2decf2a08484d648ed47978a81fd24bf35564f07992492c2bc72
 
 jobs:
   ios-ci-validation:

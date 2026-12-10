@@ -15,6 +15,8 @@ char* get_xpub_c(void);
 char* get_address_c(uint32_t index);
 char* init_from_file_c(const char* path, const char* password);
 void free_cstring(char* s);
+// Version of the library (static string, must NOT be freed)
+const char* lib_version_c(void);
 
 #ifdef __cplusplus
 }
