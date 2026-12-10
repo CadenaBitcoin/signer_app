@@ -1,0 +1,12 @@
+selected_magic_tag=magic/1.0.5+10005006
+selected_magic_release=https://github.com/CadenaBitcoin/signer_app/releases/tag/magic/1.0.5+10005006
+inherited_version=1.0.5+10005006
+apk_source_commit=9b9d4baccb8f605db6c4d136874cc74c9f2042b2
+apk_sha256=74b85624d252ff41975bff4d5de0893b1bcada7f86ad6d2c29a80b8a252c9c1a
+promoted_commit=9b9d4baccb8f605db6c4d136874cc74c9f2042b2
+promoted_source_relation=identical
+apk_source_is_ancestor_of_promoted=yes
+changed_application_files=0
+newer_successful_magic_builds=none
+decision=https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-7597155133
+eligible=yes

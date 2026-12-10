@@ -1,0 +1,79 @@
+{
+  "schema": "cadena-build-manifest/2",
+  "variant": "android-staging-apk",
+  "platform": "android",
+  "kind": "apk",
+  "environment": "staging",
+  "classification": "compile-validation",
+  "source": {
+    "commit": "9b9d4baccb8f605db6c4d136874cc74c9f2042b2",
+    "ref": "development",
+    "ref_type": "branch",
+    "event": "workflow_dispatch",
+    "origin": "MANUALLY GENERATED",
+    "on_development": true,
+    "release_id": null
+  },
+  "ci": {
+    "repository": "CadenaBitcoin/signer_app",
+    "workflow": "Magic",
+    "run_id": "48618073055",
+    "run_attempt": 1,
+    "run_url": "https://github.com/CadenaBitcoin/signer_app/actions/runs/48618073055",
+    "build_id": "48618073055.1:android-staging-apk"
+  },
+  "version": {
+    "pubspec": "1.0.5+10005006",
+    "name": "1.0.5",
+    "pubspec_build": 10005006,
+    "platform_version_name": "1.0.5",
+    "platform_build_number": 10005006
+  },
+  "application": {
+    "id": "com.cadenabitcoin.mobile.signer.staging",
+    "display_name": "Cadena Signer STAGING"
+  },
+  "configuration": {
+    "file": "config/build/staging.json",
+    "sha256": "564b3a1d7cbe9dadde6a8fa5ef3b338d79d7226100a032b1dcf3d79ad4f7b9b6",
+    "build_command": "flutter build apk --release --flavor staging --dart-define-from-file=config/build/staging.json"
+  },
+  "toolchain": {
+    "android_build_tools": "37.0.0",
+    "dart": "3.9.2",
+    "flutter": "Flutter 3.35.3 \u2022 channel stable \u2022 https://github.com/flutter/flutter.git",
+    "java": "openjdk version \"17.0.21.1\" 2026-11-17",
+    "runner_image": "ubuntu26 20261129.15.1"
+  },
+  "native_libs": {
+    "libdlcplazacryptlib.so/arm64-v8a": "b52cec93b19ad49d1618f97686d6b66b1e6fefa5914106aabbf2a1bf5a02d378",
+    "libdlcplazacryptlib.so/armeabi-v7a": "7a802be0dd7e8dbc20b5ecf88744a6417e809eb368478627ec4a2eb22bf051cd",
+    "libdlcplazacryptlib.so/x86_64": "d353a46c7a8f8652bb96a8450d1b19232fd888c49cfddd8125c487307b2635b6"
+  },
+  "artifact": {
+    "file": "app-staging-release.apk",
+    "canonical_name": "MANUALLY_GENERATED_cadena-signer-staging-1.0.5+10005006-android-apk-9b9d4ba-run48618073055.1.apk",
+    "sha256": "74b85624d252ff41975bff4d5de0893b1bcada7f86ad6d2c29a80b8a252c9c1a",
+    "digest_kind": "file",
+    "digest_basis": "sha256 of the raw file",
+    "size": "99406305"
+  },
+  "signing": {
+    "status": "debug",
+    "signer_dn": "C=US, O=Android, CN=Android Debug",
+    "signer_cert_sha256": "19c2663f1ddc08fe3ac14bb03be1ff4bb8f68aede30f998e372f2fbfb486acb6"
+  },
+  "distribution": {
+    "distributable": false,
+    "binary_retained": false
+  },
+  "verification": {
+    "environment_check": "staging-url-present-other-absent",
+    "environment_check_snapshots": "3"
+  },
+  "release_gate": {
+    "status": "not-applicable",
+    "published_floor": null
+  },
+  "known_issues": []
+}

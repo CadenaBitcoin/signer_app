@@ -253,7 +253,7 @@ The version is the one declaration in `pubspec.yaml`, whose build number is the 
 | Authorization | State at this commit | Source
 
 | iOS staging delivery
-| `WITHDRAWN` after the delivery of `1.0.5+10005005` (Magic build `magic/1.0.5+10005005`; run `46277878157`; the CTO's decision of 2026-11-29, Issue #54). `1.0.5+10005004` and `1.0.5+10005005` are consumed.
+| `AUTHORIZED` for the single delivery of `1.0.5+10005006` (Magic build `magic/1.0.5+10005006`, cryptlib 3.0.0, `dlc_wallet` framework `de4bc50b…`; the CTO's decision of 2026-12-10, Issue #54); not yet promoted, not yet delivered. `1.0.5+10005004` and `1.0.5+10005005` are consumed.
 | `G2S-STAGING-STATUS` in `config/release/authorization/staging.record`. The live state is that file on the current tip of `development`.
 
 | iOS production signing

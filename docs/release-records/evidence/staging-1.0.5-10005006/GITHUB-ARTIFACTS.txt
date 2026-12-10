@@ -1,0 +1,16 @@
+Evidence gathered BEFORE the authorization of the staging iOS delivery of 1.0.5+10005006 (Issue #54; cryptlib 3.0.0, Issue #35). Nothing here is a delivery.
+The delivery run, when it happens, adds its own build/, inheritance/ and delivery/ evidence next to these directories.
+
+preflight/   the text evidence artifact of the credential-free iOS staging archive preflight, copied unchanged (SHA256SUMS.txt is the artifact's own; `sha256sum -c SHA256SUMS.txt` in preflight/).
+             Run https://github.com/CadenaBitcoin/signer_app/actions/runs/48609339967 (attempt 1, workflow_dispatch, development at 9b9d4baccb8f605db6c4d136874cc74c9f2042b2, 2026-12-10).
+             Conclusion "failure" by design: steps 1 to 13 succeeded and step 14 failed only at the framework hash comparison, preflight_result=DIFFERENT
+             (new dlc_wallet framework de4bc50bc8235659f578eb9789f4d23e9e67bb1f01d995566314c670adfcc758, previous pin 92231f38c71864833cd6bcdf03c4849c72e6e0a7d66bd59b826dd2798680646d).
+eligibility/ the output of tool/staging_inheritance.py verify, run read-only on a workstation on 2026-12-10 against magic/1.0.5+10005006 with --head 9b9d4baccb8f605db6c4d136874cc74c9f2042b2
+             (inheritance.txt), and the manifest, evidence and SHA256SUMS.txt of the Magic release as that check downloaded them. Not a workflow run: the delivery's inherit job repeats the check.
+
+GitHub artifacts and release, as reported by the GitHub API on 2026-12-10. Artifacts expire; the files in this directory are the durable, non-sensitive copy.
+name | bytes | created (UTC) | expires (UTC) | sha256 reported by GitHub
+ios-staging-preflight-evidence_48609339967-1 | 4944 | 2026-12-10T17:57:33Z | 2027-01-09T17:57:31Z | a66196047fde5bbf315dc4b877aac81f7d9f206bdc8553978bed2a15d28b1968
+magic-handover (Magic run 48618073055) | 50901363 | 2026-12-10T18:46:02Z | 2026-12-13T18:45:58Z | 605bdfff5d0fbc7e6ac18be367b2a3b79cdc1aacddb8a54a608081215ec9648f   (not copied)
+Magic release assets (persistent, GitHub pre-release magic/1.0.5+10005006, published 2026-12-10T18:46:28Z): the APK (not copied here: SHA-256 below), the manifest, the evidence and SHA256SUMS.txt.
+apk sha256 74b85624d252ff41975bff4d5de0893b1bcada7f86ad6d2c29a80b8a252c9c1a (99406305 bytes)

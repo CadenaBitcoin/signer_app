@@ -1,0 +1,1 @@
+validate_handover_archive tree: OK (266 entries, 0 symbolic links, all inside the archive)

@@ -1,0 +1,4 @@
+source_commit=9b9d4baccb8f605db6c4d136874cc74c9f2042b2
+tree=4a3e1da142319679f29e6f272ea60ac18c0cd3c1
+pubspec_version=1.0.5+10005002
+run=https://github.com/CadenaBitcoin/signer_app/actions/runs/48609339967 (attempt 1)

@@ -259,8 +259,19 @@ fi
 if [ "$ver" = "1.0.5+10005005" ]; then
   # delivered (run 46277878157) and consumed: the data file may name it only as the history of a WITHDRAWN record
   [ "$st" = "WITHDRAWN" ] && grep -Fx 'G2S-STAGING-MAGIC-TAG: magic/1.0.5+10005005' "$rec" >/dev/null && grep -Fx 'G2S-STAGING-MAGIC-COMMIT: 080ccf84c36c9ce5dbc8bca2f96d6bb4c4c4182a' "$rec" >/dev/null && grep -Fx 'G2S-STAGING-MAGIC-APK-SHA256: 2f331070390e271416d9471a64fb537a32efd46d37df07d47454bcbe60bfd01a' "$rec" >/dev/null; chk "1.0.5+10005005 is delivered and consumed: the data file keeps it (tag, source commit, APK digest) only as history of a WITHDRAWN record" $?
-  [ -f "$root/docs/release-records/staging-delivery-1.0.5-10005005.adoc" ] && grep -F 'ba96a2e7-1f89-4ea7-8c64-3e4006533e8e' "$root/docs/release-records/staging-delivery-1.0.5-10005005.adoc" >/dev/null && grep -F 'NOT CONFIRMED' "$root/docs/release-records/staging-delivery-1.0.5-10005005.adoc" >/dev/null; chk "the durable delivery record of 1.0.5+10005005 exists, names the Apple delivery UUID and keeps the functional acceptance outstanding" $?
-  (cd "$root/docs/release-records/evidence/staging-1.0.5-10005005" && sha256sum -c SHA256SUMS.evidence.txt >/dev/null 2>&1); chk "the sealed evidence of 1.0.5+10005005 matches its checksums" $?
+fi
+# The durable record and sealed evidence of the delivered 1.0.5+10005005 stay checked whatever the record names now.
+[ -f "$root/docs/release-records/staging-delivery-1.0.5-10005005.adoc" ] && grep -F 'ba96a2e7-1f89-4ea7-8c64-3e4006533e8e' "$root/docs/release-records/staging-delivery-1.0.5-10005005.adoc" >/dev/null && grep -F 'NOT CONFIRMED' "$root/docs/release-records/staging-delivery-1.0.5-10005005.adoc" >/dev/null; chk "the durable delivery record of 1.0.5+10005005 exists, names the Apple delivery UUID and keeps the functional acceptance outstanding" $?
+(cd "$root/docs/release-records/evidence/staging-1.0.5-10005005" && sha256sum -c SHA256SUMS.evidence.txt >/dev/null 2>&1); chk "the sealed evidence of 1.0.5+10005005 matches its checksums" $?
+if [ "$ver" = "1.0.5+10005006" ]; then
+  grep -Fx 'G2S-STAGING-MAGIC-TAG: magic/1.0.5+10005006' "$rec" >/dev/null && grep -Fx 'G2S-STAGING-MAGIC-COMMIT: 9b9d4baccb8f605db6c4d136874cc74c9f2042b2' "$rec" >/dev/null && grep -Fx 'G2S-STAGING-MAGIC-APK-SHA256: 74b85624d252ff41975bff4d5de0893b1bcada7f86ad6d2c29a80b8a252c9c1a' "$rec" >/dev/null; chk "the record names the selected Magic build 1.0.5+10005006 (tag, source commit, APK digest)" $?
+  grep -Fx 'G2S-STAGING-DLC-WALLET-SHA256: de4bc50bc8235659f578eb9789f4d23e9e67bb1f01d995566314c670adfcc758' "$rec" >/dev/null && grep -F 'de4bc50bc8235659f578eb9789f4d23e9e67bb1f01d995566314c670adfcc758' "$root/docs/release-records/evidence/staging-1.0.5-10005006/preflight/dlc-wallet-preflight.txt" >/dev/null; chk "the framework line of 1.0.5+10005006 is the cryptlib 3.0.0 value measured by the preflight run 48609339967, whose evidence is in the repository" $?
+  (cd "$root/docs/release-records/evidence/staging-1.0.5-10005006" && sha256sum -c SHA256SUMS.evidence.txt >/dev/null 2>&1); chk "the pre-authorization evidence of 1.0.5+10005006 (preflight and eligibility) matches its checksums" $?
+  if [ "$st" = "AUTHORIZED" ]; then
+    [ "$(grep -cE '^G2S-STAGING-DECISION-S[1-4]: Decided by CadenaWizard on 2026-12-10$' "$rec")" -eq 4 ] && grep -Fx 'G2S-STAGING-AUTHORIZATION: https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-7597155133' "$rec" >/dev/null; chk "AUTHORIZED for 1.0.5+10005006 by the CTO's decision of 2026-12-10 (Issue #54, comment 7597155133) and no other" $?
+  else
+    ok "the record is WITHDRAWN: the build is only named, nothing is authorized"
+  fi
 fi
 adoc="$root/docs/release-records/staging-delivery-1.0.5-10005002.adoc"
 [ -f "$adoc" ]; chk "the durable delivery record exists as AsciiDoc (docs/release-records/staging-delivery-1.0.5-10005002.adoc)" $?
@@ -297,9 +308,13 @@ echo "== the staging environment is ios-hosted-signing-stg (the maintainer's Git
 grep -E '^    environment: ios-hosted-signing-stg$' "$wf" | wc -l | grep -qx 1; chk "exactly one job declares that environment" $?
 grep -F 'only `staging`' "$doc" >/dev/null && grep -F 'sziller' "$doc" >/dev/null && grep -F 'CadenaWizard' "$doc" >/dev/null; chk "the document keeps the staging-only branch restriction and the two required reviewers" $?
 
-echo "== the native-library pin is the STAGING archive's own hash (preflight runs 45967581978 and 45969558826), never the production value"
+echo "== the native-library pin is the STAGING archive's own hash (cryptlib 3.0.0: preflight run 48609339967; before it: runs 45967581978 and 45969558826), never the production value"
+# STAGING_DLC is the value of the library before cryptlib 3.0.0 (deliveries 10005002 and 10005005; history in the documents). Since PR #199 the committed library is 3.0.0,
+# whose staging framework is STAGING_DLC_V3 (section 2.2 of the authorization document): the record must carry that one, as no archive of this checkout can match the old value.
 STAGING_DLC="92231f38c71864833cd6bcdf03c4849c72e6e0a7d66bd59b826dd2798680646d"; PROD_DLC="9a2d1d98ee4cf7aa608a161cff3d57aa380fec227876ab9c4b2b93f3f381fc13"
-[ "$(grep -cE '^G2S-STAGING-DLC-WALLET-SHA256: ' "$rec")" -eq 1 ] && grep -E "^G2S-STAGING-DLC-WALLET-SHA256: $STAGING_DLC\$" "$rec" >/dev/null; chk "the staging record carries the staging archive's framework hash on its one line" $?
+STAGING_DLC_V3="de4bc50bc8235659f578eb9789f4d23e9e67bb1f01d995566314c670adfcc758"
+[ "$(grep -cE '^G2S-STAGING-DLC-WALLET-SHA256: ' "$rec")" -eq 1 ] && grep -E "^G2S-STAGING-DLC-WALLET-SHA256: $STAGING_DLC_V3\$" "$rec" >/dev/null; chk "the staging record carries the staging archive's framework hash (cryptlib 3.0.0) on its one line" $?
+grep -F '### 2.2 ' "$narr" >/dev/null && grep -F '48609339967' "$narr" >/dev/null && grep -F "$STAGING_DLC_V3" "$narr" >/dev/null && grep -F '9b9d4baccb8f605db6c4d136874cc74c9f2042b2' "$narr" >/dev/null && grep -F 'measured **once**' "$narr" >/dev/null; chk "the record documents the cryptlib 3.0.0 framework hash, its preflight run, its source commit and that it was measured once (section 2.2)" $?
 ! grep -E "^G2S-STAGING-DLC-WALLET-SHA256: $PROD_DLC" "$rec" >/dev/null; chk "and not the production value" $?
 grep -E "^G2S-DLC-WALLET-SHA256: $PROD_DLC\$" "$root/docs/release-records/ios-1.0.4-1000035.md" >/dev/null; chk "the production record's pin is unchanged" $?
 grep -F '45967581978' "$narr" >/dev/null && grep -F '45969558826' "$narr" >/dev/null && grep -F '2aac65d2b3ee33918f4a636c7442d52e139abdec' "$narr" >/dev/null && grep -F 'macos15 20261118.0550.1' "$narr" >/dev/null && grep -F 'Xcode 26.3 (17C529)' "$narr" >/dev/null; chk "the record documents both preflight runs, the source commit and the toolchain" $?
