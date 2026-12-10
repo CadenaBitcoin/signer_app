@@ -224,7 +224,7 @@ Four words state how far a requirement has come. They are used by this page, by 
 
 | Native `dlc_wallet` framework
 | Current
-| Pinned by hash in the record (`EXC-07`). Prebuilt binaries are committed. Since 2026-12-08 they are built from source by `native-libs.yml` (run 48023507931, commit `e7c52fd`) with a provenance manifest, and the plugin refuses a library of another version (`docs/NATIVE_LIBRARY_BUILD.md`). The new library changes the `dlc_wallet` framework, whose hash the records authorize: the next delivery needs a record pull request (`UNR-07`).
+| Pinned by hash in the record (`EXC-07`). Prebuilt binaries are committed. Since 2026-12-08 they are built from source by `native-libs.yml` (currently run 48522253018, commit `600c22e`, library version 3.0.0) with a provenance manifest, and the plugin refuses a library of another version (`docs/NATIVE_LIBRARY_BUILD.md`). The new library changes the `dlc_wallet` framework, whose hash the records authorize: the next delivery needs a record pull request (`UNR-07`).
 | `UNR-07`.
 
 | Build and delivery evidence
