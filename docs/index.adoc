@@ -133,6 +133,10 @@ The roles are:
 | Implementation and operational
 | The committed native library (`dlcplazacryptlib`): what uses it, its build workflow, the version guard, and how the binaries are replaced.
 
+| link:CRYPTLIB_COMPATIBILITY.md[CRYPTLIB_COMPATIBILITY.md]
+| Implementation and decision record (Issue #35)
+| The compatibility contract between the DLCPlaza backend, the Signer and cryptlib: the signing-request fields, the template rule, derivation, the native interface of both library generations, the compatibility matrix and the classification of the historical `cryptlib*` / `index4_*` branches.
+
 | link:ANDROID_RELEASE.md[ANDROID_RELEASE.md]
 | Operational and implementation
 | Android release signing, verification and the local procedure.
