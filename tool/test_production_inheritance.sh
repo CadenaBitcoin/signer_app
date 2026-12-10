@@ -381,11 +381,14 @@ want = "tool/production_inheritance.py=" + sh(["git", "hash-object", tool]).stdo
 t("the gate binds the blob of THIS tool, so a change of the tool invalidates an authorization", want in exp, exp[-400:])
 for dep in ("staging_inheritance.py", "magic.py", "build_manifest.py"):
     t("the gate also binds %s, which the tool loads" % dep, ("tool/%s=" % dep + sh(["git", "hash-object", os.path.join(root, "tool", dep)]).stdout.strip()) in exp)
+# Issue #204: this used to require that the three tools be byte-identical to what the committed (WITHDRAWN) staging record binds ("this package changes none of them").
+# That tied the history of one staging delivery to the current implementation, which changes through governed development (DEC-21). What the production inheritance
+# relies on is that these three tools are ALSO bound by the staging gate, so that a change of one of them invalidates both authorizations; that is asserted on the
+# gate's current expectation, not on an old record.
 sg = os.path.join(root, "tool", "check_staging_authorization.sh")
-srec = os.path.join(root, "config", "release", "authorization", "staging.record")
-bound = sh(["bash", sg, "--print-field", "G2S-STAGING-TOOL-BLOBS", "--record", srec, "--tools-root", root]).stdout.strip()
-t("the staging inheritance tool, magic.py and build_manifest.py are byte-identical to what the committed staging record binds (this package changes none of them)", all(
-    ("tool/%s=%s" % (f, sh(["git", "hash-object", os.path.join(root, "tool", f)]).stdout.strip())) in bound for f in ("staging_inheritance.py", "magic.py", "build_manifest.py")), bound[:200])
+sexp = sh(["bash", sg, "--print-expected", "--tools-root", root]).stdout
+t("the staging gate also binds staging_inheritance.py, magic.py and build_manifest.py by their current blobs (a change of one invalidates both authorizations)", all(
+    ("tool/%s=%s" % (f, sh(["git", "hash-object", os.path.join(root, "tool", f)]).stdout.strip())) in sexp for f in ("staging_inheritance.py", "magic.py", "build_manifest.py")), sexp[:200])
 mode = os.stat(tool).st_mode & 0o111
 t("the tool is executable", mode != 0)
 

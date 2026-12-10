@@ -453,25 +453,33 @@ for k in STATUS OPERATION BUNDLE-ID TEAM-ID APP-APPLE-ID; do bash "$realgate" --
 [ "$(bash "$realgate" --print-field G2S-PRODUCTION-BUNDLE-ID --record "$committed" --tools-root "$root")" = "$BUNDLE" ] && [ "$(bash "$realgate" --print-field G2S-PRODUCTION-APP-APPLE-ID --record "$committed" --tools-root "$root")" = "$PROD_APPLE_ID" ] && [ "$(bash "$realgate" --print-field G2S-PRODUCTION-TEAM-ID --record "$committed" --tools-root "$root")" = "$TEAM" ]; chk "SCHEMA: the identity lines are the production application's (bundle, Apple ID, team), not the staging one" $?
 grep -vE '^[[:space:]]*#' "$realgate" | grep -F 'docs/release-records' >/dev/null; [ $? -ne 0 ]; chk "STATIC: no executable line of the gate reads a Markdown release record (no fallback)" $?
 
-echo "== the older mechanisms are unaffected (this package adds files; it changes none of them)"
-# The staging authorization binds its gate, workflow and tools by blob. If this package had touched any of them, the committed staging record's binding (which is
-# the history of the last staging delivery) would no longer be the current blobs; the staging gate's own test and the hosted-signing tests run separately.
+echo "== the older mechanisms are independent of the new gate (Issue #204)"
+# This section used to require that the CURRENT staging workflow, staging gate and tools be byte-identical to what the committed (WITHDRAWN) staging record binds, with
+# one accounted exception for the strict parser. That was an acceptance criterion of the package that introduced this gate ("it adds files; it changes none of them"),
+# and it made the history of one delivery a permanent constraint on the implementation, although authorization restricts executing a release, not developing it (DEC-21).
+# The security properties it stood for are carried, each by an assertion that does not depend on what an old record binds:
+#   - the staging gate refuses a record whose bound blobs do not match the implementation, each binding alone, in each status: tool/test_check_staging_authorization.sh,
+#     section "the authorization lifecycle";
+#   - the committed staging record is consistent with the evidence of the delivery it represents: the same file, section "the committed record and the evidence";
+#   - a change of a tool that BOTH gates bind invalidates both authorizations, and each gate's binding follows its files: the two assertions below;
+#   - neither gate, nor the staging workflow, refers to the other gate: the STATIC assertion below.
 se="$(bash "$root/tool/check_staging_authorization.sh" --print-expected --tools-root "$root")"
-for k in WORKFLOW-BLOB GATE-BLOB; do
-  want="$(bash "$root/tool/check_staging_authorization.sh" --print-field "G2S-STAGING-$k" --record "$root/config/release/authorization/staging.record" --tools-root "$root" 2>/dev/null)"
-  have="$(printf '%s\n' "$se" | sed -n "s/^G2S-STAGING-$k: //p")"
-  [ -n "$want" ] && [ "$want" = "$have" ]; chk "the staging gate and workflow are byte-identical to what the committed staging record binds ($k)" $?
+pe="$(bash "$realgate" --print-expected --tools-root "$root")"
+shared_ok=1; shared_n=0
+for t in $(printf '%s\n' "$se" | sed -n 's/^G2S-STAGING-TOOL-BLOBS: //p' | tr ',' '\n' | sed 's/=.*//'); do
+  shared_n=$((shared_n + 1)); h="$(git hash-object "$root/$t")"
+  printf '%s\n' "$se" | sed -n 's/^G2S-STAGING-TOOL-BLOBS: //p' | tr ',' '\n' | grep -qxF "$t=$h" || shared_ok=0
+  printf '%s\n' "$pe" | sed -n 's/^G2S-PRODUCTION-TOOL-BLOBS: //p' | tr ',' '\n' | grep -qxF "$t=$h" || shared_ok=0
 done
-# The tools: every one is byte-identical to the committed staging record's binding, except the strict record parser, which the decoupling package changed on purpose
-# (Issue #171): the record's binding of it is the earlier blob, which the record can keep only because the record is WITHDRAWN history; the next staging authorization
-# names the new blob (`--print-expected`).
-want_t="$(bash "$root/tool/check_staging_authorization.sh" --print-field G2S-STAGING-TOOL-BLOBS --record "$root/config/release/authorization/staging.record" --tools-root "$root" 2>/dev/null)"
-have_t="$(printf '%s\n' "$se" | sed -n "s/^G2S-STAGING-TOOL-BLOBS: //p")"
-strip_parser() { printf '%s' "$1" | tr ',' '\n' | grep -v '^tool/check_signing_authorization.sh=' | tr '\n' ','; }
-[ -n "$want_t" ] && [ "$(strip_parser "$want_t")" = "$(strip_parser "$have_t")" ]; chk "every tool of the staging authorization except the strict parser is byte-identical to what the committed staging record binds" $?
-pb_want="$(printf '%s' "$want_t" | tr ',' '\n' | sed -n 's#^tool/check_signing_authorization.sh=##p')"; pb_have="$(printf '%s' "$have_t" | tr ',' '\n' | sed -n 's#^tool/check_signing_authorization.sh=##p')"
-stg_status="$(bash "$root/tool/check_staging_authorization.sh" --print-field G2S-STAGING-STATUS --record "$root/config/release/authorization/staging.record" --tools-root "$root" 2>/dev/null)"
-{ [ "$pb_want" = "$pb_have" ] || { [ "$stg_status" = "WITHDRAWN" ] && [ "$pb_want" = "fe841d2d5eb5b533551f28608e294ca3165f1ac0" ]; }; }; chk "the strict parser's blob differs from the staging record's only as the accounted change of a WITHDRAWN record (bound: $pb_want, now: $pb_have, record $stg_status)" $?
+[ "$shared_n" -ge 9 ] && [ "$shared_ok" -eq 1 ]; chk "every one of the $shared_n tools the staging gate binds is also bound by this gate, each with its current blob (a change of a shared tool invalidates both authorizations)" $?
+# Each gate's binding is computed from the files of the tools root: a changed byte in the staging workflow changes the staging workflow blob and nothing else of either gate's expectation.
+tr_copy="$tmp/tools_changed"; rm -rf "$tr_copy"; mkdir -p "$tr_copy"; cp -a "$root/tool" "$root/.github" "$tr_copy/" 2>/dev/null
+printf '# a changed byte\n' >> "$tr_copy/.github/workflows/ios-staging-delivery.yml"
+se2="$(bash "$root/tool/check_staging_authorization.sh" --print-expected --tools-root "$tr_copy")"
+pe2="$(bash "$tr_copy/tool/check_production_authorization.sh" --print-expected --tools-root "$tr_copy")"
+[ "$(printf '%s\n' "$se2" | sed -n 's/^G2S-STAGING-WORKFLOW-BLOB: //p')" != "$(printf '%s\n' "$se" | sed -n 's/^G2S-STAGING-WORKFLOW-BLOB: //p')" ] \
+  && [ "$(printf '%s\n' "$se2" | sed -n 's/^G2S-STAGING-TOOL-BLOBS: //p')" = "$(printf '%s\n' "$se" | sed -n 's/^G2S-STAGING-TOOL-BLOBS: //p')" ] \
+  && [ "$pe2" = "$pe" ]; chk "the staging binding follows the staging workflow's bytes (a changed byte changes its blob only); the production expectation does not depend on it" $?
 ! grep -F 'check_production_authorization' "$root/tool/check_staging_authorization.sh" "$root/tool/check_signing_authorization.sh" "$root/.github/workflows/ios-staging-delivery.yml" >/dev/null; chk "neither the staging gate, the older production gate nor the staging workflow mention the new gate (it is bound by nothing that runs today)" $?
 [ -f "$root/.github/workflows/ios-production-delivery.yml" ] && [ ! -e "$root/.github/workflows/ios-hosted-signing.yml" ]; chk "the production delivery workflow exists and the legacy hosted-signing workflow is retired (PRD-16)" $?
 [ -x "$root/tool/production_inheritance.py" ]; chk "the production inheritance tool exists (package 2) and is executable" $?
