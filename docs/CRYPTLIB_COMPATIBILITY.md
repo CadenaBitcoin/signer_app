@@ -39,6 +39,10 @@ this page applies to 3.0.0. Compatibility of the source does not establish that 
 
 ## 2. Backend signing-request contract (fact)
 
+*Provenance of this section:* the backend facts were established by a read-only inspection of the deployed backend (code, databases
+and installed versions) carried out by the backend maintainers' side and reported to the Signer side on 2026-12-10. They were
+not re-run by the Signer side, and the detailed report is kept privately.
+
 The Signer reads these fields of the signing requirements the backend returns:
 
 | Part | Fields |
@@ -95,8 +99,10 @@ the same message, so one attestation would decrypt the adaptor signatures of oth
 ## 5. Native interface
 
 Both generations export nine C functions. The names are the same; the parameters of the four functions that take a key index
-differ, so a library of one generation must not be called with the other's signatures. The version guard refuses a library of
+differ, so a library of one generation must not be called with the other's signatures. By its code, the version guard refuses a library of
 another version: `lib_version_c` is compared with `expectedNativeLibVersion` (Dart) and `kExpectedNativeLibVersion` (iOS plugin).
+This was established by reading the code; it has not been exercised at runtime (Issue #205). The repository check
+`tool/check_native_lib_version.sh` compares only the three declared versions with each other, not the committed binary.
 
 | Function | Historical (library 0.2.0, on `development`) | Target (library 3.0.0, PR #199) |
 |---|---|---|
