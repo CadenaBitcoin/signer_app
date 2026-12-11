@@ -1,14 +1,13 @@
 import 'package:bip32/bip32.dart' as bip32;
 import 'package:bip39/bip39.dart' as bip39;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:get/get.dart';
 import 'package:signer/src/ui/controllers/appController.dart';
 
 import '../../../services/bitcoin_wallet_creation.dart';
 import '../../../services/storage_service.dart';
 import '../theme/colors.dart';
-import '../widgets/appTextField.dart';
+import '../widgets/mnemonic_word_field.dart';
 import '../widgets/bottomNavbar.dart';
 import '../widgets/primaryButton.dart';
 
@@ -49,6 +48,16 @@ class _MnemonicScreenState extends State<MnemonicScreen> {
       focusNode.dispose();
     }
     super.dispose();
+  }
+
+  // A word explicitly picked from the suggestions moves focus to the next
+  // field; after the last word, focus is released and the keyboard closes.
+  void _onWordSelected(int index) {
+    if (index < _focusNodes.length - 1) {
+      _focusNodes[index + 1].requestFocus();
+    } else {
+      _focusNodes[index].unfocus();
+    }
   }
 
   Future<void> _verify() async {
@@ -187,22 +196,17 @@ class _MnemonicScreenState extends State<MnemonicScreen> {
                         const SizedBox(width: 8),
                         // Text field
                         Expanded(
-                          child: AppTextField(
+                          // Local BIP39 word suggestions (#154). The field keeps
+                          // the no-space and no-paste restrictions.
+                          child: MnemonicWordField(
+                            key: ValueKey<String>('mnemonic-word-${index + 1}'),
                             controller: _wordControllers[index],
+                            focusNode: _focusNodes[index],
                             hintText: "word ${index + 1}",
-                            enablePaste: false,
-                            inputFormatters: [
-                              // Prevent spaces from being entered
-                              FilteringTextInputFormatter.deny(RegExp(r'\s')),
-                              // Prevent paste operations
-                              NoPasteFormatter(),
-                            ],
-                            onChange: (value) {
-                              // Auto-focus next field when current field is filled
-                              if (value.isNotEmpty && index < 11) {
-                                _focusNodes[index + 1].requestFocus();
-                              }
-                            },
+                            textInputAction: index < 11
+                                ? TextInputAction.next
+                                : TextInputAction.done,
+                            onWordSelected: (_) => _onWordSelected(index),
                           ),
                         ),
                       ],
