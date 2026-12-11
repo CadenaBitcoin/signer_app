@@ -9,11 +9,13 @@
 # (documentation only: nothing reads it as authorization).
 # THE VERSION IS INHERITED from ONE successful Magic build (DEC-33): G2S-STAGING-VERSION is the version of G2S-STAGING-MAGIC-TAG, whose source commit and APK
 # digest are the two lines after it. pubspec.yaml is not edited to communicate the number (it carries the floor of the sequence).
-# AUTHORIZED for ONE delivery: the build is magic/1.0.5+10005006 (cryptlib 3.0.0), and G2S-STAGING-AUTHORIZATION is the CTO's written decision of 2026-12-10 (Issue #54, by
-# CadenaWizard, unedited, naming that tag and accepting the new dlc_wallet framework hash measured by the preflight run 48609339967). The earlier attempts are history
-# (docs/release-records/ios-staging-authorization.md, section 5): 1.0.5+10005002 and 1.0.5+10005005 delivered, 1.0.5+10005004 refused; all three are CONSUMED for
-# staging iOS delivery and are never reused. After the delivery, whatever its outcome, a reviewed pull request sets STATUS back to WITHDRAWN: the version is consumed.
-G2S-STAGING-STATUS: AUTHORIZED
+# WITHDRAWN after the cancelled delivery of 1.0.5+10005006 (PR #217, merge commit 204038757bce50c4af35d8667d20995b0cf06fac, run 48725973451, 2026-12-11): PR #217 was
+# merged before the temporary credentials were provisioned; the authorization gate, the eligibility job and the unsigned archive passed, and the run was cancelled
+# while the sign job waited for its environment approval (the job never started). Nothing was signed or uploaded and no Apple credential was provisioned, read or exposed.
+# The version is CONSUMED (it reached `staging` under an AUTHORIZED record) and is never reused: the version, Magic and AUTHORIZATION/DECISION lines below are the
+# HISTORY of that attempt (docs/release-records/ios-staging-authorization.md, section 5), not a selection. 1.0.5+10005002, 1.0.5+10005004 and 1.0.5+10005005 are
+# consumed as well. A new delivery needs a NEW Magic build, a new written decision that names its tag and a reviewed pull request that replaces these lines.
+G2S-STAGING-STATUS: WITHDRAWN
 G2S-STAGING-OPERATION: sign-verify-and-upload
 G2S-STAGING-VERSION: 1.0.5+10005006
 G2S-STAGING-MAGIC-TAG: magic/1.0.5+10005006

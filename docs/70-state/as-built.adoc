@@ -253,7 +253,7 @@ The version is the one declaration in `pubspec.yaml`, whose build number is the 
 | Authorization | State at this commit | Source
 
 | iOS staging delivery
-| `AUTHORIZED` for the single delivery of `1.0.5+10005006` (Magic build `magic/1.0.5+10005006`, cryptlib 3.0.0, `dlc_wallet` framework `de4bc50b…`; the CTO's decision of 2026-12-10, Issue #54); not yet promoted, not yet delivered. `1.0.5+10005004` and `1.0.5+10005005` are consumed.
+| `WITHDRAWN` (2026-12-11) after the cancelled delivery of `1.0.5+10005006` (PR #217, run `48725973451`: merged before the credentials were provisioned; gate, eligibility and unsigned archive passed; cancelled while `sign` waited; nothing signed or uploaded, no credential provisioned). `1.0.5+10005004`, `1.0.5+10005005` and `1.0.5+10005006` are consumed; the next delivery needs a new Magic build and a new decision.
 | `G2S-STAGING-STATUS` in `config/release/authorization/staging.record`. The live state is that file on the current tip of `development`.
 
 | iOS production signing
@@ -266,7 +266,7 @@ The version is the one declaration in `pubspec.yaml`, whose build number is the 
 
 |===
 
-*Current versus historical.* The staging record exists in two copies that say different things, and only one is the authorization. The **live authorization** is `config/release/authorization/staging.record` on the current tip of `development`: `WITHDRAWN`. The copy carried by the staging promotion commit `d2d847c` says `AUTHORIZED` for `1.0.5+10005005`: it is the **historical authorization** under which that delivery ran, it is not rewritten, and it authorizes nothing now, because the gate also requires the record on the tip of `development` to say `AUTHORIZED`. A reader who finds `AUTHORIZED` on `staging` must not read it as a current authorization.
+*Current versus historical.* The staging record exists in two copies that say different things, and only one is the authorization. The **live authorization** is `config/release/authorization/staging.record` on the current tip of `development`: `WITHDRAWN`. The copy carried by the staging promotion commit `204038757bce` (PR #217, the tip of `staging`) says `AUTHORIZED` for `1.0.5+10005006`, and the copy at `d2d847c` says `AUTHORIZED` for `1.0.5+10005005`: each is the **historical authorization** under which that run started, it is not rewritten, and it authorizes nothing now, because the gate also requires the record on the tip of `development` to say `AUTHORIZED`. A reader who finds `AUTHORIZED` on `staging` must not read it as a current authorization.
 
 The authorization-bound files are those whose blobs the two authorizations name. The gates print the expected values: `tool/check_staging_authorization.sh --print-expected --tools-root .` and `tool/check_signing_authorization.sh --print-expected --tools-root .`. At this commit they are, for staging, the workflow `ios-staging-delivery.yml`, the gate itself and seven tools, and for production, the workflow `ios-hosted-signing.yml`, the gate `check_signing_authorization.sh` and five tools. Step P2 changed the staging workflow and the staging gate (window W1) and refreshed their two blobs in the data file. Step P6 (window W3) changed the staging workflow and the staging gate again, added `tool/magic.py` and `tool/staging_inheritance.py` to the staging tool set (nine tools), and refreshed the three blob lines; the shared parser (`check_signing_authorization.sh`), the other shared tools and everything on the production side are unchanged. The staging authorization was `WITHDRAWN` throughout; both iOS authorizations were verified `WITHDRAWN`, no run was active and the three Apple secrets were absent from the repository and from both environments before the change. The `production.record` binds the workflow, the gate and ten tools only while `AUTHORIZED`; the resting record carries no blob line.
 
@@ -281,8 +281,8 @@ The authorization-bound files are those whose blobs the two authorizations name.
 | `development`
 | The new layout is in force: the data file is the only authorization source, and the gate and workflow read only it. The former Markdown record carries no authorization line.
 
-| `staging` (`6099ff4`)
-| Same tree as `production`. Its `staging.record` says `WITHDRAWN`; a promotion into `staging` with that record is refused at `authorize` (observed: run `46586760136`). Its copy of `production.record` says `AUTHORIZED`: history, not authority.
+| `staging` (`2040387`)
+| The merge of pull request #217 (2026-12-11), the tree of `development` at `50c7b79` (cryptlib 3.0.0). Its `staging.record` says `AUTHORIZED` for `1.0.5+10005006`: history, not authority (that run was cancelled before signing and the version is consumed; the record on `development` is `WITHDRAWN`). Before it, `6099ff4` had the tree of `production` and a `WITHDRAWN` record (refused at `authorize`, run `46586760136`). Its copy of `production.record` says `WITHDRAWN`.
 
 | `production` (`6e05dd7`)
 | The merge of pull request #188, which delivered `1.0.5+10005005` (run `46599712456`). Earlier: the activation (`49fe38e`, #180, refused as designed) and the refused first attempt (`b689a9b`, #183). Its copy of `production.record` says `AUTHORIZED`: history, not authority.

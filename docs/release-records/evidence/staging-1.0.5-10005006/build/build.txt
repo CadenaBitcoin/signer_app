@@ -1,0 +1,3 @@
+build_command=flutter build ipa --release --no-codesign --flavor staging --dart-define-from-file=config/build/staging.json
+archive_tar_sha256=acf55c7f2ee36d75c4e4352db0eadaad211952f61dbf1c2e8344cf5a866c1de2
+archive_tar_size=214138368
