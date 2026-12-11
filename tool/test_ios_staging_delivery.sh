@@ -266,11 +266,15 @@ fi
 if [ "$ver" = "1.0.5+10005006" ]; then
   grep -Fx 'G2S-STAGING-MAGIC-TAG: magic/1.0.5+10005006' "$rec" >/dev/null && grep -Fx 'G2S-STAGING-MAGIC-COMMIT: 9b9d4baccb8f605db6c4d136874cc74c9f2042b2' "$rec" >/dev/null && grep -Fx 'G2S-STAGING-MAGIC-APK-SHA256: 74b85624d252ff41975bff4d5de0893b1bcada7f86ad6d2c29a80b8a252c9c1a' "$rec" >/dev/null; chk "the record names the selected Magic build 1.0.5+10005006 (tag, source commit, APK digest)" $?
   grep -Fx 'G2S-STAGING-DLC-WALLET-SHA256: de4bc50bc8235659f578eb9789f4d23e9e67bb1f01d995566314c670adfcc758' "$rec" >/dev/null && grep -F 'de4bc50bc8235659f578eb9789f4d23e9e67bb1f01d995566314c670adfcc758' "$root/docs/release-records/evidence/staging-1.0.5-10005006/preflight/dlc-wallet-preflight.txt" >/dev/null; chk "the framework line of 1.0.5+10005006 is the cryptlib 3.0.0 value measured by the preflight run 48609339967, whose evidence is in the repository" $?
-  (cd "$root/docs/release-records/evidence/staging-1.0.5-10005006" && sha256sum -c SHA256SUMS.evidence.txt >/dev/null 2>&1); chk "the pre-authorization evidence of 1.0.5+10005006 (preflight and eligibility) matches its checksums" $?
+  (cd "$root/docs/release-records/evidence/staging-1.0.5-10005006" && sha256sum -c SHA256SUMS.evidence.txt >/dev/null 2>&1); chk "the evidence of 1.0.5+10005006 (preflight, eligibility and the cancelled run's eligibility and unsigned archive) matches its checksums" $?
   if [ "$st" = "AUTHORIZED" ]; then
     [ "$(grep -cE '^G2S-STAGING-DECISION-S[1-4]: Decided by CadenaWizard on 2026-12-10$' "$rec")" -eq 4 ] && grep -Fx 'G2S-STAGING-AUTHORIZATION: https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-7597155133' "$rec" >/dev/null; chk "AUTHORIZED for 1.0.5+10005006 by the CTO's decision of 2026-12-10 (Issue #54, comment 7597155133) and no other" $?
   else
-    ok "the record is WITHDRAWN: the build is only named, nothing is authorized"
+    # promoted by PR #217 and cancelled before signing (run 48725973451): consumed, named only as the history of a WITHDRAWN record
+    [ "$(grep -cE '^G2S-STAGING-DECISION-S[1-4]: Decided by CadenaWizard on 2026-12-10$' "$rec")" -eq 4 ] && grep -Fx 'G2S-STAGING-AUTHORIZATION: https://github.com/CadenaBitcoin/signer_app/issues/54#issuecomment-7597155133' "$rec" >/dev/null; chk "history: the withdrawn record of 1.0.5+10005006 keeps its decision of 2026-12-10 (comment 7597155133)" $?
+    ev="$root/docs/release-records/evidence/staging-1.0.5-10005006"
+    grep -Fx 'promoted_commit=204038757bce50c4af35d8667d20995b0cf06fac' "$ev/inheritance/inheritance.txt" >/dev/null && grep -Fx 'eligible=yes' "$ev/inheritance/inheritance.txt" >/dev/null && grep -Fx 'promotion_commit=204038757bce50c4af35d8667d20995b0cf06fac' "$ev/build/source.txt" >/dev/null && [ ! -e "$ev/delivery" ]; chk "1.0.5+10005006 is consumed: the evidence of the cancelled run 48725973451 (eligibility and unsigned archive of 2040387, no delivery evidence) is in the repository" $?
+    grep -F '| 5 | `1.0.5+10005006`' "$root/docs/release-records/ios-staging-authorization.md" | grep -F '48725973451' | grep -F 'consumed' >/dev/null; chk "the delivery history records the cancelled attempt of 1.0.5+10005006 as consumed" $?
   fi
 fi
 adoc="$root/docs/release-records/staging-delivery-1.0.5-10005002.adoc"

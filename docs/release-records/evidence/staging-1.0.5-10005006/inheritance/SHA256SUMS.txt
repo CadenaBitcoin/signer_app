@@ -1,0 +1,3 @@
+74b85624d252ff41975bff4d5de0893b1bcada7f86ad6d2c29a80b8a252c9c1a  cadena-signer-staging-1.0.5-10005006.apk
+ddb6db2e8aee0e6259b3bae2c00920f84d584584e6c19d7d0ed387bb35e67814  cadena-signer-staging-1.0.5-10005006.manifest.json
+1d8646ce6d6e92fbfc25da376aa025515227724968e2c3e6032b2aa5a5ce1efe  cadena-signer-staging-1.0.5-10005006.evidence.txt

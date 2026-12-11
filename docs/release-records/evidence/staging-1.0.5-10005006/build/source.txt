@@ -1,0 +1,7 @@
+promotion_commit=204038757bce50c4af35d8667d20995b0cf06fac
+tree=972a48d329c6ecc772dc7e8b61368a9fb3da7032
+pubspec_version=1.0.5+10005002
+inherited_version=1.0.5+10005006
+workflow_ref=refs/heads/staging
+run=https://github.com/CadenaBitcoin/signer_app/actions/runs/48725973451 (attempt 1)
+runner_pubspec_version=1.0.5+10005006

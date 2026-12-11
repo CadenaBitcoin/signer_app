@@ -1,5 +1,6 @@
-Evidence gathered BEFORE the authorization of the staging iOS delivery of 1.0.5+10005006 (Issue #54; cryptlib 3.0.0, Issue #35). Nothing here is a delivery.
-The delivery run, when it happens, adds its own build/, inheritance/ and delivery/ evidence next to these directories.
+Evidence of the staging iOS delivery attempt of 1.0.5+10005006 (Issue #54; cryptlib 3.0.0, Issue #35). The attempt was CANCELLED before signing (run 48725973451):
+nothing was signed or uploaded, no Apple credential was provisioned, and the version is consumed (docs/release-records/ios-staging-authorization.md, section 5, row 5).
+preflight/ and eligibility/ were gathered BEFORE the authorization; build/ and inheritance/ come from the cancelled delivery run. There is no delivery/ directory: the sign job never started.
 
 preflight/   the text evidence artifact of the credential-free iOS staging archive preflight, copied unchanged (SHA256SUMS.txt is the artifact's own; `sha256sum -c SHA256SUMS.txt` in preflight/).
              Run https://github.com/CadenaBitcoin/signer_app/actions/runs/48609339967 (attempt 1, workflow_dispatch, development at 9b9d4baccb8f605db6c4d136874cc74c9f2042b2, 2026-12-10).
@@ -14,3 +15,13 @@ ios-staging-preflight-evidence_48609339967-1 | 4944 | 2026-12-10T17:57:33Z | 202
 magic-handover (Magic run 48618073055) | 50901363 | 2026-12-10T18:46:02Z | 2026-12-13T18:45:58Z | 605bdfff5d0fbc7e6ac18be367b2a3b79cdc1aacddb8a54a608081215ec9648f   (not copied)
 Magic release assets (persistent, GitHub pre-release magic/1.0.5+10005006, published 2026-12-10T18:46:28Z): the APK (not copied here: SHA-256 below), the manifest, the evidence and SHA256SUMS.txt.
 apk sha256 74b85624d252ff41975bff4d5de0893b1bcada7f86ad6d2c29a80b8a252c9c1a (99406305 bytes)
+
+Delivery run https://github.com/CadenaBitcoin/signer_app/actions/runs/48725973451 (attempt 1, push of PR #217 to staging at 204038757bce50c4af35d8667d20995b0cf06fac, 2026-12-11), conclusion "cancelled":
+  authorization gate success; eligibility success; unsigned archive success; sign cancelled while waiting for the environment approval (no runner, no step).
+inheritance/ the job's inheritance evidence artifact, copied unchanged (SHA256SUMS.txt is the artifact's own; it lists the APK, which is not copied: its digest is below).
+build/       the unsigned-archive evidence files, as for 1.0.5+10005005 (the artifact's build-ipa.log and its own SHA256SUMS.txt are not copied; their digests are in the artifact).
+GitHub artifacts of the delivery run, as reported by the GitHub API on 2026-12-11:
+name | bytes | expires (UTC) | sha256 reported by GitHub
+ios-staging-inheritance_48725973451-1 | 3917 | 2027-01-10T06:09:02Z | 4e080bea13f1e6f36b9898574c36ff12e85d8ddc42a60e3dee4b21ff28892b47
+ios-staging-build-evidence_48725973451-1 | 5320 | 2027-01-10T06:11:29Z | 790811b9fc8568caaa704fb5575e9eadc5a14768b83ecd22b6ff3cd8d5c9d72c
+ios-staging-unsigned-archive_48725973451-1 | 68399250 | 2026-12-12T06:11:23Z | 69be5612a72aa614d33980de861eb68e94a270fce00057f4e7b9f0ce466041a1   (the unsigned archive; one-day artifact, not retained)

@@ -1,0 +1,18 @@
+environment_check_snapshots=3
+environment_check=staging-url-present-other-absent
+native_lib_sha256.arm64-v8a=b52cec93b19ad49d1618f97686d6b66b1e6fefa5914106aabbf2a1bf5a02d378
+native_lib_sha256.armeabi-v7a=7a802be0dd7e8dbc20b5ecf88744a6417e809eb368478627ec4a2eb22bf051cd
+native_lib_sha256.x86_64=d353a46c7a8f8652bb96a8450d1b19232fd888c49cfddd8125c487307b2635b6
+artifact_kind=apk
+artifact_file=selected.apk
+artifact_sha256=74b85624d252ff41975bff4d5de0893b1bcada7f86ad6d2c29a80b8a252c9c1a
+artifact_bytes=99406305
+environment=staging
+application_id=com.cadenabitcoin.mobile.signer.staging
+display_name=Cadena Signer STAGING
+version_name=1.0.5
+version_code=10005006
+signing=debug
+signer_dn=C=US, O=Android, CN=Android Debug
+signer_cert_sha256=19c2663f1ddc08fe3ac14bb03be1ff4bb8f68aede30f998e372f2fbfb486acb6
+distributable=no

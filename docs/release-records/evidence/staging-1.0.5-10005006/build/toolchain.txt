@@ -1,0 +1,8 @@
+runner_image=macos15 20261130.0572.1
+runner_arch=arm64
+macos=15.8.2 (24H232)
+xcode=26.3 (17C529)
+iphoneos_sdk=26.2
+flutter=3.35.3 (revision a402d9a437)
+dart=3.9.2
+cocoapods=1.17.0
