@@ -553,6 +553,7 @@ investigation report and approval before any code changes.
   production gate (`tool/build_manifest.py gate --channel production`) still requires the number
   to be above the published floor of the platform and the Android ID to be the published one.
   Staging and production share one number sequence because they share one source.
+  *Update 2026-12-02 (production delivery closeout):* the implemented gate is **not platform-scoped**; it compares the number with the floors of all platforms. Since the iOS record `10005005` it therefore refuses an Android release at or below that number. This is an open defect against this rule ([outstanding requirements](70-state/outstanding-requirements.adoc)).
 - **Hotfixes** use the same path: a pull request with an advance. Gaps are acceptable, so no
   waiting or renumbering is needed.
 - Android and iOS numbers are the same today; a platform-specific number remains permitted by

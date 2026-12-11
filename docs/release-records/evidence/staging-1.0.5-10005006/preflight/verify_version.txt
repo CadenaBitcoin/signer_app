@@ -1,0 +1,33 @@
+PASS  pubspec version '1.0.5+10005002' is MAJOR.MINOR.PATCH+BUILD
+PASS  build number 10005002 is within the Android versionCode range
+PASS  Android and iOS read the same name '1.0.5' and build '10005002' (no coercion)
+PASS  Android versionCode = flutter.versionCode
+PASS  Android versionName = flutter.versionName
+PASS  no other Android version, suffix or ABI-split configuration
+PASS  Android declares exactly the flavors production and staging
+PASS  Android has the single flavor dimension 'environment'
+PASS  Android applicationId com.cadenabitcoin.mobile.signer is set once, in defaultConfig (the production identity, the published Google Play package)
+PASS  Android namespace com.app.cadenabitcoin unchanged (a source package, not the application ID)
+PASS  Android staging application ID = com.cadenabitcoin.mobile.signer.staging (suffix only in the staging flavor)
+PASS  Android launcher labels: production 'Cadena Bitcoin', staging 'Cadena Signer STAGING'
+PASS  Android manifest label comes from the flavor (${appLabel})
+PASS  iOS CFBundleShortVersionString = $(FLUTTER_BUILD_NAME)
+PASS  iOS CFBundleVersion = $(FLUTTER_BUILD_NUMBER)
+PASS  iOS app target: CURRENT_PROJECT_VERSION = $(FLUTTER_BUILD_NUMBER) in all 6 configurations
+PASS  iOS app target takes its bundle identifier only from the flavor xcconfig
+PASS  iOS has the six flavored configurations and no unflavored one
+PASS  iOS app target defines no MARKETING_VERSION
+PASS  iOS identities: production com.app.cadenabitcoin 'Cadena Bitcoin'; staging com.app.cadenabitcoin.staging 'Cadena Signer STAGING'
+PASS  iOS CFBundleDisplayName = $(APP_DISPLAY_NAME)
+PASS  iOS schemes: exactly production and staging, each using only its own configurations
+PASS  iOS Podfile maps the six flavored configurations
+PASS  ios/Podfile.lock records the checksum of the current ios/Podfile
+PASS  no version override in tracked iOS xcconfig files
+PASS  no workflow overrides the version (--build-name/--build-number)
+PASS  launcher icons: each flavor has its own Android and iOS icon set, selected by the flavor alone (no src/main fallback, no project-level override); staging differs from production
+
+Product version : 1.0.5
+Build number    : 10005002
+Android         : versionName=1.0.5 versionCode=10005002
+iOS             : CFBundleShortVersionString=1.0.5 CFBundleVersion=10005002
+RESULT: OK

@@ -1,0 +1,76 @@
+[[Cadena:CompanyPresentation:EN]]
+= *Présentation de l'entreprise* - _Cadena_
+
+Périmètre:: Cadena Bitcoin S.A. de C.V. et ses produits et services fondés sur Bitcoin.
+
+Statut:: Projet de document soumis à validation interne de l'entreprise. Les informations relatives à l'immatriculation doivent être vérifiées au regard des documents officiels de la société avant toute soumission.
+
+== Identité de l'entreprise
+
+[cols="1,2",options="header"]
+|===
+|Caractéristique |Valeur
+|Dénomination sociale |Cadena Bitcoin S.A. de C.V.
+|Nom commercial |Cadena Bitcoin
+|Juridiction |El Salvador (à confirmer au regard de l'extrait officiel d'immatriculation de la société)
+|Siège social |À FOURNIR : adresse exacte figurant dans les documents officiels de la société
+|Numéro d'immatriculation de la société |À FOURNIR : identifiant officiel d'immatriculation de la société, sous réserve d'autorisation de publication
+|Site web public |https://cadenabitcoin.com/
+|===
+
+Cadena Bitcoin S.A. de C.V. est la société responsable de la plateforme de mise en relation Cadena Bitcoin et de son application mobile de signature associée. Ses activités concernent les accords financiers de pair à pair fondés sur Bitcoin ainsi que l'infrastructure logicielle nécessaire à leur coordination et à leur autorisation.
+
+== Identification réglementaire
+
+Dans ses supports de communication publics, Cadena Bitcoin se présente comme un prestataire de services Bitcoin (Bitcoin Service Provider, BSP) enregistré au Salvador. La description actuelle de l'application sur l'App Store indique la référence d'enregistrement `689a87a19c3ab49e3173656c` auprès de la Banque centrale de réserve du Salvador.
+
+La référence exacte d'enregistrement, le statut actuel et le périmètre de cet enregistrement doivent être confirmés au regard des documents officiels d'immatriculation de la société et du registre des BSP avant toute utilisation du présent document dans le cadre d'une démarche réglementaire. Cette déclaration ne constitue pas une affirmation d'autorisation à fournir des services réglementés dans une autre juridiction.
+
+== Principales activités commerciales
+
+Les principales activités de la société comprennent le développement et l'exploitation d'une plateforme mettant en relation des parties souhaitant conclure des contrats financiers fondés sur Bitcoin, la coordination des données transactionnelles liées à ces contrats, ainsi que le développement des logiciels de signature et de l'infrastructure de services associés.
+
+La plateforme prend en charge des accords fondés sur des contrats de type Discreet Log Contract (DLC), notamment des opérations de prêt et d'emprunt de bitcoins de pair à pair. Ces contrats utilisent les conditions d'exécution des transactions Bitcoin et des signatures cryptographiques afin de déterminer les modalités de règlement convenues.
+
+La société ne présente pas sa plateforme comme une plateforme d'échange de cryptomonnaies à usage général ni comme un prestataire de traitement des paiements en monnaie fiduciaire. Son modèle de produit actuel repose sur Bitcoin, et non sur l'émission de jetons propriétaires.
+
+== Produits et services
+
+[cols="1,3",options="header"]
+|===
+|Produit ou service |Finalité
+|Plateforme de mise en relation Cadena Bitcoin |Recherche de contreparties et coordination de contrats financiers fondés sur Bitcoin.
+|Application mobile Cadena Bitcoin |Initialisation locale du portefeuille, gestion des clés cryptographiques et signature des transactions Bitcoin et des données associées aux DLC.
+|Services backend associés |Gestion des comptes, coordination de la plateforme de mise en relation, préparation des transactions et prise en charge du cycle de vie des contrats.
+|===
+
+La société assure la maintenance de l'application mobile pour iOS et Android. Le produit faisant l'objet de la déclaration auprès de l'ANSSI est la version de production de l'application iOS, distribuée sous le nom commercial Cadena Bitcoin et identifiée par l'identifiant de bundle `com.app.cadenabitcoin`.
+
+== Modèle d'activité non dépositaire
+
+Le modèle opérationnel de la société repose sur la séparation entre la coordination du service et le contrôle des clés de signature des utilisateurs. L'application mobile effectue localement les opérations utilisant les clés privées. Le backend assure la coordination du service et des informations transactionnelles sans nécessiter la conservation des clés privées des utilisateurs.
+
+Les utilisateurs autorisent les opérations cryptographiques nécessaires à leur participation aux contrats. Les bitcoins engagés dans des contrats financés restent soumis aux conditions de dépense convenues et inscrites dans la blockchain Bitcoin. Ce modèle n'élimine pas les risques de marché, de contrepartie, liés aux oracles, aux logiciels ou aux opérations.
+
+== Développement technologique et responsabilités opérationnelles
+
+La société est responsable du développement et de la maintenance de la plateforme Cadena Bitcoin, notamment de son application mobile et de l'infrastructure backend associée. Ses responsabilités en matière de développement comprennent l'architecture logicielle, l'intégration des mécanismes cryptographiques, les modifications ayant une incidence sur la sécurité, la gestion des versions et la documentation technique.
+
+Les représentants de la société chargés des affaires administratives assurent la gestion des documents officiels de l'entreprise et de la correspondance réglementaire. Les représentants techniques fournissent les informations relatives aux produits et aux mécanismes cryptographiques nécessaires aux évaluations techniques. Les noms et les coordonnées personnelles des représentants désignés sont communiqués séparément au moyen du formulaire réglementaire approprié, plutôt que publiés dans le présent document.
+
+== Présence sur le marché et coordonnées
+
+Cadena Bitcoin met ses services à disposition par l'intermédiaire de son site web public et de son application mobile, sous réserve des conditions d'éligibilité, des restrictions territoriales et des exigences de distribution applicables. La société ne revendique aucune autorisation réglementaire mondiale sans restriction.
+
+* Site web de l'entreprise : https://cadenabitcoin.com/
+* Page de présentation du produit : https://cadenabitcoin.com/signerapp/
+* Dépôt public de code source : https://github.com/CadenaBitcoin/signer_app
+* Registre des prestataires de services Bitcoin (BSP) : https://registrobitcoin.bcr.gob.sv/web/proveedores-registrados
+* Contact pour la correspondance de l'entreprise : À FOURNIR si nécessaire, en utilisant des coordonnées professionnelles publiques approuvées par la société.
+
+== Références
+
+* Site web public de Cadena Bitcoin : https://cadenabitcoin.com/
+* Description actuelle du produit Cadena Bitcoin sur l'App Store, telle que communiquée par l'exploitant le 1er décembre 2026.
+* Extrait officiel d'immatriculation de la société et justificatif d'enregistrement en tant que BSP : à obtenir et à vérifier séparément.
+* Documents complémentaires : Cadena Bitcoin — Brochure commerciale ; Cadena Bitcoin — Fiche technique du produit.

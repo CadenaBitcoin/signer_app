@@ -4,10 +4,21 @@ Instructions for Claude Code working in this repository. They describe the
 **currently established** policy and setup. Where something is not yet decided
 it says so — do not fill gaps with guesses; ask the human.
 
+**Before starting any task, read `DEVELOPMENT_METHODOLOGY.adoc`** (repository root): how work is
+investigated, reviewed, reported and handed over between people and assistants. It complements this
+file, `GOVERNANCE.md` and `CONTRIBUTING.md` and overrides none of them.
+The line below imports it into every Claude Code session:
+
+@DEVELOPMENT_METHODOLOGY.adoc
+
 Longer workflow detail: `docs/AI_DEVELOPMENT_WORKFLOW.md`.
 Transport/logging security rules: `docs/SECURITY_BOUNDARY.md`.
 Branch model, authority levels and contribution rules: `GOVERNANCE.md`,
 `CONTRIBUTING.md`.
+
+**Continuing the deployment work (Issues #171, #54)? Read `docs/70-state/deployment-continuation.adoc`
+first**: the target architecture, the current baseline, the Android implementation sequence, the open
+decisions and the next task. Implement a step only when the CTO assigns it.
 
 **Newly initialized assistant: start with the documentation, not with guesses.** For anything
 about builds, versions, authorization, signing, delivery or promotion, read in this order:
@@ -16,7 +27,9 @@ about builds, versions, authorization, signing, delivery or promotion, read in t
 `docs/70-state/production-baseline.adoc` (the production gap overview) and
 `docs/70-state/outstanding-requirements.adoc` (open decisions and blockers), and the
 normative specification `docs/release-process/index.adoc`. The durable record of the last
-staging delivery is `docs/release-records/staging-delivery-1.0.5-10005005.adoc`. Where
+staging delivery is `docs/release-records/staging-delivery-1.0.5-10005005.adoc`; of the last
+production delivery, `docs/release-records/production-delivery-1.0.5-10005005.adoc`. **To prepare or
+close out a production delivery, follow `docs/60-operations/production-first-delivery.adoc`.** Where
 documents differ, the specification governs what is required and the as-built overview
 governs what the repository does today. The specification and the state pages are
 maintained; this file only summarizes policy and never overrides them.
@@ -32,8 +45,9 @@ maintained; this file only summarizes policy and never overrides them.
 - **Backend interaction**: HTTPS only, through `DataService`
   (`lib/services/dataService/`) and the endpoint wrappers in `ApiService`.
   Authentication is a backend-issued JWT; see `docs/SECURITY_BOUNDARY.md`.
-- **Native code**: a Rust crypto library (`dlcplazacryptlib`, source in
-  `flutter_plugin/src`, `flutter_plugin/Cargo.toml`) is reached through FFI by the
+- **Native code**: a Rust crypto library (`dlccryptlib`, source in
+  `flutter_plugin/cryptlib-core`), through its C-interface wrapper crate (`dlcplazacryptlib`,
+  source in `flutter_plugin/src`, `flutter_plugin/Cargo.toml`), is reached through FFI by the
   local Flutter plugin `dlc_wallet` (`flutter_plugin/flutter_plugin`, a path
   dependency in the root `pubspec.yaml`). Prebuilt binaries (`.so` under
   `jniLibs/`, `.a` under `ios/Classes/`) are committed.
@@ -45,16 +59,23 @@ maintained; this file only summarizes policy and never overrides them.
   release branch). Promotion is forward only; no application logic is developed
   independently on `staging` or `production`.
 - `development` is the **active integration and GitHub default branch**. `staging`
-  is a protected promotion branch. `main` is legacy and is not an integration
-  target. `production` exists and is protected; it was created at the adopted
+  is a protected promotion branch. There is no `main` branch: the legacy one was
+  retired in December 2026 (`docs/BRANCH_MANAGEMENT.md`, Section 6). `production`
+  exists and is protected; it was created at the adopted
   initial baseline `7b63c97` (Issue #68), the best-supported historical commit and not
   an exact reconstruction of the published application, and it changes only by
   promotion pull requests from `staging`.
+- **Judge the branches by content, not by commit counts.** Every promotion creates a
+  merge commit on its target, so `staging` and `production` always show commits that
+  `development` lacks; that is expected. `tool/check_branch_progression.sh [--fetch]`
+  (read-only) states whether `production` ⊆ `staging` ⊆ `development` by content and how
+  many files each stage lags behind. Run it before and after a promotion or a large
+  merge, and report its output instead of ahead/behind counts.
 - Every issue starts from `development` (`git switch development &&
   git pull --ff-only`, confirm clean, then branch). Branch name:
   `issue/<N>-<short-name>` (older branches use other spellings).
 - Issue branches enter the integration branch **by pull request**. Never commit
-  directly to `development`, `staging`, `production` or `main`.
+  directly to `development`, `staging` or `production`.
 - PRs reference their issue with `Implements #N`, not automatic closing keywords
   (`fixes #N`, `closes #N`); a maintainer closes the issue explicitly.
 - Protected-branch review and merge authority belongs to the

@@ -1,0 +1,4 @@
+CFBundleIdentifier=com.app.cadenabitcoin
+CFBundleShortVersionString=1.0.5
+CFBundleVersion=10005005
+CFBundleDisplayName=Cadena Bitcoin

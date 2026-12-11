@@ -161,6 +161,64 @@ expect_refused "refused: a stale gate blob" "G2S-STAGING-GATE-BLOB is"
 reset_env; HEAD_REC="$(printf '%s\n' "$r" | sed 's/^G2S-STAGING-TOOL-BLOBS: .*/G2S-STAGING-TOOL-BLOBS: tool\/verify_ipa.py=0000000000000000000000000000000000000000/')"; DEV_REC="$HEAD_REC"; scenario "$tmp/s3"; authorized
 expect_refused "refused: stale tool blobs" "G2S-STAGING-TOOL-BLOBS is"
 
+echo "== the authorization lifecycle: the record's status against the implementation binding (Issue #204)"
+# What the gate decides is two independent things: the record's STATUS (is anything authorized) and whether the blobs the record binds are the files of this checkout
+# (was THIS implementation authorized). Authorization restricts executing a release, not developing its implementation (DEC-21): a record that binds an earlier
+# implementation is not wrong, it simply authorizes nothing now. The four combinations, each with a synthetic record, through the real gate:
+#   WITHDRAWN   matching     refused (the status)
+#   WITHDRAWN   mismatching  refused (the status, and the binding)
+#   AUTHORIZED  mismatching  refused (the binding only)
+#   AUTHORIZED  matching     potentially accepted, subject to every remaining condition
+# The assertions name the reason of each refusal, so a refusal for another reason does not pass, and the reasons that must be absent are asserted absent.
+mismatched() { # [KEY...]: the record on stdin with the named blob lines (default: all three) changed by one character, so they no longer name this checkout's files
+  awk -v keys=" ${*:-WORKFLOW-BLOB GATE-BLOB TOOL-BLOBS} " '
+    function flip(h) { return (substr(h, 1, 1) == "f" ? "0" : "f") substr(h, 2) }
+    match($0, /^G2S-STAGING-(WORKFLOW-BLOB|GATE-BLOB|TOOL-BLOBS): /) {
+      k = substr($0, 13, RLENGTH - 14)
+      if (index(keys, " " k " ") == 0) { print; next }
+      if (k == "TOOL-BLOBS") { i = index($0, "=") } else { i = RLENGTH }   # TOOL-BLOBS: the hash of the first tool; the others: the whole value
+      print substr($0, 1, i) flip(substr($0, i + 1)); next }
+    { print }'
+}
+has() { printf '%s\n' "$OUT" | grep -F -- "$1" >/dev/null; }
+no_authorization_printed() { ! printf '%s\n' "$OUT" | grep -E '^AUTHORIZED: ' >/dev/null; }
+life() { # STATUS BINDING [DEV_STATUS [KEYS]]: run the gate on a synthetic record; OUT and RC hold the result
+  local rec; rec="$(record "STATUS=$1")"
+  # shellcheck disable=SC2086
+  [ "$2" = matching ] || rec="$(printf '%s\n' "$rec" | mismatched ${4:-})"
+  reset_env; HEAD_REC="$rec"; DEV_REC="$rec"
+  [ -z "${3:-}" ] || DEV_REC="$(record "STATUS=$3")"
+  scenario "$tmp/life"; authorized
+}
+BLOBREASON='NOT AUTHORIZED: G2S-STAGING-(WORKFLOW-BLOB|GATE-BLOB|TOOL-BLOBS) is'
+STATUSREASON="NOT AUTHORIZED: G2S-STAGING-STATUS is"
+life WITHDRAWN matching
+expect_refused "WITHDRAWN + matching binding: refused, for the status" "G2S-STAGING-STATUS is 'WITHDRAWN'"
+! printf '%s\n' "$OUT" | grep -E "$BLOBREASON" >/dev/null; chk "WITHDRAWN + matching binding: no blob is reported as stale (the binding is not the reason)" $?
+no_authorization_printed; chk "WITHDRAWN + matching binding: no authorization is printed" $?
+life WITHDRAWN mismatching
+expect_refused "WITHDRAWN + mismatching binding: refused, for the status" "G2S-STAGING-STATUS is 'WITHDRAWN'"
+has "G2S-STAGING-WORKFLOW-BLOB is" && has "G2S-STAGING-GATE-BLOB is" && has "G2S-STAGING-TOOL-BLOBS is"; chk "WITHDRAWN + mismatching binding: the stale binding is reported as well (the withdrawal does not depend on it)" $?
+no_authorization_printed; chk "WITHDRAWN + mismatching binding: no authorization is printed" $?
+life AUTHORIZED mismatching
+expect_refused "AUTHORIZED + mismatching binding: refused, for the binding" "$BLOBREASON"
+has "G2S-STAGING-WORKFLOW-BLOB is" && has "G2S-STAGING-GATE-BLOB is" && has "G2S-STAGING-TOOL-BLOBS is"; chk "AUTHORIZED + mismatching binding: the workflow, the gate and the tools are each reported" $?
+! printf '%s\n' "$OUT" | grep -E "$STATUSREASON" >/dev/null; chk "AUTHORIZED + mismatching binding: the status is not the reason (it is AUTHORIZED)" $?
+no_authorization_printed; chk "AUTHORIZED + mismatching binding: no authorization is printed" $?
+for k in WORKFLOW-BLOB GATE-BLOB TOOL-BLOBS; do
+  life AUTHORIZED mismatching "" "$k"
+  expect_refused "AUTHORIZED, only the $k changed by one character: refused for that binding" "G2S-STAGING-$k is"
+  [ "$(printf '%s\n' "$OUT" | grep -cE "$BLOBREASON")" -eq 1 ]; chk "AUTHORIZED, only the $k changed: that is the only binding reported (each binding is enforced on its own)" $?
+done
+life AUTHORIZED matching
+[ "$RC" -eq 0 ]; chk "AUTHORIZED + matching binding: accepted when every remaining condition holds" $? "$OUT"
+has "ok: G2S-STAGING-STATUS = AUTHORIZED" && has "ok: G2S-STAGING-WORKFLOW-BLOB" && has "ok: G2S-STAGING-GATE-BLOB" && has "ok: G2S-STAGING-TOOL-BLOBS"; chk "AUTHORIZED + matching binding: the status and the three bindings are each reported as accepted" $?
+life AUTHORIZED matching WITHDRAWN
+expect_refused "AUTHORIZED + matching binding is not enough: refused when development has withdrawn the authorization" "development says 'WITHDRAWN'"
+! printf '%s\n' "$OUT" | grep -E "$BLOBREASON" >/dev/null; chk "...and then the binding is not the reason" $?
+reset_env; HEAD_REC="$(record)"; DEV_REC="$HEAD_REC"; NEWER=1; scenario "$tmp/life"; authorized
+expect_refused "AUTHORIZED + matching binding is not enough: refused when the commit is no longer the tip of staging" "not the current tip of staging"
+
 echo "== what a reader of the record sees (the parser of the production gate)"
 reset_env; HEAD_REC="$(printf '%s\n' "$r" | sed 's/^G2S-STAGING-STATUS: AUTHORIZED$/G2S-STAGING-STATUS: WITHDRAWN\n\n```\nG2S-STAGING-STATUS: AUTHORIZED\n```/')"; DEV_REC="$r"; scenario "$tmp/s4"; authorized
 expect_refused "a line inside a fenced code block does not authorize" "G2S-STAGING-STATUS is 'WITHDRAWN'"
@@ -317,6 +375,188 @@ n_ok=0; for k in $KEYS; do bash "$gate" --print-field "G2S-STAGING-$k" --record 
 bash "$gate" --print-field G2S-STAGING-STATUS --record "$NARR" --tools-root "$root" >/dev/null 2>&1; [ $? -eq 1 ]; chk "STATIC: the former Markdown record carries no status line for the parser (it cannot act as a record)" $?
 [ "$(grep -cE '^G2S-STAGING-' "$NARR")" -eq 0 ]; chk "STATIC: the former Markdown record carries no authorization line at column 0 at all" $?
 ! grep -vE '^[[:space:]]*#' "$gate" | grep -F 'docs/release-records' >/dev/null; chk "STATIC: no executable line of the gate names the former record path (no fallback)" $?
+
+echo "== the committed record and the evidence of the delivery it represents (Issue #204)"
+# This replaces the former requirement that the CURRENT workflow, gate and tools stay byte-identical to what the committed record binds. That requirement made the
+# history of one delivery a permanent constraint on the implementation: after the delivery the record is WITHDRAWN, binds the implementation that delivery ran, and is
+# not rewritten, while the implementation is changed through governed development (DEC-21). What can be checked about history is the record against the evidence of the
+# delivery it represents, and that does not depend on the current implementation at all.
+#
+# The check, history_check RECORD EVIDENCE_ROOT [TOOLS_ROOT]:
+#   PASS               the evidence of the delivery of the record's version exists and holds the same three blob lines as the record, and both are well-formed
+#   FAIL               that evidence exists and holds other blob lines
+#   FAIL (malformed)   that evidence exists but cannot be used: it, or a directory on its path, is a symbolic link, is of the wrong kind, cannot be examined or read, or is
+#                      empty or malformed (a line missing or repeated, a version that is not the record's, a blob value that is not a well-formed blob identity); or the
+#                      record names no version or holds a malformed blob value. Two EQUAL but malformed values are not a PASS.
+#   NOT APPLICABLE     the delivery evidence (delivery/source.txt) for the record's version is genuinely ABSENT: the path does not exist in a directory that could be
+#                      examined. The record then represents no completed delivery with evidence, so nothing is compared. This never fails: a withdrawal needs no
+#                      evidence, and no close-out requirement is created by this check. Only absence is NOT APPLICABLE; anything that exists or cannot be examined is not.
+# Equal blob lines establish that the record and the evidence are CONSISTENT with each other. They do not establish authenticity or provenance: those rest on the Git
+# history of both files, on repository governance (review and branch rules) and on the release evidence mechanisms (the evidence checksums and the retained run records).
+# Nothing here names a version: the evidence set is derived from the record's own G2S-STAGING-VERSION, so a later authorization, delivery or withdrawal needs no edit.
+# The check reads the record and the evidence only. TOOLS_ROOT (default: this checkout) is needed for nothing but the strict record parser; the result does not depend on it.
+#
+# The shape of a blob identity is the gate's own (its RE_SHA for the workflow and the gate, the "tool/<name>=<40 hex>" list of --print-expected for the tools); the gate
+# is a script, not a library, so the two patterns are repeated here and a check below requires that what the gate prints satisfies them.
+RE_BLOB='^[0-9a-f]{40}$'
+RE_TOOLS='^tool/[A-Za-z0-9_.-]+=[0-9a-f]{40}(,tool/[A-Za-z0-9_.-]+=[0-9a-f]{40})*$'
+evpath() { # EVIDENCE_ROOT COMPONENT... -> "ABSENT" (the path genuinely does not exist), "FILE" (a regular, readable file) or "BAD: <why>" (anything else, including: cannot be examined)
+  python3 -I - "$@" <<'PY'
+import os, stat, sys
+root, parts = sys.argv[1], sys.argv[2:]
+def bad(why): print("BAD: " + why); sys.exit(0)
+try:
+    if not stat.S_ISDIR(os.stat(root).st_mode): bad("the evidence root is not a directory")
+except FileNotFoundError:
+    print("ABSENT"); sys.exit(0)
+except OSError as e:
+    bad("the evidence root cannot be examined (%s)" % e.strerror)
+cur = root
+for i, name in enumerate(parts):
+    cur = os.path.join(cur, name); rel = "/".join(parts[:i + 1]); last = i == len(parts) - 1
+    try:
+        st = os.lstat(cur)
+    except FileNotFoundError:
+        print("ABSENT"); sys.exit(0)          # a real directory was examined and has no such entry: genuinely absent
+    except OSError as e:
+        bad("%s cannot be examined (%s)" % (rel, e.strerror))   # includes a parent that is not a directory or not searchable
+    if stat.S_ISLNK(st.st_mode): bad("%s is a symbolic link (evidence is regular files and directories)" % rel)
+    if last and not stat.S_ISREG(st.st_mode): bad("%s is not a regular file" % rel)
+    if not last and not stat.S_ISDIR(st.st_mode): bad("%s is not a directory" % rel)
+try:
+    with open(cur, "rb") as f: f.read(1)
+except OSError as e:
+    bad("%s cannot be read (%s)" % ("/".join(parts), e.strerror))
+print("FILE")
+PY
+}
+history_check() { # RECORD EVIDENCE_ROOT [TOOLS_ROOT] -> one line "PASS ...", "FAIL ...", "FAIL (malformed) ..." or "NOT APPLICABLE ..."; exit 1 only for the two FAIL results
+  local rec="$1" evr="$2" tr="${3:-$root}" ver src k want have st re
+  ver="$(bash "$tr/tool/check_staging_authorization.sh" --print-field G2S-STAGING-VERSION --record "$rec" --tools-root "$tr" 2>/dev/null)" || { echo "FAIL (malformed): the record has no single G2S-STAGING-VERSION line"; return 1; }
+  [[ "$ver" =~ ^[0-9]+\.[0-9]+\.[0-9]+\+[0-9]+$ ]] || { echo "FAIL (malformed): G2S-STAGING-VERSION '$ver' is not X.Y.Z+N"; return 1; }
+  src="staging-${ver%%+*}-${ver##*+}/delivery/source.txt"
+  st="$(evpath "$evr" "staging-${ver%%+*}-${ver##*+}" delivery source.txt)"
+  case "$st" in
+    ABSENT) echo "NOT APPLICABLE: no delivery evidence for $ver (there is no $src); nothing is compared"; return 0 ;;
+    FILE) ;;
+    *) echo "FAIL (malformed): the delivery evidence for $ver cannot be used: ${st#BAD: }"; return 1 ;;
+  esac
+  src="$evr/$src"
+  [ "$(grep -c '^inherited_version=' "$src")" -eq 1 ] && [ "$(sed -n 's/^inherited_version=//p' "$src")" = "$ver" ] \
+    || { echo "FAIL (malformed): the evidence does not name $ver as its inherited version exactly once"; return 1; }
+  for k in WORKFLOW-BLOB GATE-BLOB TOOL-BLOBS; do
+    re="$RE_BLOB"; [ "$k" != TOOL-BLOBS ] || re="$RE_TOOLS"
+    [ "$(grep -c "^G2S-STAGING-$k: " "$src")" -eq 1 ] || { echo "FAIL (malformed): the evidence has no single G2S-STAGING-$k line"; return 1; }
+    have="$(sed -n "s/^G2S-STAGING-$k: //p" "$src")"
+    want="$(bash "$tr/tool/check_staging_authorization.sh" --print-field "G2S-STAGING-$k" --record "$rec" --tools-root "$tr" 2>/dev/null)" || { echo "FAIL (malformed): the record has no single G2S-STAGING-$k line"; return 1; }
+    [[ "$want" =~ $re ]] || { echo "FAIL (malformed): G2S-STAGING-$k of the record is not a well-formed blob identity"; return 1; }
+    [[ "$have" =~ $re ]] || { echo "FAIL (malformed): G2S-STAGING-$k of the evidence is not a well-formed blob identity"; return 1; }
+    [ "$want" = "$have" ] || { echo "FAIL: G2S-STAGING-$k of the record differs from the evidence of the delivery of $ver"; return 1; }
+  done
+  echo "PASS: the record and the evidence of the delivery of $ver hold the same workflow, gate and tool blobs (consistency, not authenticity)"
+}
+mkevidence() { # EVIDENCE_ROOT RECORD [VERSION]: a delivery evidence set whose source.txt holds the record's own blob lines (the format of the real one)
+  local evr="$1" rec="$2" ver="${3:-}" d
+  [ -n "$ver" ] || ver="$(bash "$gate" --print-field G2S-STAGING-VERSION --record "$rec" --tools-root "$root")"
+  d="$evr/staging-${ver%%+*}-${ver##*+}/delivery"; mkdir -p "$d"
+  { echo "promotion_commit=0123456789abcdef0123456789abcdef01234567"; echo "inherited_version=$ver"; grep -E '^G2S-STAGING-(WORKFLOW-BLOB|GATE-BLOB|TOOL-BLOBS): ' "$rec"; echo "run=synthetic"; } > "$d/source.txt"
+}
+hrun() { HOUT="$(history_check "$@")"; HRC=$?; }
+hexpect() { # DESCRIPTION EXPECTED-EXIT PATTERN
+  if [ "$HRC" -eq "$2" ] && printf '%s\n' "$HOUT" | grep -E -- "^$3" >/dev/null; then ok "$1 ($HOUT)"; else bad "$1" "exit $HRC; $HOUT"; fi
+}
+hist="$tmp/hist"; rm -rf "$hist"; mkdir -p "$hist"
+wd_rec="$hist/withdrawn.record"; record STATUS=WITHDRAWN > "$wd_rec"
+# the four result classes
+mkevidence "$hist/e1" "$wd_rec"
+hrun "$wd_rec" "$hist/e1"; hexpect "PASS: the evidence of the delivery holds the record's blob lines" 0 "PASS: "
+mkevidence "$hist/e2" "$wd_rec"; evf="$hist/e2/staging-1.0.5-1000036/delivery/source.txt"; mismatched GATE-BLOB < "$evf" > "$evf.new" && mv "$evf.new" "$evf"
+hrun "$wd_rec" "$hist/e2"; hexpect "FAIL: the evidence holds another gate blob than the record" 1 "FAIL: G2S-STAGING-GATE-BLOB "
+mkevidence "$hist/e3" "$wd_rec"; evf="$hist/e3/staging-1.0.5-1000036/delivery/source.txt"; mismatched TOOL-BLOBS < "$evf" > "$evf.new" && mv "$evf.new" "$evf"
+hrun "$wd_rec" "$hist/e3"; hexpect "FAIL: the evidence holds another tool blob than the record" 1 "FAIL: G2S-STAGING-TOOL-BLOBS "
+mkevidence "$hist/e4" "$wd_rec"; sed -i '/^G2S-STAGING-WORKFLOW-BLOB: /d' "$hist/e4/staging-1.0.5-1000036/delivery/source.txt"
+hrun "$wd_rec" "$hist/e4"; hexpect "FAIL (malformed): a blob line is missing from the evidence" 1 "FAIL \(malformed\): .*WORKFLOW-BLOB"
+mkevidence "$hist/e5" "$wd_rec"; evf="$hist/e5/staging-1.0.5-1000036/delivery/source.txt"; dup="$(grep '^G2S-STAGING-GATE-BLOB: ' "$evf")"; printf '%s\n' "$dup" >> "$evf"
+hrun "$wd_rec" "$hist/e5"; hexpect "FAIL (malformed): a blob line is repeated in the evidence" 1 "FAIL \(malformed\): .*GATE-BLOB"
+mkevidence "$hist/e6" "$wd_rec"; rm "$hist/e6/staging-1.0.5-1000036/delivery/source.txt"; mkdir "$hist/e6/staging-1.0.5-1000036/delivery/source.txt"
+hrun "$wd_rec" "$hist/e6"; hexpect "FAIL (malformed): a directory where the evidence file should be" 1 "FAIL \(malformed\): .*not a regular file"
+mkevidence "$hist/e7" "$wd_rec"; sed -i 's/^inherited_version=.*/inherited_version=1.0.5+1000037/' "$hist/e7/staging-1.0.5-1000036/delivery/source.txt"
+hrun "$wd_rec" "$hist/e7"; hexpect "FAIL (malformed): the evidence names another version than the record" 1 "FAIL \(malformed\): .*inherited version"
+mkevidence "$hist/e8" "$wd_rec"; : > "$hist/e8/staging-1.0.5-1000036/delivery/source.txt"
+hrun "$wd_rec" "$hist/e8"; hexpect "FAIL (malformed): an empty evidence file" 1 "FAIL \(malformed\): "
+printf '# no version\n' > "$hist/noversion.record"; mkdir -p "$hist/e9"
+hrun "$hist/noversion.record" "$hist/e9"; hexpect "FAIL (malformed): a record without a version cannot be related to its evidence" 1 "FAIL \(malformed\): the record has no single"
+mkdir -p "$hist/e10"
+hrun "$wd_rec" "$hist/e10"; hexpect "NOT APPLICABLE: no evidence set exists for the record's version" 0 "NOT APPLICABLE: "
+mkdir -p "$hist/e11/staging-1.0.5-1000036/inheritance"
+hrun "$wd_rec" "$hist/e11"; hexpect "NOT APPLICABLE: an evidence set without delivery evidence (for example a delivery refused before the build) has nothing to compare" 0 "NOT APPLICABLE: "
+# a blob value must be well-formed: two EQUAL malformed values are not a PASS (record and evidence are built from the same line, so they are identical)
+setline() { # FILE KEY VALUE: replace the value of one G2S-STAGING line
+  awk -v key="G2S-STAGING-$2: " -v val="$3" 'index($0, key) == 1 { print key val; next } { print }' "$1" > "$1.new" && mv "$1.new" "$1"
+}
+n=0
+for case in "GATE-BLOB|zzz" "GATE-BLOB|ABCDEF0123456789ABCDEF0123456789ABCDEF01" "WORKFLOW-BLOB|0123" "WORKFLOW-BLOB|5151f4606ca4c38eb481c0d0a7bc26c90e944cc9 " "TOOL-BLOBS|tool/x.py=abc" "TOOL-BLOBS|tool/x.py=0000000000000000000000000000000000000000,"; do
+  n=$((n + 1)); k="${case%%|*}"; v="${case#*|}"
+  mal="$hist/mal$n.record"; cp "$wd_rec" "$mal"; setline "$mal" "$k" "$v"; mkevidence "$hist/em$n" "$mal"
+  hrun "$mal" "$hist/em$n"; hexpect "FAIL (malformed): an identical but malformed $k ('$v') in record and evidence is not a PASS" 1 "FAIL \(malformed\): .*$k .*not a well-formed"
+done
+# the shapes above are the gate's own: what the gate prints satisfies them
+printf '%s\n' "$expected" | sed -n 's/^G2S-STAGING-\(WORKFLOW\|GATE\)-BLOB: //p' | grep -Ec "$RE_BLOB" | grep -qx 2 \
+  && [[ "$(printf '%s\n' "$expected" | sed -n 's/^G2S-STAGING-TOOL-BLOBS: //p')" =~ $RE_TOOLS ]]; chk "the blob shapes of the check accept exactly what the gate prints (--print-expected)" $?
+# absent is not the same as inaccessible: only a path that genuinely does not exist is NOT APPLICABLE
+ev="staging-1.0.5-1000036"
+mkevidence "$hist/s1" "$wd_rec"; rm "$hist/s1/$ev/delivery/source.txt"; ln -s "$hist/s1/missing-target" "$hist/s1/$ev/delivery/source.txt"
+hrun "$wd_rec" "$hist/s1"; hexpect "FAIL (malformed): a broken symbolic link in place of the evidence is not absence" 1 "FAIL \(malformed\): .*symbolic link"
+mkevidence "$hist/s2" "$wd_rec"; mv "$hist/s2/$ev/delivery" "$hist/s2/real-delivery"; ln -s "$hist/s2/real-delivery" "$hist/s2/$ev/delivery"
+hrun "$wd_rec" "$hist/s2"; hexpect "FAIL (malformed): a symbolic link in place of a directory on the path (even to a good evidence file) is not used" 1 "FAIL \(malformed\): .*symbolic link"
+mkdir -p "$hist/s3"; : > "$hist/s3/$ev"
+hrun "$wd_rec" "$hist/s3"; hexpect "FAIL (malformed): a file where the evidence set's directory should be is not absence" 1 "FAIL \(malformed\): .*not a directory"
+mkevidence "$hist/s4" "$wd_rec"; rm -r "$hist/s4/$ev/delivery"; : > "$hist/s4/$ev/delivery"
+hrun "$wd_rec" "$hist/s4"; hexpect "FAIL (malformed): a file where the delivery directory should be is not absence" 1 "FAIL \(malformed\): .*not a directory"
+mkevidence "$hist/s5" "$wd_rec"; rm "$hist/s5/$ev/delivery/source.txt"; ln -s source.txt "$hist/s5/$ev/delivery/source.txt"
+hrun "$wd_rec" "$hist/s5"; hexpect "FAIL (malformed): a self-referencing link (a loop) in place of the evidence is not absence" 1 "FAIL \(malformed\): .*symbolic link"
+hrun "$wd_rec" "$hist/no-such-evidence-root"; hexpect "NOT APPLICABLE: a genuinely absent evidence root holds no evidence" 0 "NOT APPLICABLE: "
+if [ "$(id -u)" -ne 0 ]; then
+  mkevidence "$hist/p1" "$wd_rec"; chmod 000 "$hist/p1/$ev/delivery/source.txt"
+  hrun "$wd_rec" "$hist/p1"; chmod 755 "$hist/p1/$ev/delivery/source.txt"; hexpect "FAIL (malformed): evidence that exists but cannot be read is not absence" 1 "FAIL \(malformed\): .*cannot be read"
+  mkevidence "$hist/p2" "$wd_rec"; chmod 000 "$hist/p2/$ev"
+  hrun "$wd_rec" "$hist/p2"; chmod 755 "$hist/p2/$ev"; hexpect "FAIL (malformed): an inaccessible parent directory of the evidence is not absence" 1 "FAIL \(malformed\): .*cannot be examined"
+  mkevidence "$hist/p3" "$wd_rec"; chmod 000 "$hist/p3"
+  hrun "$wd_rec" "$hist/p3"; chmod 755 "$hist/p3"; hexpect "FAIL (malformed): an inaccessible evidence root is not absence" 1 "FAIL \(malformed\): .*cannot be examined"
+else
+  echo "skip the permission cases (running as root, which ignores file permissions); the other cases above need no permission"
+fi
+# a withdrawal never needs evidence, and the operational gate does not read evidence at all
+hrun "$wd_rec" "$hist/e10"
+[ "$HRC" -eq 0 ]; chk "a record withdrawn without any evidence is not failed by the evidence check" $?
+reset_env; HEAD_REC="$(cat "$wd_rec")"; DEV_REC="$HEAD_REC"; scenario "$tmp/hw"; authorized
+expect_refused "and the gate refuses that withdrawn record for its status, with or without evidence" "G2S-STAGING-STATUS is 'WITHDRAWN'"
+! grep -vE '^[[:space:]]*#' "$gate" | grep -F 'evidence' >/dev/null; chk "STATIC: no executable line of the gate reads evidence (the check is a test, not a requirement of authorizing or withdrawing)" $?
+# the transitions of a future authorization, delivery and withdrawal, with no edit of this test
+au_rec="$hist/authorized.record"; record STATUS=AUTHORIZED VERSION=1.0.7+1000050 > "$au_rec"
+hrun "$au_rec" "$hist/t"; hexpect "TRANSITION: a new authorization (AUTHORIZED, no delivery yet) is NOT APPLICABLE" 0 "NOT APPLICABLE: "
+wd2_rec="$hist/withdrawn2.record"; record STATUS=WITHDRAWN VERSION=1.0.7+1000050 > "$wd2_rec"
+hrun "$wd2_rec" "$hist/t"; hexpect "TRANSITION: its withdrawal before any evidence exists is NOT APPLICABLE and fails nothing" 0 "NOT APPLICABLE: "
+mkevidence "$hist/t" "$wd2_rec"
+hrun "$wd2_rec" "$hist/t"; hexpect "TRANSITION: once the evidence of that delivery is added, the withdrawn record is checked against it" 0 "PASS: "
+# a genuine implementation change: a copy of the tools root whose staging workflow and one bound tool differ from what the record binds. The record and its evidence keep
+# the blobs of the delivery, so the check must give the same result as before the change.
+chg="$tmp/implchg"; rm -rf "$chg"; mkdir -p "$chg"; cp -a "$root/tool" "$root/.github" "$chg/"
+printf '# changed after the delivery\n' >> "$chg/.github/workflows/ios-staging-delivery.yml"; printf '# changed after the delivery\n' >> "$chg/tool/verify_ipa.py"
+chg_exp="$(bash "$chg/tool/check_staging_authorization.sh" --print-expected --tools-root "$chg")"
+[ "$(printf '%s\n' "$chg_exp" | sed -n 's/^G2S-STAGING-WORKFLOW-BLOB: //p')" != "$(sed -n 's/^G2S-STAGING-WORKFLOW-BLOB: //p' "$wd2_rec")" ] \
+  && [ "$(printf '%s\n' "$chg_exp" | sed -n 's/^G2S-STAGING-TOOL-BLOBS: //p')" != "$(sed -n 's/^G2S-STAGING-TOOL-BLOBS: //p' "$wd2_rec")" ]; chk "the implementation really differs from what the record binds (the changed copy's workflow and tool blobs are not the record's)" $?
+hrun "$wd2_rec" "$hist/t" "$chg"; hexpect "TRANSITION: after a change of the implementation, the record that keeps the blobs of its delivery is still PASS against that delivery's evidence" 0 "PASS: "
+record STATUS=AUTHORIZED VERSION=1.0.8+1000060 > "$hist/next.record"
+hrun "$hist/next.record" "$hist/t"; hexpect "TRANSITION: the next authorization (another version) is NOT APPLICABLE although the earlier evidence is still present" 0 "NOT APPLICABLE: "
+# the real record and the real evidence of this repository (the evidence root must exist, or "absent" would hide a moved directory)
+[ -d "$root/docs/release-records/evidence" ]; chk "the evidence root of this repository exists" $?
+hrun "$committed" "$root/docs/release-records/evidence"
+case "$HOUT" in
+  PASS:*) ok "the committed staging record and the evidence of the delivery it represents: $HOUT" ;;
+  "NOT APPLICABLE:"*) ok "the committed staging record has no delivery evidence to compare: $HOUT" ;;
+  *) bad "the committed staging record and its delivery evidence are not consistent" "$HOUT" ;;
+esac
 
 echo
 echo "check_staging_authorization: $pass passed, $failed failed"

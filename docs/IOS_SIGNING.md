@@ -49,7 +49,7 @@ Every statement below carries one of three labels:
 | `RELEASE_IDENTIFIER` and an in-app staging identifier do not exist yet. | `lib`, `config`, `tool` |
 | Both iOS workflows use `contents: read`, no secrets, SHA-pinned actions, `--no-codesign`. They run on `macos-15` with Xcode 26.3. | `.github/workflows`, [IOS_CI.md](IOS_CI.md) |
 | The minimum-iOS requirement of [IOS_CI.md](IOS_CI.md) is open: app 14.0, five frameworks 15.5, eight Rust objects 18.5. | [IOS_CI.md](IOS_CI.md) |
-| No iOS build number is recorded as published, so no iOS floor is enforced. The published **Android** package is `com.cadenabitcoin.mobile.signer`, which differs from the bundle ID used here. Git history shows the iOS bundle ID has never been anything but `com.app.cadenabitcoin`, so nothing in the repository shows what Apple has registered. | `config/release/published_versions.json`, `git log` |
+| No iOS build number was recorded as published when this was written, so no iOS floor was enforced (since 2026-12-02 the ledger records iOS `10005005`). The published **Android** package is `com.cadenabitcoin.mobile.signer`, which differs from the bundle ID used here. Git history shows the iOS bundle ID has never been anything but `com.app.cadenabitcoin`, so nothing in the repository shows what Apple has registered. | `config/release/published_versions.json`, `git log` |
 
 ### GitHub
 

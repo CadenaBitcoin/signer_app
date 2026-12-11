@@ -19,6 +19,10 @@
 
 This is the entry point of the documentation of the Cadena Signer, a non-custodial Flutter application (Android and iOS) that signs Discreet Log Contract transactions for the DLCPlaza backend. The documentation describes how a reviewed change becomes a verified build, and how a release is authorized, signed and delivered.
 
+*Continuing the deployment work (production iOS exists, production Android does not)? Start at* xref:70-state/deployment-continuation.adoc#sta-continuation[Deployment architecture and continuation (STA-04)]: target architecture, current baseline, the Android sequence, open decisions and the next task.
+
+*New to this work, human or AI assistant? Read first* link:../DEVELOPMENT_METHODOLOGY.adoc[the development and continuity methodology].
+
 It keeps three things apart:
 
 * *What is decided and required.* The adopted release-framework specification: xref:{specdir}index.adoc#ch01[open the specification book].
@@ -38,6 +42,8 @@ include::70-state/as-built.adoc[]
 include::70-state/production-baseline.adoc[]
 
 include::70-state/outstanding-requirements.adoc[]
+
+include::70-state/deployment-continuation.adoc[]
 
 include::50-infrastructure/firebase-registrations.adoc[]
 
@@ -71,6 +77,18 @@ The roles are:
 | Normative (authority, process, reporting)
 | Branch model, who may merge, promote, release and sign. Their migration into the hierarchy is later work (step P8).
 
+| link:../AI_AUTHORIZATION.md[AI_AUTHORIZATION.md]
+| Policy (status: proposed for adoption)
+| The authorization boundaries for AI assistants: roles, remote-editing and live-infrastructure prohibitions, credentials. Written to be common to all CadenaBitcoin repositories.
+
+| link:BRANCH_MANAGEMENT.md[BRANCH_MANAGEMENT.md]
+| Policy
+| The standard branch lifecycle (`development` to `staging` to `production`, no `main`) and source promotion. Binding where adopted. A standalone file, kept apart from the governance files.
+
+| link:../DEVELOPMENT_METHODOLOGY.adoc[DEVELOPMENT_METHODOLOGY.adoc]
+| Operational
+| How work is investigated, reviewed and handed over between people and assistants. Overrides no governance rule or decision.
+
 | `CLAUDE.md`, link:AI_DEVELOPMENT_WORKFLOW.md[AI_DEVELOPMENT_WORKFLOW.md]
 | Operational
 | The rules for the AI-assisted developer. `CLAUDE.md` is the tool-specific entry point and keeps its path.
@@ -95,6 +113,10 @@ The roles are:
 | Implementation
 | What exists, what has been demonstrated, and the production gap overview. The state vocabulary is SPECIFIED, IMPLEMENTED, DEMONSTRATED, OUTSTANDING.
 
+| xref:70-state/deployment-continuation.adoc#sta-continuation[Deployment architecture and continuation (STA-04)]
+| Entry point (continuation)
+| Where to start: target architecture, baseline, the Android implementation sequence, open decisions, next task. It points to the other documents and decides nothing.
+
 | xref:70-state/outstanding-requirements.adoc#sta-outstanding[Outstanding requirements (STA-03)]
 | Outstanding
 | One register with the classification of each item.
@@ -107,6 +129,14 @@ The roles are:
 | Implementation
 | Validation builds and encrypted artifact retention.
 
+| link:NATIVE_LIBRARY_BUILD.md[NATIVE_LIBRARY_BUILD.md]
+| Implementation and operational
+| The committed native library (`dlcplazacryptlib`): what uses it, its build workflow, the version guard, and how the binaries are replaced.
+
+| link:CRYPTLIB_COMPATIBILITY.md[CRYPTLIB_COMPATIBILITY.md]
+| Implementation and decision record (Issue #35)
+| The compatibility contract between the DLCPlaza backend, the Signer and cryptlib: the signing-request fields, the template rule, derivation, the native interface of both library generations, the compatibility matrix and the classification of the historical `cryptlib*` / `index4_*` branches.
+
 | link:ANDROID_RELEASE.md[ANDROID_RELEASE.md]
 | Operational and implementation
 | Android release signing, verification and the local procedure.
@@ -115,7 +145,7 @@ The roles are:
 | Operational and implementation
 | The authoritative procedure and design of the staging iOS delivery (section 1: the whole procedure).
 
-| xref:60-operations/apple-credential-runbook.adoc#cred-runbook[Apple credential runbook], xref:60-operations/magic-runbook.adoc#magic-runbook[Magic runbook], xref:60-operations/production-first-delivery.adoc#prod-first-delivery[Production activation and first delivery]
+| xref:60-operations/apple-credential-runbook.adoc#cred-runbook[Apple credential runbook], xref:60-operations/magic-runbook.adoc#magic-runbook[Magic runbook], xref:60-operations/production-first-delivery.adoc#prod-first-delivery[Production operating procedure]
 | Operational
 | The operator's procedure for the temporary credentials; running and selecting Magic builds.
 
@@ -133,7 +163,7 @@ The roles are:
 
 | link:release-records/[release-records/]
 | Evidence, and the authorization data
-| The staging authorization record is a machine-read data file in `config/release/authorization/`; the narrative decisions and delivery history, the delivery records and their sealed evidence are here. Historical outcomes are never rewritten. The record of the last demonstrated staging delivery is xref:release-records/staging-delivery-1.0.5-10005005.adoc#status[staging delivery `1.0.5+10005005`] (the first delivery, `1.0.5+10005002`, is xref:release-records/staging-delivery-1.0.5-10005002.adoc#runs[its own record]).
+| The staging authorization record is a machine-read data file in `config/release/authorization/`; the narrative decisions and delivery history, the delivery records and their sealed evidence are here. Historical outcomes are never rewritten. The record of the last demonstrated staging delivery is xref:release-records/staging-delivery-1.0.5-10005005.adoc#status[staging delivery `1.0.5+10005005`] (the first delivery, `1.0.5+10005002`, is xref:release-records/staging-delivery-1.0.5-10005002.adoc#runs[its own record]). The record of the first production delivery is xref:release-records/production-delivery-1.0.5-10005005.adoc#status[production delivery `1.0.5+10005005`].
 
 | xref:50-infrastructure/firebase-registrations.adoc#infra-firebase[Application identifiers and Firebase registrations]
 | Implementation and outstanding
@@ -155,10 +185,13 @@ The roles are:
 | link:IOS_STAGING_DELIVERY.md[IOS_STAGING_DELIVERY.md] section 1; the credentials in the Apple credential runbook.
 
 | Authorization and its withdrawal
-| The data file `config/release/authorization/staging.record`; the decisions in link:release-records/ios-staging-authorization.md[ios-staging-authorization.md].
+| Staging: the data file `config/release/authorization/staging.record`; the decisions in link:release-records/ios-staging-authorization.md[ios-staging-authorization.md]. Production: `config/release/authorization/production.record`; the xref:60-operations/production-first-delivery.adoc#prod-first-delivery[production operating procedure] (phases B and C7).
+
+| Continuing the deployment work; the Android sequence and the next task
+| xref:70-state/deployment-continuation.adoc#sta-continuation[STA-04].
 
 | What the current state is
-| STA-01; what is outstanding: STA-03. The last demonstrated staging delivery: xref:release-records/staging-delivery-1.0.5-10005005.adoc#status[its delivery record].
+| STA-01; what is outstanding: STA-03. The last demonstrated staging delivery: xref:release-records/staging-delivery-1.0.5-10005005.adoc#status[its delivery record]; the last production delivery: xref:release-records/production-delivery-1.0.5-10005005.adoc#status[its delivery record].
 
 | Publication terms: what "release", "upload" and "publication" each authorize
 | `GOVERNANCE.md` section 4 (the rule); STA-02 (the adopted target, the implementation and the open decisions of each operation).
@@ -167,7 +200,7 @@ The roles are:
 | The conventions page, section "Baselines and commit references".
 
 | The production promotion
-| The specification (`DEC-34`, `PRD-00` to `PRD-20`); the starting point and the requirement-by-requirement gap overview: STA-02.
+| How to run one: the xref:60-operations/production-first-delivery.adoc#prod-first-delivery[production operating procedure]. The requirements: the specification (`DEC-34`, `PRD-00` to `PRD-20`); current state and planning baseline: STA-02.
 
 | Branch rules, merges and promotions, who may do what
 | `GOVERNANCE.md`; the operational distinction between a feature merge and a promotion merge: link:IOS_STAGING_DELIVERY.md[IOS_STAGING_DELIVERY.md] section 1.6.
@@ -181,8 +214,8 @@ The roles are:
 
 == Operational procedures
 
-* xref:60-operations/apple-credential-runbook.adoc#cred-runbook[Apple credential runbook]: the operator's procedure and emergency actions around a staging delivery.
-* xref:60-operations/production-first-delivery.adoc#prod-first-delivery[Production activation and first delivery]: the ordered procedure from the merged infrastructure to the first automatic production IPA upload, and the recovery of an operational failure.
+* xref:60-operations/apple-credential-runbook.adoc#cred-runbook[Apple credential runbook]: the operator's procedure and emergency actions around a staging or production delivery.
+* xref:60-operations/production-first-delivery.adoc#prod-first-delivery[Production operating procedure]: one production iOS delivery from prerequisites to closeout, and the recovery of a failure.
 * xref:60-operations/magic-runbook.adoc#magic-runbook[Magic runbook]: the manual staging APK build, its build-number allocation and its GitHub pre-releases.
 
 == Record templates

@@ -1,0 +1,44 @@
+environment_check=production-url-present-other-absent
+environment_check_snapshots=1
+built_platform=iphoneos
+built_sdk_name=iphoneos26.2
+built_platform_version=26.2
+built_xcode=2630
+built_xcode_build=17C529
+built_sdk_build=23C57
+minimum_os_version=14.0
+executable_platform=ios
+executable_minos=14.0
+executable_sdk=26.2
+executable_macho_arch=arm64
+framework.App.framework=ios minos=13.0 sdk=26.2
+framework.dlc_wallet.framework=ios minos=15.5 sdk=26.2
+framework.FingerprintPro.framework=ios minos=13.0 sdk=18.5
+framework.flutter_idensic_mobile_sdk_plugin.framework=ios minos=13.0 sdk=26.2
+framework.flutter_local_notifications.framework=ios minos=15.5 sdk=26.2
+framework.flutter_secure_storage.framework=ios minos=15.5 sdk=26.2
+framework.Flutter.framework=ios minos=13.0 sdk=18.2
+framework.fluttertoast.framework=ios minos=15.5 sdk=26.2
+framework.IdensicMobileSDK_Fisherman.framework=ios minos=13.0 sdk=18.1
+framework.IdensicMobileSDK.framework=ios minos=12.0 sdk=18.1
+framework.mobile_scanner.framework=ios minos=15.5 sdk=26.2
+framework.package_info_plus.framework=ios minos=15.5 sdk=26.2
+framework.path_provider_foundation.framework=ios minos=13.0 sdk=26.2
+framework.shared_preferences_foundation.framework=ios minos=13.0 sdk=26.2
+framework.workmanager_apple.framework=ios minos=14.0 sdk=26.2
+deployment_target_conflicts=6
+artifact_kind=ios-app
+artifact_file=Runner.app
+artifact_sha256=a22e85a6e07b72e5cd38766bf1fc90a2b8ae9f0f3425f5e5ed48a0d20927b5ed
+artifact_sha256_basis=sha256 of the sorted per-file sha256 manifest of the .app directory
+artifact_bytes=39496KiB
+app_snapshot_sha256=161cad3b3513355133886941eb8cd65795cbf6fd48df54a22c2151b2cf27e65b
+executable_sha256=e9390732920c620e64cd9585d436d86c4c3c43204d88f11361c7152edf9f7c8f
+executable_archs=arm64
+environment=production
+application_id=com.app.cadenabitcoin
+display_name=Cadena Bitcoin
+version_name=1.0.5
+version_code=10005005
+signing=unsigned
+distributable=no

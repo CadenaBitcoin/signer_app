@@ -638,7 +638,28 @@ import json,sys
 e=json.load(open(sys.argv[1]))["entries"]
 have={(x["version_name"],x["version_code"]):x for x in e if x["platform"]=="android" and x["channel"]=="google-play" and x["package"]==sys.argv[2]}
 print(("1.0.3",1000034) in have and ("1.0.4",1000035) in have and have[("1.0.4",1000035)]["status"]=="published")' "$root/config/release/published_versions.json" "$PUBLISHED_ID")" True
-t "ledger: no iOS version is recorded as published" eq "$(python3 -I -c 'import json,sys; print(sum(1 for x in json.load(open(sys.argv[1]))["entries"] if x["platform"]=="ios"))' "$root/config/release/published_versions.json")" 0
+# iOS 1.0.5+10005005 was delivered to the production application (Issue #54, C7; docs/release-records/production-delivery-1.0.5-10005005.adoc): the number is
+# consumed and recorded, the iOS floor never goes back below it, and the entry stays. Its status is not pinned: it records approval, and publication only once confirmed.
+t "ledger: the delivered iOS 1.0.5 (10005005) is recorded for the production application's bundle ID" eq "$(python3 -I -c '
+import json,sys
+e=json.load(open(sys.argv[1]))["entries"]
+have=[x for x in e if x["platform"]=="ios" and x["channel"]=="app-store" and x["package"]==sys.argv[2] and (x["version_name"],x["version_code"])==("1.0.5",10005005)]
+print(len(have)==1 and bool(have[0].get("status")) and bool(have[0].get("source")))' "$root/config/release/published_versions.json" "$IOS_PROD_ID")" True
+t "ledger: every iOS entry belongs to the production application, none to the staging one" eq "$(python3 -I -c 'import json,sys; print(" ".join(sorted({x["package"] for x in json.load(open(sys.argv[1]))["entries"] if x["platform"]=="ios"})))' "$root/config/release/published_versions.json")" "$IOS_PROD_ID"
+ios_floor="$(python3 -I -c 'import json,sys; print(max(x["version_code"] for x in json.load(open(sys.argv[1]))["entries"] if x["platform"]=="ios"))' "$root/config/release/published_versions.json")"
+t "ledger: the iOS floor is at least 10005005" test "$ios_floor" -ge 10005005
+if [ "$pub_build" -gt "$ios_floor" ]; then ios_frag="ios: build $pub_build is above the published floor $ios_floor"; else ios_frag="ios: build $pub_build is not above the published build number $ios_floor"; fi
+t "live gate: the iOS verdict agrees with the pubspec ($pub_build) and the iOS floor ($ios_floor)" has "$live_out" "$ios_frag"
+# the iOS floor on synthetic ledgers: no record, then a recorded number. The gate is NOT platform-scoped: an iOS record also fails the gate that tool/release_android.sh
+# runs, although the Android number passes (a known, open limitation: docs/70-state/outstanding-requirements.adoc; a separate controlled change of tool/build_manifest.py).
+ios_ledger() { # IOS_FLOOR : the fixture ledger (Android at FLOOR) plus one iOS record
+  printf '{"schema":"cadena-published-versions/1","entries":[{"platform":"android","channel":"google-play","package":"%s","version_name":"1.0.3","version_code":%s,"status":"fully-rolled-out","recorded":"2026-10-19","source":"test fixture"},{"platform":"ios","channel":"app-store","package":"%s","version_name":"1.0.3","version_code":%s,"status":"test","recorded":"2026-10-19","source":"test fixture"}]}\n' "$PUBLISHED_ID" "$FLOOR" "$IOS_PROD_ID" "$1" >"$tmp/g/config/release/published_versions.json"
+}
+gate_repo 1000099 "$PUBLISHED_ID"; expect_rc "gate: with no iOS record, no iOS floor is enforced" 0 "ios: no published build number is recorded, no floor is enforced" GATE
+gate_repo 1000099 "$PUBLISHED_ID"; ios_ledger 1000100; rejected "gate: a build below the iOS floor is not releasable" "ios: build 1000099 is not above the published build number 1000100" GATE
+gate_repo 1000099 "$PUBLISHED_ID"; ios_ledger 1000099; rejected "gate: the recorded iOS build number itself is not releasable" "ios: build 1000099 is not above the published build number 1000099" GATE
+gate_repo 1000099 "$PUBLISHED_ID"; ios_ledger 1000098; expect_rc "gate: a build above both floors is releasable" 0 "ios: build 1000099 is above the published floor 1000098" GATE
+gate_repo 1000099 "$PUBLISHED_ID"; ios_ledger 1000100; rejected "gate: (known limitation) an iOS floor fails the unscoped gate although the Android number passes" "PASS  android: build 1000099 is above the published floor" GATE
 
 # a release cannot be claimed while the published-version protections are open
 RELCLAIM='m["classification"]="release"; m["signing"]["status"]="release"; m["signing"]["signer_dn"]="CN=Cadena Release"; m["source"]["release_id"]="v1.0.3"; m["distribution"]["distributable"]=True'

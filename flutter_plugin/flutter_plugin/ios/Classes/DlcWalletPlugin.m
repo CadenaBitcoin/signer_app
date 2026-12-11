@@ -2,6 +2,13 @@
 #import "dlc_wallet_bridge.h"
 #import <CommonCrypto/CommonCrypto.h>
 
+// The version of the native library (dlcplazacryptlib, `version` in flutter_plugin/Cargo.toml) this plugin
+// is written for. Calls into the library are refused unless it reports exactly this version: a library
+// built from other source could silently use a different interface. Keep it equal to Cargo.toml and to
+// expectedNativeLibVersion in lib/dlc_wallet.dart (tool/check_native_lib_version.sh checks this).
+// Referencing lib_version_c also makes linking fail against a library older than the check.
+static NSString *const kExpectedNativeLibVersion = @"3.0.0";
+
 @implementation DlcWalletPlugin
 
 + (void)registerWithRegistrar:(NSObject<FlutterPluginRegistrar>*)registrar {
@@ -12,10 +19,31 @@
   [registrar addMethodCallDelegate:instance channel:channel];
 }
 
+// Return nil if the linked library has the expected version, otherwise the error to report.
++ (FlutterError *)nativeLibVersionError {
+  const char *versionCStr = lib_version_c();
+  NSString *version = versionCStr ? [NSString stringWithUTF8String:versionCStr] : nil;
+  if (version != nil && [version isEqualToString:kExpectedNativeLibVersion]) {
+    return nil;
+  }
+  return [FlutterError errorWithCode:@"NATIVE_LIB_VERSION"
+                             message:[NSString stringWithFormat:@"Native library version %@ does not match the expected %@",
+                                      version ?: @"(none)", kExpectedNativeLibVersion]
+                             details:nil];
+}
+
 - (void)handleMethodCall:(FlutterMethodCall*)call result:(FlutterResult)result {
   if ([@"getPlatformVersion" isEqualToString:call.method]) {
     result([@"iOS " stringByAppendingString:[[UIDevice currentDevice] systemVersion]]);
-  } else if ([@"signHashEcdsa" isEqualToString:call.method]) {
+    return;
+  }
+  // Every other method calls into the native library: refuse a library of another version.
+  FlutterError *versionError = [DlcWalletPlugin nativeLibVersionError];
+  if (versionError != nil) {
+    result(versionError);
+    return;
+  }
+  if ([@"signHashEcdsa" isEqualToString:call.method]) {
     [self handleSignHashEcdsa:call result:result];
   } else if ([@"createCetAdaptorSigs" isEqualToString:call.method]) {
     [self handleCreateCetAdaptorSigs:call result:result];
@@ -46,7 +74,7 @@
   const char *signerPubkeyCStr = [signerPubkey UTF8String];
   uint32_t signerIndexU32 = [signerIndex unsignedIntValue];
   
-  char *signatureCStr = sign_hash_ecdsa_c(hashCStr, signerIndexU32, signerPubkeyCStr);
+  char *signatureCStr = sign_hash_ecdsa_c(hashCStr, 0 /* index4 */, signerIndexU32, signerPubkeyCStr);
   
   if (signatureCStr == NULL) {
     result([FlutterError errorWithCode:@"SIGNATURE_ERROR"
@@ -109,7 +137,7 @@
   
   char *signaturesCStr = create_cet_adaptor_sigs_c(
     numDigitsU8, numCetsU32, digitStringTemplateCStr, oraclePublicKeyCStr,
-    signingKeyIndexU32, signingPublicKeyCStr, noncesCStr, intervalWildcardsCStr, sighashesCStr
+    0 /* index4 */, signingKeyIndexU32, signingPublicKeyCStr, noncesCStr, intervalWildcardsCStr, sighashesCStr
   );
   
   if (signaturesCStr == NULL) {

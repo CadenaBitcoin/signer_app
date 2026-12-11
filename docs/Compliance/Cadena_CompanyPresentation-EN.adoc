@@ -1,0 +1,76 @@
+[[Cadena:CompanyPresentation:EN]]
+= *Company Presentation* - _Cadena_
+
+Scope:: Cadena Bitcoin S.A. de C.V. and its Bitcoin-based products and services.
+
+Status:: Draft for corporate review. Registration particulars must be checked against official company records before submission.
+
+== Corporate identity
+
+[cols="1,2",options="header"]
+|===
+|Property |Value
+|Legal name |Cadena Bitcoin S.A. de C.V.
+|Trading name |Cadena Bitcoin
+|Jurisdiction |El Salvador (confirm against corporate registration extract)
+|Registered office |TO BE PROVIDED: exact address from official company records
+|Corporate registration number |TO BE PROVIDED: official corporate registration identifier, if approved for public disclosure
+|Public website |https://cadenabitcoin.com/
+|===
+
+Cadena Bitcoin S.A. de C.V. is the company responsible for the Cadena Bitcoin marketplace and its associated mobile signing application. Its activities concern Bitcoin-based peer-to-peer financial agreements and the software infrastructure required to coordinate and authorize them.
+
+== Regulatory identification
+
+Cadena Bitcoin identifies itself in its public materials as a registered Bitcoin Service Provider (BSP) in El Salvador. The existing App Store description identifies the Central Reserve Bank registry reference as `689a87a19c3ab49e3173656c`.
+
+The exact registration reference, current status and scope must be confirmed against the official company registration and BSP records before this document is used in a regulatory submission. This statement does not assert authorization to provide regulated services in any other jurisdiction.
+
+== Principal business activities
+
+The company's principal activities include the development and operation of a marketplace that connects parties wishing to enter Bitcoin-based financial contracts, the coordination of contract-related transaction data, and the development of associated signing software and service infrastructure.
+
+The platform supports arrangements based on Discreet Log Contracts (DLCs), including peer-to-peer Bitcoin lending and borrowing. Such contracts use Bitcoin transaction conditions and cryptographic signatures to establish agreed settlement outcomes.
+
+The company does not describe its marketplace as a general-purpose cryptocurrency exchange or fiat payment processor. Its current product model is based on Bitcoin rather than the issuance of proprietary tokens.
+
+== Products and services
+
+[cols="1,3",options="header"]
+|===
+|Product or service |Purpose
+|Cadena Bitcoin marketplace |Counterparty discovery and coordination of Bitcoin-based financial contracts.
+|Cadena Bitcoin mobile application |Local wallet initialization, cryptographic key management and signing of Bitcoin transactions and DLC-related data.
+|Supporting backend services |Account operations, marketplace coordination, transaction preparation and contract lifecycle support.
+|===
+
+The company maintains the mobile application for iOS and Android. The product subject to the ANSSI declaration is the production iOS application, distributed under the commercial name Cadena Bitcoin and identified by the bundle identifier `com.app.cadenabitcoin`.
+
+== Non-custodial business model
+
+The company's operating model is designed around the separation of service coordination from control of user signing keys. The mobile application performs private-key operations locally. The backend coordinates the service and transaction information without requiring custody of the user's private keys.
+
+Users authorize the cryptographic operations required to participate in contracts. Bitcoin committed to funded contracts remains subject to their agreed on-chain spending conditions. This model does not eliminate market, counterparty, oracle, software or operational risks.
+
+== Technology development and operational responsibilities
+
+The company is responsible for the development and maintenance of the Cadena Bitcoin platform, including its mobile application and supporting backend infrastructure. Its development responsibilities include software architecture, cryptographic integration, security-sensitive changes, release management and technical documentation.
+
+Corporate and administrative representatives handle company records and regulatory correspondence. Technical representatives provide product and cryptographic information required for technical assessments. The names and personal contact details of designated representatives are supplied separately through the relevant regulatory form, rather than published in this document.
+
+== Market presence and contact
+
+Cadena Bitcoin makes its services available through its public website and mobile application, subject to applicable eligibility, territorial restrictions and distribution requirements. No unrestricted worldwide regulatory authorization is claimed.
+
+* Corporate website: https://cadenabitcoin.com/
+* Product page: https://cadenabitcoin.com/signerapp/
+* Public source repository: https://github.com/CadenaBitcoin/signer_app
+* Bitcoin Service Provider registry: https://registrobitcoin.bcr.gob.sv/web/proveedores-registrados
+* Corporate correspondence contact: TO BE PROVIDED if required, using an approved public corporate contact.
+
+== References
+
+* Cadena Bitcoin public website: https://cadenabitcoin.com/
+* Existing Cadena Bitcoin App Store product description, as supplied by the operator on 1 December 2026.
+* Official corporate registration extract and BSP registration evidence: to be obtained and verified separately.
+* Companion documents: Cadena Bitcoin — Commercial Product Brochure; Cadena Bitcoin — Technical Product Datasheet.

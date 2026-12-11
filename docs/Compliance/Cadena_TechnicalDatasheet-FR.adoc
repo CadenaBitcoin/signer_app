@@ -1,0 +1,178 @@
+[[Cadena:TechnicalDatasheet:EN]]
+= *Fiche technique du produit* - _Cadena_
+
+Périmètre:: Version de production de l'application iOS `1.0.5`, build `10005005`.
+
+Statut:: Document technique de travail ; non approuvé pour une soumission réglementaire. Les points restant à vérifier sont énumérés ci-dessous.
+
+== Identification du produit et de son implémentation
+
+[cols="1,2",options="header"]
+|===
+|Caractéristique |Valeur
+|Nom commercial |Cadena Bitcoin
+|Fabricant |Cadena Bitcoin S.A. de C.V.
+|Référence commerciale |`com.app.cadenabitcoin`
+|Identifiant Apple de l'application |`6753348211`
+|Version de l'application |`1.0.5`
+|Numéro de build |`10005005`
+|Commit du code source de production |`6e05dd79a1252a4210ee25b0121bbf0a47a2c8ac`
+|Réseau Bitcoin de production |Mainnet (réseau principal)
+|Framework applicatif |Flutter / Dart
+|Composant cryptographique natif |Bibliothèque Rust `dlcplazacryptlib`, exposée par l'intermédiaire du plugin Flutter `dlc_wallet`
+|Stockage local sous iOS |Apple Keychain par l'intermédiaire de `flutter_secure_storage`
+|===
+
+La présente fiche technique décrit l'application identifiée ci-dessus, et non l'ensemble du backend de Cadena ni le service d'oracle indépendant. Les constatations relatives au code source proviennent d'une évaluation du dépôt effectuée le 1er décembre 2026. Cette évaluation a constaté une concordance du contenu applicatif entre l'arborescence de développement examinée et le dernier commit de production, pour les chemins applicatifs inspectés ; elle n'a pas vérifié de manière indépendante chacun des composants compilés du fichier IPA livré.
+
+== Architecture et périmètre des composants
+
+L'application constitue le composant local de signature de l'écosystème Cadena Bitcoin. Sa responsabilité principale consiste à générer et à gérer des clés cryptographiques sous le contrôle de l'utilisateur, ainsi qu'à fournir les signatures nécessaires aux transactions Bitcoin et aux DLC.
+
+[cols="1,3",options="header"]
+|===
+|Composant |Responsabilité
+|Flutter / Dart |Interface utilisateur, initialisation du portefeuille, gestion de l'état de l'application, connexion au compte, communication avec le backend et orchestration des opérations locales de signature.
+|Bibliothèque native Rust |Signature des transactions Bitcoin et opérations de signature adaptatrice pour les DLC ; primitives cryptographiques et opérations auxiliaires du portefeuille.
+|Intégration iOS |Interface native du plugin et accès aux services du système d'exploitation, notamment Keychain.
+|Backend de Cadena |Coordination des comptes et de la plateforme de mise en relation, préparation des transactions et échange des données nécessaires à l'exécution des contrats.
+|Réseau Bitcoin |Validation et enregistrement des transactions Bitcoin conformément aux règles de consensus applicables.
+|Service d'oracle |Fourniture d'attestations relatives à des événements observés extérieurement, utilisées pour le règlement des DLC. Ce service est distinct des opérations locales de signature.
+|===
+
+L'application Dart invoque les fonctionnalités natives par l'intermédiaire de l'interface du plugin Flutter. La passerelle iOS transmet les données d'entrée pertinentes à la bibliothèque Rust. Le backend reçoit les données nécessaires à son rôle de coordination, notamment les éléments de clé publique et les signatures, sans nécessiter la phrase de récupération ni les clés privées de signature de l'utilisateur.
+
+== Signatures Bitcoin et DLC
+
+La bibliothèque native implémente l'algorithme ECDSA sur la courbe secp256k1 ainsi que les signatures adaptatrices ECDSA utilisées dans le mécanisme d'exécution des DLC. Les signatures conventionnelles autorisent les transactions Bitcoin. Les signatures adaptatrices permettent de finaliser les signatures de règlement conditionnel à l'aide de l'attestation externe appropriée.
+
+La plateforme de mise en relation assure la coordination des données transactionnelles et des contreparties. L'application de signature fournit la contribution cryptographique locale de l'utilisateur aux opérations de financement et de règlement. Les contrats financés sont régis par les conditions de dépense Bitcoin convenues entre les parties ; le rôle de coordination du backend ne lui confère pas la possession des clés privées de l'utilisateur.
+
+Références du code source : `flutter_plugin/src/adaptor_signature.rs`, `flutter_plugin/src/lib.rs` ; dépendances Rust `secp256k1` et `secp256k1-zkp`.
+
+== Génération, dérivation et cycle de vie des clés
+
+L'application permet l'initialisation à partir d'une phrase mnémonique de récupération. La spécification BIP39 définit la procédure de dérivation d'une graine cryptographique (seed) à partir d'une phrase mnémonique, tandis que la spécification BIP32 définit la dérivation hiérarchique déterministe des clés. L'évaluation de l'application a identifié des implémentations de ces deux spécifications en Dart et en Rust.
+
+Le portefeuille dérive localement les éléments de clé publique et privée. Les clés publiques étendues et les adresses Bitcoin permettent d'effectuer les opérations relatives au compte et au portefeuille sans nécessiter la divulgation des clés privées de signature au backend. La phrase mnémonique est convertie en données d'entropie pour l'initialisation native, par l'intermédiaire du point d'entrée du plugin acceptant des données d'entropie.
+
+La source exacte d'entropie, le mécanisme de génération de nombres aléatoires, les chemins de dérivation utilisés pour l'ensemble des opérations de signature, ainsi que l'éventuelle prise en charge d'une phrase secrète (passphrase) BIP39 doivent faire l'objet d'une vérification finale au regard de l'implémentation distribuée.
+
+Références du code source : `lib/src/ui/screens/mnemonic_screen.dart`, `lib/services/storage_service.dart`, `flutter_plugin/src/lib.rs` ; dépendances Dart `bip39`, `bip32` ; dépendances Rust `bip39`, `bitcoin`.
+
+== Stockage local des secrets
+
+Sous iOS, l'application utilise le package `flutter_secure_storage` pour stocker les informations sensibles relatives au portefeuille et à l'authentification par l'intermédiaire des services Keychain d'Apple. L'évaluation a identifié un enregistrement JSON propre à chaque utilisateur, contenant la phrase mnémonique, une clé privée dérivée, le mot de passe de connexion et les informations publiques du portefeuille, ainsi qu'un mot de passe de connexion stocké séparément. Ces valeurs sont transmises à Keychain sans couche de chiffrement supplémentaire au niveau applicatif.
+
+Le code inspecté utilise les paramètres d'accessibilité iOS par défaut du plugin (`kSecAttrAccessibleWhenUnlocked`, synchronisation désactivée). Il ne configure ni classe d'accessibilité limitant le stockage au seul appareil, ni contrôle d'accès biométrique supplémentaire. Le comportement en matière de sauvegarde et de migration dépend donc des mécanismes Keychain et de sauvegarde applicables sous iOS ; aucune garantie de stockage exclusivement limité à l'appareil n'est revendiquée.
+
+Le chiffrement des données au repos pour ces enregistrements est assuré par iOS. L'application n'implémente pas sa propre couche de chiffrement AES pour ce mécanisme de stockage.
+
+Références du code source : `lib/services/storage_service.dart`, implémentation iOS de `flutter_secure_storage` 9.2.4, `SecItemAdd` / `SecItemUpdate`.
+
+== Communications réseau et authentification
+
+L'application communique avec le backend de production de Cadena par HTTPS. L'évaluation du code source a identifié l'utilisation par Dio du mécanisme réseau par défaut de `dart:io`, un contrôle imposant l'utilisation exclusive de HTTPS, ainsi que l'absence, dans le code applicatif inspecté, de fonction de rappel personnalisée permettant de contourner la validation des certificats, de contexte de sécurité personnalisé ou d'épinglage de certificats (certificate pinning).
+
+L'environnement d'exécution Dart utilise BoringSSL pour son implémentation des sockets sécurisées. Cela étaye l'hypothèse de l'utilisation de mécanismes de chiffrement standard indépendamment de l'implémentation TLS du système d'exploitation Apple. Le composant iOS `Flutter.framework` effectivement livré, la révision précise de BoringSSL qu'il intègre et les algorithmes cryptographiques activés n'ont pas encore fait l'objet d'une inspection indépendante. Les mécanismes de communication réseau des SDK tiers doivent également être évalués séparément.
+
+L'authentification des comptes applicatifs et le contrôle d'accès sont distincts du chiffrement des communications et des opérations de signature Bitcoin. Le backend assure la gestion des autorisations relatives aux comptes ; le portefeuille local effectue les opérations utilisant les clés privées nécessaires aux transactions Bitcoin. TLS assure l'authentification des communications, leur confidentialité et leur intégrité conformément aux paramètres négociés du protocole.
+
+Références du code source : `lib/services/dataService/`, `lib/config/build_config.dart`, `pubspec.lock` ; implémentation des communications réseau sécurisées du SDK Dart.
+
+== Services cryptographiques
+
+[cols="1,3",options="header"]
+|===
+|Catégorie |Implémentation et finalité
+|Authentification |Authentification du serveur par TLS et authentification des comptes applicatifs.
+|Intégrité |Hachage cryptographique, vérification des signatures et protection de l'intégrité par TLS.
+|Confidentialité |Transport HTTPS/TLS et protection Keychain assurée par le système d'exploitation.
+|Signatures numériques |Signatures ECDSA pour Bitcoin et signatures adaptatrices ECDSA pour les DLC.
+|===
+
+== Protocoles et spécifications de sécurité
+
+* HTTPS sur TLS pour les communications réseau avec le backend.
+* Règles relatives aux transactions et aux signatures Bitcoin.
+* Discreet Log Contracts (DLC) pour le règlement conditionnel sur Bitcoin.
+* BIP32 et BIP39 pour la dérivation déterministe des portefeuilles et la gestion des phrases mnémoniques (spécifications cryptographiques plutôt que protocoles de transport réseau).
+
+== Inventaire des algorithmes cryptographiques
+
+L'inventaire suivant présente les huit entrées préparées pour le formulaire de l'ANSSI. Il distingue les algorithmes sans clé des algorithmes comportant des paramètres de clé. Les algorithmes utilisés par TLS et par les SDK à code source fermé restent à vérifier ; ce tableau ne constitue pas un inventaire exhaustif et certifié de l'application distribuée.
+
+[cols="2,2,2,4",options="header"]
+|===
+|Algorithme |Mode ou paramètres |Taille de clé associée |Fonction
+|ECDSA |secp256k1 |Ordre de la courbe de 256 bits |Signatures numériques Bitcoin.
+|Signatures adaptatrices ECDSA |secp256k1 |Ordre de la courbe de 256 bits |Génération de signatures conditionnelles pour les DLC.
+|SHA-256 |Hachage |Sans objet |Hachage cryptographique et intégrité des données.
+|SHA-256 |Hachage avec étiquette (tagged hash) |Sans objet |Hachage avec séparation de domaines dans les mécanismes liés aux signatures.
+|RIPEMD-160 |Hachage |Sans objet |HASH160 et opérations relatives aux adresses Bitcoin.
+|HMAC-SHA512 |HMAC |Variable |Dérivation déterministe des clés selon BIP32.
+|PBKDF2-HMAC-SHA512 |2048 itérations conformément à BIP39 |Entrée de taille variable ; graine dérivée de 512 bits |Dérivation d'une graine cryptographique à partir d'une phrase mnémonique.
+|XOR avec une valeur dérivée de SHA-256 |Ancien mécanisme de déchiffrement XOR |Valeur XOR dérivée de 256 bits |Ancien mécanisme de déchiffrement de fichiers d'entropie ; aucun appel actif identifié dans l'application.
+|===
+
+Les descriptions des paramètres BIP39 et BIP32 sont conformes aux spécifications correspondantes ; l'évaluation du code source n'a pas procédé à une inspection indépendante des primitives internes de chaque dépendance. La seule présence d'un hachage SHA-256 avec étiquette ne permet pas d'établir que l'application effectue des signatures Schnorr.
+
+== Dépendances cryptographiques tierces
+
+[cols="2,1,3",options="header"]
+|===
+|Composant |Version recensée |Rôle ou limites des éléments de preuve
+|Flutter |3.35.3 |Environnement d'exécution de l'application ; le moteur iOS effectivement livré et sa configuration TLS exacte restent à confirmer.
+|Dio |5.11.1 |Client HTTP utilisant l'adaptateur d'entrées-sorties Dart par défaut.
+|crypto (Dart) |3.0.7 |Fonctions de hachage.
+|pointycastle (Dart) |3.9.1 |Importations de fonctions de hachage identifiées dans le code relatif au portefeuille ; les autres fonctionnalités intégrées n'ont pas fait l'objet d'un inventaire exhaustif.
+|bip39 (Dart) |1.0.6 |Gestion des phrases mnémoniques et dérivation des graines cryptographiques.
+|bip32 (Dart) |2.0.0 |Dérivation hiérarchique déterministe des clés.
+|flutter_secure_storage |9.2.4 |Stockage local par l'intermédiaire de Keychain sous iOS.
+|secp256k1 (Rust) |0.29.1 |Cryptographie sur courbes elliptiques.
+|secp256k1-zkp (Rust) |0.11.0 |Opérations cryptographiques natives, notamment les signatures adaptatrices.
+|bitcoin (Rust) |0.32.7 |Structures de données Bitcoin et fonctions cryptographiques relatives au portefeuille.
+|bip39 (Rust) |2.2.0 |Fonctionnalités relatives aux phrases mnémoniques.
+|rand_chacha (Rust) |0.3.1 |Dépendance utilisée pour la génération de nombres aléatoires ; ne constitue pas une preuve de l'utilisation de ChaCha pour le chiffrement des données.
+|IdensicMobileSDK (Sumsub) |1.42.0 |SDK de vérification d'identité ; fonctions cryptographiques internes non inspectées de manière indépendante.
+|FingerprintPro |2.14.0 |SDK d'identification des appareils ; fonctions cryptographiques internes non inspectées de manière indépendante.
+|===
+
+Les versions indiquées sont celles recensées lors de l'évaluation du code source ; elles ne proviennent pas d'une nomenclature des composants logiciels (SBOM) extraite de manière indépendante du fichier IPA final.
+
+== Fonctionnalités cryptographiques héritées
+
+La bibliothèque native contient une ancienne routine `decrypt_xor` dans `flutter_plugin/src/secret_entropy_storage.rs`. Cette routine déchiffre les données de fichiers d'entropie au moyen d'une opération XOR avec une valeur dérivée du hachage SHA-256 d'une chaîne de caractères de domaine fixe concaténée avec un mot de passe. Il ne s'agit pas d'une construction cryptographique standard de chiffrement à usage général et elle ne doit pas être présentée comme telle.
+
+L'interface associée `init_from_file_c` est exportée et exposée par l'intermédiaire du plugin Flutter. L'évaluation n'a identifié aucun appel actif dans l'application Dart : le site d'appel observé dans `lib/main.dart` est placé en commentaire. La présence du code natif dans la bibliothèque est néanmoins signalée. Sa présence effective dans le framework de production livré, sa classification réglementaire et la nécessité de son maintien doivent être confirmées. L'absence d'appel actif ne constitue pas un motif suffisant pour exclure une fonctionnalité intégrée d'une évaluation réglementaire.
+
+== Périmètres de confiance du modèle non dépositaire
+
+* Les clés privées de signature et les informations de récupération sont destinées à rester stockées localement sur l'appareil de l'utilisateur.
+* Le backend assure la coordination des comptes, des contreparties et de la préparation des transactions ; il n'est pas destiné à assurer la conservation des clés de signature des utilisateurs.
+* Les opérations locales de signature autorisent les données transactionnelles ; l'intégrité de l'appareil, de l'application et du processus de vérification des transactions demeure un élément déterminant pour la sécurité.
+* Les attestations des oracles externes interviennent dans le règlement des DLC. Leur exactitude et leur disponibilité sont des aspects distincts de l'implémentation cryptographique locale de l'application.
+* La sécurité des secrets stockés dépend en partie du système d'exploitation iOS, des contrôles d'accès à l'appareil et de la protection de la phrase de récupération.
+
+== Vérifications restant à effectuer avant la soumission réglementaire
+
+Les points suivants doivent être résolus, ou les limites correspondantes doivent être explicitement acceptées par le responsable de la validation et, le cas échéant, clarifiées auprès de l'ANSSI :
+
+. Confirmer la provenance exacte des binaires de production, notamment l'empreinte du framework natif et les versions des dépendances pertinentes, au regard des éléments de preuve de livraison.
+. Identifier l'implémentation TLS Dart/Flutter livrée sous iOS, les versions de protocole prises en charge, les suites cryptographiques, les primitives cryptographiques, les modes et les tailles de clé ; distinguer les algorithmes pris en charge de ceux effectivement négociés.
+. Obtenir les classifications relatives au chiffrement et aux fonctionnalités cryptographiques de Sumsub et de FingerprintPro, et évaluer les autres SDK intégrés, le cas échéant.
+. Confirmer la source d'entropie, les modalités de dérivation des clés, les mécanismes de génération de nombres aléatoires et les implémentations de signature pertinentes pour l'inventaire.
+. Déterminer la présence effective et le traitement réglementaire de l'ancienne routine XOR dans l'application livrée, ainsi que la nécessité éventuelle de réévaluer la classification auprès d'Apple.
+. Compléter l'inventaire des algorithmes, en incluant, selon leur pertinence, les services fournis par le système d'exploitation, et assurer sa concordance avec la déclaration en ligne auprès de l'ANSSI.
+
+Le présent document de travail ne certifie aucune suite cryptographique TLS, aucun algorithme de SDK tiers ni aucune exemption légale qui ne soient étayés par des éléments de preuve suffisants.
+
+== Références
+
+* Code source de l'application : https://github.com/CadenaBitcoin/signer_app/tree/6e05dd79a1252a4210ee25b0121bbf0a47a2c8ac
+* Éléments de preuve de livraison de la version de production : https://github.com/CadenaBitcoin/signer_app/actions/runs/46599712456
+* BIP32 : https://github.com/bitcoin/bips/blob/master/bip-0032.mediawiki
+* BIP39 : https://github.com/bitcoin/bips/blob/master/bip-0039.mediawiki
+* Code source du SDK Dart : https://github.com/dart-lang/sdk
+* Services Apple Keychain : https://developer.apple.com/documentation/security/keychain_services
+* Évaluation technique interne datée du 1er décembre 2026, réalisée à partir du dépôt de l'application et des informations recensées concernant les dépendances.

@@ -91,10 +91,15 @@ printf '%s\n' "$dsign" | grep -F -- 'actual="$(shasum -a 256 "$fw" | awk '"'"'{p
 printf '%s\n' "$pjob" | grep -F -- '[ "$pbid" = "$BUNDLE_ID" ] && [ "$pbname" = "$DISPLAY_NAME" ] && [ "$pbver+$pbbld" = "$pubspec_version" ]' >/dev/null; chk "the archived app's identity and version are checked (bundle ID, name, pubspec version)" $?
 printf '%s\n' "$pjob" | grep -F 'preflight_result=$result' >/dev/null && printf '%s\n' "$pjob" | grep -F '[ "$result" != "MATCH" ]' >/dev/null; chk "a result other than MATCH fails the run (no silent green)" $?
 
-echo "== the delivery and the production workflows are untouched"
-want="$(grep -E '^G2S-STAGING-WORKFLOW-BLOB: ' "$rec" | sed 's/^[^:]*: //')"
+echo "== the delivery workflow stays bound by the gate, and the preflight cannot influence an authorization (Issue #204)"
+# This used to require that ios-staging-delivery.yml be the blob the committed (WITHDRAWN) staging record binds. That tied one delivery's history to the current
+# implementation, which changes through governed development (DEC-21); a change of the delivery workflow is not an error of the preflight. What matters here is that
+# the delivery workflow is bound by the staging gate by its CURRENT blob (so a change of it invalidates any authorization, whatever the preflight does), and, by the
+# assertions below, that the preflight neither reads nor changes an authorization.
+want="$(bash "$root/tool/check_staging_authorization.sh" --print-expected --tools-root "$root" 2>/dev/null | sed -n 's/^G2S-STAGING-WORKFLOW-BLOB: //p')"
 have="$(git -C "$root" hash-object .github/workflows/ios-staging-delivery.yml 2>/dev/null)"
-[ -n "$want" ] && [ "$want" = "$have" ]; chk "ios-staging-delivery.yml is still the blob the staging record binds ($have)" $?
+[ -n "$want" ] && [ "$want" = "$have" ]; chk "the staging gate binds ios-staging-delivery.yml by its current blob ($have)" $?
+! bash "$root/tool/check_staging_authorization.sh" --print-expected --tools-root "$root" 2>/dev/null | grep -F 'ios-staging-archive-preflight' >/dev/null; chk "the preflight workflow is not among the files an authorization binds (it cannot be the implementation an authorization was given for)" $?
 grep -E '^G2S-STAGING-STATUS: (WITHDRAWN|AUTHORIZED)$' "$rec" >/dev/null; chk "the preflight does not depend on the record's status: it reads one pin line only, whatever the status" $?
 ! grep -F 'ios-staging-archive-preflight' "$root/tool/check_staging_authorization.sh" "$root/.github/workflows/ios-staging-delivery.yml" >/dev/null; chk "neither the gate nor the delivery refers to the preflight (it cannot influence an authorization)" $?
 

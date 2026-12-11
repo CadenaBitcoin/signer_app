@@ -1,0 +1,1 @@
+pin_source=RECORDED in the production record (G2S-PRODUCTION-CERT-SHA256)

@@ -1,0 +1,247 @@
+[[sta-continuation]]
+= Deployment architecture and continuation (STA-04)
+:description: Where to start when continuing the deployment work: the target architecture, what is decided, implemented and exercised, the Android implementation sequence, the open decisions and the next task.
+ifndef::specdir[:specdir: ../release-process/]
+ifndef::docsdir[:docsdir: ../]
+
+*Scope:* The continuation of the deployment infrastructure work under Issues #171 and #54. It consolidates and points; it does not replace the specification, the as-built overview, the outstanding register or the operating procedures. It decides nothing and authorizes nothing.
+
+*Status:* Current as of 2026-12-02. Implementation observation baseline: `development` `932e200511fd463621545489d50af441278a6e39` (the merge of pull request #192).
+
+[[cont-start]]
+== Start here
+
+[cols="2,5",options="header"]
+|===
+| Question | Where it is answered
+
+| What is the complete deployment architecture?
+| <<cont-architecture>>
+
+| What has been decided?
+| xref:{specdir}ch02-established-decisions.adoc#ch02[Chapter 2] (`DEC-NN`), normative. What the objective below says that is *not yet* a numbered decision: <<cont-spec>>.
+
+| What is implemented, and what has been exercised?
+| <<cont-baseline>>; details in xref:{docsdir}70-state/as-built.adoc#sta-as-built[STA-01].
+
+| What is not implemented?
+| <<cont-roadmap>>; the register is xref:{docsdir}70-state/outstanding-requirements.adoc#sta-outstanding[STA-03].
+
+| Which decisions are open?
+| <<cont-decisions>> and <<cont-spec>>.
+
+| What is the next implementation task?
+| **Step A1** (<<cont-a1>>), after the CTO instructs it. Nothing else is next.
+|===
+
+*Working rules.* The CTO assigns one step at a time; a step is reported and stopped before the next. `CLAUDE.md` governs what an assistant may do: no credential, no signing, no allocation, no promotion, no merge without authority.
+
+[[cont-architecture]]
+== Target deployment architecture
+
+The objective the CTO confirmed on 2026-12-02. The normative requirements are in the specification; where this page and the specification differ, the specification governs and the difference is listed in <<cont-spec>>.
+
+[cols="1,5",options="header"]
+|===
+| Stage | What happens
+
+| Development
+| **Magic** is the only version allocation mechanism (`DEC-32`): it allocates a unique build number, builds the staging Android APK, verifies it and publishes a persistent GitHub pre-release with its evidence. Its allocation, publication and consumption rules stay (xref:{docsdir}60-operations/magic-runbook.adoc#magic-runbook[Magic runbook]).
+
+| Staging
+| Inherits the Magic version and build number. The automated staging iOS delivery, functional testing, evidence and the CTO's acceptance stay authoritative (`DEC-33`, `DEC-44`; `docs/IOS_STAGING_DELIVERY.md`). No second allocation mechanism.
+
+| Production
+| The promotion `staging` into `production` is the common lifecycle trigger (`DEC-34`, `DEC-36`) of **two platform-specific automated procedures**: iOS delivery (exists) and Android delivery (to be built, alongside it, from the same promotion lifecycle and release identity).
+|===
+
+[cols="2,4",options="header"]
+|===
+| Production output | Destination
+
+| IPA | App Store Connect
+| AAB | Google Play
+| APK | persistently published on GitHub, alongside the corresponding staging release
+|===
+
+Rules that hold for all three:
+
+* Exactly the accepted staging version name and build number. Production allocates nothing (`DEC-34`).
+* `pubspec.yaml` stays governed by the versioning rules (`DEC-38`); an inherited build number is applied in the build environment only.
+* The production application content matches the accepted staging content under the content-identity rule (`DEC-40`).
+* Signing, verification, authorization, delivery evidence, consumption and recovery are kept **per platform**.
+* A platform can be authorized on its own. **A completed iOS delivery must not prevent the Android delivery of the same accepted version.** The two procedures need not succeed together, and a successful delivery is never repeated because the other platform is delivered later.
+* Upload, store review, publication and public rollout are different facts (`GOVERNANCE.md` section 4).
+
+[[cont-spec]]
+== Where the objective is not yet in the specification
+
+These are findings for the CTO. This page changes no decision and does not edit the specification.
+
+[cols="1,5",options="header"]
+|===
+| ID | Difference
+
+| S1
+| Chapter 2, _Intended future release architecture_ (a target, not decided as an implementation) says all three artifacts are signed and verified **before any distribution begins**, as a common barrier. The objective above treats the two platform procedures as independently authorized and not necessarily successful together, and iOS `1.0.5+10005005` has already been distributed alone. The barrier needs to be withdrawn, limited or confirmed.
+
+| S2
+| `PRD-18`, `PRD-20` and `UNR-09`: whether a partly delivered release may later be completed is open for the cross-platform case (`DEC-45` settles recovery for iOS and the identity of a release), and `PRD-20` states a conservative default of a **new** Magic allocation and staging cycle. Delivering Android `10005005` after iOS relies on the objective, which is not yet a numbered decision.
+
+| S3
+| `PRD-18` and Chapter 11 require one fixed, approved application source for all three artifacts. iOS was built from promotion `6e05dd7`; an Android delivery of the same version would be built from a **later** promotion commit that carries the new tooling. Whether identical application content (`DEC-40`) satisfies "the same source" must be confirmed.
+|===
+
+[[cont-baseline]]
+== Implementation baseline (2026-12-02)
+
+=== Established and exercised
+
+[cols="3,4",options="header"]
+|===
+| Capability | Evidence
+
+| Magic allocation and staging APK publication | tags and pre-releases `magic/1.0.5+10005003` to `10005005`; STA-01
+| Staging iOS delivery with inherited version | xref:{docsdir}release-records/staging-delivery-1.0.5-10005005.adoc#status[staging record]
+| Staging acceptance (CTO) | issue #54 comment 7290480224 (a smoke test; it names no platform)
+| Production iOS: version inheritance, automated delivery, artifact verification, temporary credential management, evidence, consumption accounting, authorization withdrawal | xref:{docsdir}release-records/production-delivery-1.0.5-10005005.adoc#status[production delivery record]
+| Reusable iOS production procedure | xref:{docsdir}60-operations/production-first-delivery.adoc#prod-first-delivery[operating procedure] (written after that one delivery)
+|===
+
+First production iOS delivery: `1.0.5+10005005`, successful; App Review approved (CTO-REPORTED); **public release not confirmed**; closeout C7.1 to C7.7 completed; `production.record` on `development` is `WITHDRAWN`. `staging` and `production` keep older `AUTHORIZED` copies, which authorize nothing.
+
+=== Android: what exists
+
+_Implemented_ is not _exercised_: the third column says which.
+
+[cols="3,3,3",options="header"]
+|===
+| Capability | Where | Exercised
+
+| Explicit, fail-closed Gradle release signing | `android/app/build.gradle.kts`; `docs/ANDROID_RELEASE.md` section 2 | once with the real upload key (`1.0.4+1000035`)
+| Local release procedure and verification | `tool/release_android.sh`, `tool/verify_android_release.py` | once (`1.0.4`)
+| Upload key (held by the CFO) and Google-held app-signing key | `config/release/android_signing.json` | Play accepted and published `1.0.4`
+| Production APK and AAB compile validation (debug-signed, not distributable) | `build-variants.yml` | on production promotions, including that of `10005005`
+| Offline AAB re-signing | `tool/resign_android_aab.py` | tests with disposable keys only; **no real-key use**
+| Artifact and manifest verification | `tool/verify_artifact.sh`, `tool/build_manifest.py` | yes (compile validation, Magic, deliveries)
+| Per-platform ledger floors | `config/release/published_versions.json` (Android `1000035`, iOS `10005005`) | the data and `derive_gate` are per platform; the `gate` command is not (A1)
+|===
+
+[[cont-roadmap]]
+== Android implementation sequence (accepted)
+
+The CTO accepted this sequence on 2026-12-02. **No step is implemented in the repository.** Issue #171 stays authoritative for the issue state.
+
+[cols="1,6,2,1",options="header"]
+|===
+| Step | Content | Status | Needs
+
+| A1
+| Platform-scoped release gate: correct the aggregate floor check for platform-specific release operations; keep the aggregate behaviour where appropriate; keep application identity and every other eligibility check; follow the controlled-change procedure (W4) for authorization-bound tools.
+| NOT STARTED
+| none
+
+| A2
+| Android inherited-version support: reuse `tool/magic.py apply` in the build environment; accept precisely that one runner-side version change without weakening the cleanliness or drift checks.
+| NOT STARTED
+| none
+
+| A3
+| Platform-aware inheritance and consumption: reuse the acceptance and inheritance mechanisms; separate iOS and Android delivery history and consumption; prevent duplicate delivery without blocking the other platform.
+| NOT STARTED
+| S2
+
+| A4
+| Android authorization and credential-free workflow: reuse the production lifecycle and authorization principles; an Android authorization boundary; authorization, inheritance and an unsigned or otherwise non-distributable build before any credential exposure.
+| NOT STARTED
+| D4, S3
+
+| A5
+| Protected Android signing and credential management: keep the existing signing identity; isolate signing credentials from third-party build execution; controlled provisioning, verification and cleanup; APK signing and artifact-content verification.
+| NOT STARTED
+| D1
+
+| A6
+| Distribution: automated Google Play AAB upload; persistent GitHub production APK; verified identity and integrity; partial delivery outcomes.
+| NOT STARTED
+| D2, D3, D5, S1
+
+| A7
+| First Android production delivery and closeout of `1.0.5+10005005`, if still eligible: no allocation, no repeated iOS delivery, evidence, consumption, withdrawal.
+| NOT STARTED
+| all
+|===
+
+[[cont-a1]]
+=== A1: next task, and what is known before starting
+
+Facts read from the repository at the baseline. They are constraints on the implementation, not an implementation.
+
+* The gate is `cmd_gate` in `tool/build_manifest.py`; `tool/release_android.sh` and `tool/verify_android_release.py` call it. `derive_gate` is already per platform.
+* `tool/build_manifest.py` is **bound by both authorization gates**. Both authorizations must be `WITHDRAWN` (they are). A change of it, like a change of any other bound file, invalidates a record that binds the earlier blob, which is correct and needs no test exception: authorization restricts executing a release, not developing its implementation (`DEC-21`), and the next authorization names the new blobs (`--print-expected`). Since Issue #204 no test requires the current implementation to be byte-identical to what the committed (`WITHDRAWN`) staging record binds; that requirement, and the accounted exception for the shared record parser it needed, are gone. What the tests assert instead: the staging gate refuses each combination of record status and binding except `AUTHORIZED` with a matching binding (`tool/test_check_staging_authorization.sh`, section "the authorization lifecycle"), and the committed record is consistent with the evidence of the delivery it represents, or reports `NOT APPLICABLE` when there is no such evidence (the same file, section "the committed record and the evidence"; equal blob lines show consistency, not authenticity, and the absence of evidence never prevents a withdrawal).
+* Two cases of `tool/test_android_release.sh` rely on the **real ledger** to make the gate fail; CI does not run either (they need the SDK or real artifacts).
+* **Sequencing hazard:** the unscoped gate is currently what stops `tool/release_android.sh` from building the `pubspec.yaml` number (`1.0.5+10005002`), which is not the accepted release. A scoped gate alone removes that stop. Merge A1 together with A2, or keep the script unused until A2 exists.
+* A local, uncommitted draft of A1 exists on the CTO's workstation. It is unreviewed, is on no remote and is **not part of the baseline**. Ask the CTO whether to use or discard it.
+
+=== Known facts for later steps
+
+* A2: `tool/release_android.sh` reads the version from `pubspec.yaml` and refuses a modified tree; `tool/verify_android_release.py` reports a modified tree as not release-ready; `tool/check_build_drift.sh` (`CADENA_ALLOW_PUBSPEC_BUILD`) defines the one accepted change.
+* A3: `tool/production_inheritance.py` is iOS-keyed (iOS ledger floor, the evidence path `production-<version>-<build>`, earlier attempts read from `production.record`). Used unchanged for Android it would refuse `10005005` as already delivered.
+* A5: only the Apple signing environments exist. The re-signing tool handles the AAB only. `android/` is application content: changing Gradle ends the eligibility of `10005005`.
+* A6: `tool/test_android_release.sh` asserts that no workflow publishes to Google Play; that assertion must change deliberately.
+
+[[cont-decisions]]
+== Open execution decisions
+
+None of these is decided. *Recommendation* means the implementer's proposal, not a decision.
+
+[cols="1,4,4",options="header"]
+|===
+| ID | Decision | Recommendation (not adopted)
+
+| D1
+| Where Android production signing happens, and temporary custody of the upload key (`UNR-01` (c)).
+| Sign in CI with the key provisioned temporarily into a protected environment (alternative: CI builds, the key holder signs offline). It changes key handling, so the CFO must agree.
+
+| D2
+| Signing identity of the public APK, and update compatibility between GitHub and Google Play installations.
+| Publish the **Play-signed universal APK**, which requires the Play upload first. An APK signed with the upload key cannot update a Play installation.
+
+| D3
+| Google Play upload mechanism, destination track, service-account custody, manual or automated rollout.
+| Automated upload to the internal testing track only; production rollout by hand in Play Console.
+
+| D4
+| A separate Android authorization record; whether the existing staging acceptance covers Android (it names no platform); the open production prerequisites (`UNR-07`, `UNR-08`, `FQ-14` / `INV-11`).
+| A separate Android authorization; the CTO states explicitly whether the acceptance covers Android.
+
+| D5
+| The GitHub production release object, tag structure and publication mechanism.
+| A normal (not pre-release) release with its own protected tag, for example `production/1.0.5+10005005`, listed alongside the Magic staging release.
+|===
+
+Facts that bear on them:
+
+* **The production APK cannot be added to the Magic pre-release.** `tool/staging_inheritance.py` requires the release to be a pre-release with exactly Magic's four assets; a fifth asset would break eligibility checks (D5).
+* **An Android in-place update has failed once** (`1.0.4`): cause unknown, origin and signer of the installation not recorded (`docs/ANDROID_RELEASE.md` section 9). Update compatibility must be verified before a public rollout (D2).
+* Partial delivery (recommendation): treat Google Play and GitHub as separate outcomes under the `DEC-45` rule; never replace what was delivered; reconcile before a retry.
+
+[[cont-constraints]]
+== Constraints of the continuation
+
+* The accepted application content stays unchanged if `1.0.5+10005005` is to remain eligible: `lib`, `ios`, `android`, `flutter_plugin`, `pubspec.yaml`, `pubspec.lock`, `config/build`, `assets` (the staging gate's own list omits `assets`: `FW-DEFECT-08`).
+* No application modification during the deployment infrastructure work. No production version allocation.
+* No redesign of implemented mechanisms; no weakening of signing or authorization boundaries.
+* The successful iOS delivery is not repeated.
+* #54 and #171 are not closed automatically.
+* French regulatory documentation (#190) and Apple platform maintenance (warnings 90725 and 90068) are separate workstreams.
+* Still open and not settled by this page: `UNR-07`, `UNR-08`, `FQ-14` / `INV-11`, the `PRD-00` readiness assessment (xref:{docsdir}70-state/outstanding-requirements.adoc#out-first-delivery[STA-03]).
+
+== References
+
+* xref:{specdir}ch02-established-decisions.adoc#ch02[Chapter 2]: decisions.
+* xref:{specdir}ch10-production-extensions.adoc#ch10[Chapter 10]: `PRD-00` to `PRD-20`.
+* xref:{specdir}ch11-build-and-release-architecture.adoc#ch11[Chapter 11]: build and release architecture.
+* xref:{docsdir}70-state/as-built.adoc#sta-as-built[As-built overview (STA-01)].
+* xref:{docsdir}70-state/production-baseline.adoc#sta-production-baseline[Production baseline (STA-02)].
+* xref:{docsdir}70-state/outstanding-requirements.adoc#sta-outstanding[Outstanding requirements (STA-03)].

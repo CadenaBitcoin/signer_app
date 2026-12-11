@@ -9,6 +9,8 @@
 > staging is [IOS_STAGING_DELIVERY.md](IOS_STAGING_DELIVERY.md); the production pipeline is described in the
 > [production baseline (STA-02)](70-state/production-baseline.adoc). Where this document and those disagree, they govern.
 
+> **Update 2026-12-02 (production delivery closeout).** The retired workflow is now absent from `development`, `staging` and `production`. A production iOS delivery today follows [the production operating procedure](60-operations/production-first-delivery.adoc).
+
 > **Status: RETIRED (Issue #171, step P9, package 5; PRD-16).** The manual workflow `ios-hosted-signing.yml` described in this document no longer exists on `development`; the automatic
 > `.github/workflows/ios-production-delivery.yml` replaces it (design: [STA-02](70-state/production-baseline.adoc)). Its signing, verification and upload steps are this workflow's, through
 > the staging delivery, and its tests are this workflow's tests moved over (`tool/test_ios_production_signing_static.sh`, `tool/test_ios_production_signing_behavior.sh`). A frozen copy

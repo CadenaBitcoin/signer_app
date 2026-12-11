@@ -4,6 +4,8 @@ How Claude Code is used on this repository. This records the operating model
 that was exercised on real work (issue #42 Workmanager build fix, issue #37
 secure transport and log hygiene) — not an aspirational process. Policy lives in
 `CLAUDE.md`; this file explains the flow and the separation of responsibilities.
+The wider methodology, for any assistant, is
+[DEVELOPMENT_METHODOLOGY.adoc](../DEVELOPMENT_METHODOLOGY.adoc).
 
 ## Operating model
 

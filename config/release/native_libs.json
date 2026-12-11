@@ -1,19 +1,16 @@
 {
   "schema": "cadena-native-libs/1",
-  "purpose": "SHA-256 of the committed prebuilt Rust libraries (libdlcplazacryptlib.so and the libsecp256k1_zkp it loads) AS THEY ARE SHIPPED in a release APK or AAB, that is after the Android Gradle plugin has stripped them (llvm-strip --strip-unneeded, NDK 27.0.12077973). tool/verify_android_release.py compares every shipped library with this list. The files under flutter_plugin/flutter_plugin/android/src/main/jniLibs/ are the unstripped inputs. Changing a library is a reviewed change of both.",
-  "source": "Identical, after the same stripping, in the two archived APKs of the published 1.0.3 (1000034) lineage and in the CI build manifests (native_lib_sha256). Recorded 2026-10-22 (Issue #72).",
+  "purpose": "SHA-256 of the committed prebuilt Rust library (libdlcplazacryptlib.so, one per ABI) AS IT IS SHIPPED in a release APK or AAB, that is after the Android Gradle plugin has stripped it (llvm-strip --strip-unneeded, NDK 27.0.12077973). tool/verify_android_release.py compares every shipped library with this list. The files under flutter_plugin/flutter_plugin/android/src/main/jniLibs/ are the unstripped inputs. Changing a library is a reviewed change of both (docs/NATIVE_LIBRARY_BUILD.md).",
+  "source": "The stripped_sha256 of the manifest of .github/workflows/native-libs.yml run https://github.com/CadenaBitcoin/signer_app/actions/runs/48522253018, which built the committed libraries from commit 600c22e8b9ce9d00bdfe1764b68b163be3ca61ad (library version 3.0.0, with the cryptlib-core crate). Recorded 2026-12-10 (Issues #89, #22). The previous set (run 48023507931, commit e7c52fd, library version 0.2.0, recorded 2026-12-08) and the hand-built set before it (with libsecp256k1_zkp, recorded 2026-10-22, Issue #72) are in the release records of the deliveries that shipped them.",
   "abis": {
     "arm64-v8a": {
-      "libdlcplazacryptlib.so": "c8388afd39eb2e9d64d5c762d79a0f14de287cc90dcc390c7fc9ae083b2c004d",
-      "libsecp256k1_zkp-d503bd59429e1be6.so": "10b56bdf1a09e0e8cd10226857ae0aac4a6e2ffaf66e66d6881d8609e0ee720a"
+      "libdlcplazacryptlib.so": "b52cec93b19ad49d1618f97686d6b66b1e6fefa5914106aabbf2a1bf5a02d378"
     },
     "armeabi-v7a": {
-      "libdlcplazacryptlib.so": "b3c56cc986a541240363deb0edab20e562de2215f07fc4ef0f019416c0912ac1",
-      "libsecp256k1_zkp-aea876ae2b9315e6.so": "d9f62c04e37884e912ac67ad02f976c8442f4618671fce437ff2bf492047be87"
+      "libdlcplazacryptlib.so": "7a802be0dd7e8dbc20b5ecf88744a6417e809eb368478627ec4a2eb22bf051cd"
     },
     "x86_64": {
-      "libdlcplazacryptlib.so": "866af52f177bd17ddbe011b2b844028c880bd1a8ce8420642c8ef5e3c36a8839",
-      "libsecp256k1_zkp-b6f2dd6f6ea245d5.so": "aea3dd09dd06e0e643d76f3ee758230fc07145ca19324071d0bab8517707b31f"
+      "libdlcplazacryptlib.so": "d353a46c7a8f8652bb96a8450d1b19232fd888c49cfddd8125c487307b2635b6"
     }
   }
 }

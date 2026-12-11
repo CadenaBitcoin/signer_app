@@ -16,7 +16,7 @@ approval of the protected environment `ios-hosted-signing-stg`, whose credential
 described, with its prerequisites and authorization, in [IOS_STAGING_DELIVERY.md](IOS_STAGING_DELIVERY.md); the workflows below
 remain credential-free.
 
-**The production counterpart (not yet run, not on `staging` or `production`):** a push to `production` will also start `ios-production-delivery.yml`, which signs and uploads the iOS production app to the existing production App Store Connect application, only when the production authorization record says so (`WITHDRAWN` now, and the gate fails closed until the acceptance policy is established), with its signing job waiting for the approval of the protected environment `ios-hosted-signing`. It takes no input and no manual start exists; it replaces the manual hosted-signing workflow (PRD-16). See [STA-02](70-state/production-baseline.adoc).
+**The production counterpart:** a push to `production` starts `ios-production-delivery.yml`, which signs and uploads the iOS production app to the existing production App Store Connect application only when the production authorization record says `AUTHORIZED` (its resting state is `WITHDRAWN`) and cites the CTO's acceptance (`DEC-44`), with its signing job waiting for the approval of the protected environment `ios-hosted-signing`. It takes no input and no manual start exists; it replaces the manual hosted-signing workflow (PRD-16). It delivered once (`1.0.5+10005005`, 2026-12-01). Procedure: [production operating procedure](60-operations/production-first-delivery.adoc); state: [STA-02](70-state/production-baseline.adoc). **No Android production delivery is triggered yet**: the same push only compiles and verifies the Android production variants. The target (a separate Android procedure on the same promotion) is in [Deployment architecture and continuation](70-state/deployment-continuation.adoc).
 
 ## What starts what
 
@@ -248,6 +248,12 @@ release trigger and does not touch the policy above; `tool/test_android_release.
 that `build-variants.yml` still has no `pull_request` trigger. That workflow deliberately has **no path filter**, because a
 filter would leave a required check "skipped". The version-advancement check required by RELEASE_POLICY.md 7.3
 (not implemented) must follow the same rule: it runs on every pull request into a release branch.
+
+`.github/workflows/native-libs.yml` also runs on pull requests, but only on those that change the native
+library or its version declarations (path filter), and by hand. It builds the native library
+(`dlcplazacryptlib`) from source and uploads it with a manifest; it builds no application, commits and pins
+nothing, has read-only permissions and no secret, and is not a release trigger. It is not meant to be a
+required check (its path filter would leave it "skipped"). See [NATIVE_LIBRARY_BUILD.md](NATIVE_LIBRARY_BUILD.md).
 
 ## Concurrency
 

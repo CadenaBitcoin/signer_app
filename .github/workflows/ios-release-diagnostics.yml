@@ -70,7 +70,7 @@ env:
   EXPECTED_DART: "3.9.2"
   # Prebuilt Rust static library linked by the dlc_wallet plugin; never rebuilt here.
   RUST_LIB: flutter_plugin/flutter_plugin/ios/Classes/libdlcplazacryptlib.a
-  EXPECTED_RUST_LIB_SHA256: 203dcd7abe4187de0b756638a55f691b2d5c680b17d4fbfa7dda550ed703949b
+  EXPECTED_RUST_LIB_SHA256: 7cf58dbe9d8707c056859d948e44affff89fdf2064333c807dfb3dd1d54586f3
   # Application content that the release record compares between the reviewed and the approved commit (IOS_RELEASE.md section 5).
   CONTENT_PATHS: "lib ios flutter_plugin pubspec.yaml pubspec.lock config/build android"
 

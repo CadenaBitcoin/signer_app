@@ -245,6 +245,10 @@ Conventions are those of [RELEASE_VERSIONING.md](RELEASE_VERSIONING.md) and
 - **The same version on both platforms is valid** (policy 7.1); Android's 1000035 does not occupy
   Apple's number space. Apple rejects a build number already used **for the same version** and
   the operator must treat that as a stop (section 13), never a reason to edit a number.
+> **Update 2026-12-02 (production delivery closeout).** The two points below describe the state before the first automatic production delivery and the manual procedure of that time. Now: the ledger records iOS `10005005`; the unscoped gate therefore
+> fails for numbers at or below it (this blocks the Android release procedure); production iOS delivery follows
+> [the production operating procedure](60-operations/production-first-delivery.adoc).
+
 - **The iOS floor is Unconfirmed.** `published_versions.json` records no iOS build; the operator
   reads the highest uploaded build in App Store Connect before signing (section 6), and the number
   must be above it.

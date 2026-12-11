@@ -1,0 +1,30 @@
+[[BEGIN]]
+= Présentation de l'entreprise pass:[<br>] *{organization} — 2026*
+:author: Szilard LADANYI <sziller@cadenabitcoin.com>
+:doctype: book
+:organization: Cadena Bitcoin S.A. de C.V.
+:description: Présentation de la société Cadena Bitcoin S.A. de C.V. et de ses produits et services fondés sur Bitcoin.
+:version-label: Révision
+:revnumber: 0.1
+:revdate: 2026-12-01
+:lang: fr
+:sectnums:
+:sectnumlevels: 2
+:icons: image
+:iconsdir: ./icons
+:imagesdir: ./images
+:hide-uri-scheme:
+:toc: left
+:toclevels: 2
+:toc-title: Table des matières
+:stylesheet: adoc-github.css
+:stylesdir: ./css
+:figure-caption:
+:table-caption:
+:source-highlighter: rouge
+
+<<<
+
+include::Cadena_CompanyPresentation-FR.adoc[leveloffset=+1]
+
+<<<

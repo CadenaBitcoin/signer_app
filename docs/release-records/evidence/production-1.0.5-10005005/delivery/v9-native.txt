@@ -1,0 +1,7 @@
+rust_lib_sha256_of_the_pinned_input=203dcd7abe4187de0b756638a55f691b2d5c680b17d4fbfa7dda550ed703949b
+signed_dlc_wallet_binary_sha256=2f7bbe1eaf4b67a0bf245f987bda844f869ea2d03c8e8751e5943dd2e573ae27 (includes the signature; identity with the archive is shown by V8)
+exports=exactly the nine expected
+forbidden_names_in_exports=0
+forbidden_names_in_strings=0
+create_deterministic_nonce_in_exports=1 (known: D1 / Issue #22; the library is not rebuilt)
+dlc_wallet_privacy_manifest=none (decision X2 is open; not decided here)
