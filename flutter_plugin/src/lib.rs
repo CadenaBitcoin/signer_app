@@ -4,7 +4,7 @@
 
 //! The C interface of the DLC crypto library for the signer app (Android .so, iOS .a).
 //!
-//! The library, `dlccryptlib` (cryptlib, in `cryptlib-core`), has no C functions. Its C bindings are in
+//! The library, `dlccryptlib` (cryptlib, from crates.io), has no C functions. Its C bindings are in
 //! the module `cbind`, an unchanged copy of cryptlib's `lib-cbind/src/lib.rs`:
 //! `init_with_entropy_c`, `get_xpub_c`, `get_public_key_c`, `get_address_c`, `sign_hash_ecdsa_c`,
 //! `create_cet_adaptor_sigs_c` and `free_cstring`.

@@ -124,6 +124,8 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 [[package]]
 name = "dlccryptlib"
 version = "4.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "64dfae5801573dfbd3be9b116af1d15951b9d7af374be7490ed9d50eff7c3aa4"
 dependencies = [
  "bip39",
  "bitcoin",

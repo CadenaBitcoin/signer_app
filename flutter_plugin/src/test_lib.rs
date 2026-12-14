@@ -3,7 +3,7 @@
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
 // Tests of the C interface the binaries export: cryptlib's C bindings (cbind) and the two functions of lib.rs.
-// The library itself is tested in cryptlib-core (cargo test --workspace).
+// The library itself is tested in the cryptlib repository.
 
 use crate::cbind::{
     create_cet_adaptor_sigs_c, free_cstring, get_address_c, get_public_key_c, get_xpub_c,
