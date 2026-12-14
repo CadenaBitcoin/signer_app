@@ -1,11 +1,12 @@
 # Native library build (dlcplazacryptlib)
 
 The app's cryptography (key derivation, ECDSA signing, CET adaptor signatures) is the Rust library
-`dlccryptlib` (cryptlib v3.0.0, without its Schnorr signing with a given nonce, Issue #22), in
-`flutter_plugin/cryptlib-core`. It has seven of the app's nine C functions itself. The app reaches it through
-`dlcplazacryptlib` in `flutter_plugin/` (source `flutter_plugin/src`): a thin wrapper crate that adds
-the other two (`init_from_file_c`, `lib_version_c`) and builds the binaries, with the library linked in.
-The two crates are one Cargo workspace (one `Cargo.lock`, one toolchain, `flutter_plugin/rust-toolchain.toml`). The Flutter plugin `dlc_wallet`
+`dlccryptlib` (cryptlib), an external dependency from crates.io, pinned to exactly v4.0.0. Its Schnorr signing with
+a given nonce is behind the features `attest` and `attest-legacy`, which are off and must stay off here (Issue #22).
+The app reaches it through `dlcplazacryptlib` in `flutter_plugin/` (source `flutter_plugin/src`): a thin wrapper
+crate that has the nine C functions and builds the binaries, with the library linked in. Seven of the functions
+are cryptlib's C bindings (`src/cbind.rs`, an unchanged copy); `src/lib.rs` adds `init_from_file_c` and `lib_version_c`.
+`flutter_plugin/Cargo.lock` records the checksum of the library and of every other dependency. The Flutter plugin `dlc_wallet`
 (`flutter_plugin/flutter_plugin`) calls it through a C interface: by FFI from Dart on Android
 (`lib/dlc_wallet.dart`), and from the Objective-C plugin on iOS (`ios/Classes/DlcWalletPlugin.m`).
 
@@ -23,13 +24,14 @@ Rust. They package the binaries committed in the repository, and pin them:
 | `flutter_plugin/flutter_plugin/ios/Classes/libdlcplazacryptlib.a` (arm64 device + x86_64 simulator) | the `dlc_wallet` podspec links it (`vendored_libraries`, `-force_load`) | `EXPECTED_RUST_LIB_SHA256` in the iOS workflows |
 | `.../ios/Classes/device/`, `.../ios/Classes/simulator/`, `libdlcplazacryptlib_selected.a`, `select_library.sh` | nothing (the podspec never runs `select_library.sh`) | nothing |
 
-**Current state (2026-12-10, Issues #89, #22).** The committed `libdlcplazacryptlib.so` files and
-`libdlcplazacryptlib.a` were built by `native-libs.yml` run [48522253018](https://github.com/CadenaBitcoin/signer_app/actions/runs/48522253018) from commit `600c22e`
-(library version 3.0.0, the wrapper crate with `cryptlib-core`; pull request #199), and their SHA-256 checked after
+**Current state (2026-12-14, Issues #89, #22).** The committed `libdlcplazacryptlib.so` files and
+`libdlcplazacryptlib.a` were built by `native-libs.yml` run [49267758121](https://github.com/CadenaBitcoin/signer_app/actions/runs/49267758121) from commit `6eb4c84`
+(library version 4.0.0, the wrapper crate with the external crate `dlccryptlib` 4.0.0; pull request #221), and their SHA-256 checked after
 download against that run's manifests. They export the same nine C functions as before, and no
 `create_deterministic_nonce_c`.
 
-They replace the set of 2026-12-08 (run [48023507931](https://github.com/CadenaBitcoin/signer_app/actions/runs/48023507931), commit `e7c52fd`, library version 0.2.0), which
+They replace the set of 2026-12-10 (run [48522253018](https://github.com/CadenaBitcoin/signer_app/actions/runs/48522253018), commit `600c22e`, library version 3.0.0), which
+replaced the set of 2026-12-08 (run [48023507931](https://github.com/CadenaBitcoin/signer_app/actions/runs/48023507931), commit `e7c52fd`, library version 0.2.0), which
 replaced a hand-built set that was committed in the first commit (`df269f6`, 2025-11-05) and never
 rebuilt: built outside the repository on two different Macs, the Android files with rustc 1.88.0 and NDK r25b,
 the iOS file with rustc 1.89.0, with different dependency versions (there was no `Cargo.lock`). That set
@@ -62,10 +64,10 @@ Pinned inputs:
 
 Jobs:
 
-1. `check`: `tool/check_native_lib_version.sh` and the unit tests of both crates (`cargo test --workspace --locked`).
+1. `check`: `tool/check_native_lib_version.sh` and the tests of the C interface (`cargo test --locked`). The library's own tests run in the cryptlib repository, not here.
 2. `android`: `cargo ndk` for arm64-v8a, armeabi-v7a, x86_64. It checks that each ABI directory holds
    exactly `libdlcplazacryptlib.so`, that it exports exactly the expected C functions, and that no
-   forbidden symbol (the custom Schnorr signer and the nonce helper, Issue #22) is present. It reports
+   forbidden symbol (the custom Schnorr signer, the nonce helper and the Oracle attestation signing, Issue #22) is present. It reports
    the segment alignment (16 KB pages; not enforced), and records the SHA-256 of the stripped form
    (`llvm-strip --strip-unneeded`, as the Android Gradle plugin ships it).
 3. `ios`: `cargo build` for `aarch64-apple-ios` and `x86_64-apple-ios`, joined with `lipo` into one

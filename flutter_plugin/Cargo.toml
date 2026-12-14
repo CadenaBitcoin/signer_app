@@ -1,6 +1,6 @@
 [package]
 name = "dlcplazacryptlib"
-version = "3.0.0"
+version = "4.0.0"
 edition = "2021"
 description = "C interface of the DLC crypto library (dlccryptlib) for the Cadena signer app"
 license = "MIT"
@@ -11,9 +11,8 @@ name = "dlcplazacryptlib"
 crate-type = ["cdylib", "staticlib"]
 
 [dependencies]
-# The DLC crypto library (cryptlib), with its own C functions. This crate adds the two the app also needs.
-dlccryptlib = { path = "cryptlib-core" }
-
-# One workspace, so that both crates share Cargo.lock, the toolchain (rust-toolchain.toml) and target/.
-[workspace]
-members = ["cryptlib-core"]
+# The DLC crypto library (cryptlib), from crates.io, pinned to one exact version. `src/cbind.rs` is a copy from the
+# same version of cryptlib: update both together.
+# The signing features (`attest`, `attest-legacy`) are for the Oracle only and must
+# stay off: the app must not contain a signer that takes a given nonce (Issue #22).
+dlccryptlib = "=4.0.0"
