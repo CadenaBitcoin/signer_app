@@ -24,13 +24,14 @@ Rust. They package the binaries committed in the repository, and pin them:
 | `flutter_plugin/flutter_plugin/ios/Classes/libdlcplazacryptlib.a` (arm64 device + x86_64 simulator) | the `dlc_wallet` podspec links it (`vendored_libraries`, `-force_load`) | `EXPECTED_RUST_LIB_SHA256` in the iOS workflows |
 | `.../ios/Classes/device/`, `.../ios/Classes/simulator/`, `libdlcplazacryptlib_selected.a`, `select_library.sh` | nothing (the podspec never runs `select_library.sh`) | nothing |
 
-**Current state (2026-12-10, Issues #89, #22).** The committed `libdlcplazacryptlib.so` files and
-`libdlcplazacryptlib.a` were built by `native-libs.yml` run [48522253018](https://github.com/CadenaBitcoin/signer_app/actions/runs/48522253018) from commit `600c22e`
-(library version 3.0.0, the wrapper crate with `cryptlib-core`; pull request #199), and their SHA-256 checked after
+**Current state (2026-12-14, Issues #89, #22).** The committed `libdlcplazacryptlib.so` files and
+`libdlcplazacryptlib.a` were built by `native-libs.yml` run [49267758121](https://github.com/CadenaBitcoin/signer_app/actions/runs/49267758121) from commit `6eb4c84`
+(library version 4.0.0, the wrapper crate with the external crate `dlccryptlib` 4.0.0; pull request #221), and their SHA-256 checked after
 download against that run's manifests. They export the same nine C functions as before, and no
 `create_deterministic_nonce_c`.
 
-They replace the set of 2026-12-08 (run [48023507931](https://github.com/CadenaBitcoin/signer_app/actions/runs/48023507931), commit `e7c52fd`, library version 0.2.0), which
+They replace the set of 2026-12-10 (run [48522253018](https://github.com/CadenaBitcoin/signer_app/actions/runs/48522253018), commit `600c22e`, library version 3.0.0), which
+replaced the set of 2026-12-08 (run [48023507931](https://github.com/CadenaBitcoin/signer_app/actions/runs/48023507931), commit `e7c52fd`, library version 0.2.0), which
 replaced a hand-built set that was committed in the first commit (`df269f6`, 2025-11-05) and never
 rebuilt: built outside the repository on two different Macs, the Android files with rustc 1.88.0 and NDK r25b,
 the iOS file with rustc 1.89.0, with different dependency versions (there was no `Cargo.lock`). That set

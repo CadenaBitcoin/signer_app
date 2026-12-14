@@ -294,9 +294,13 @@ any of them fails the build. The build is otherwise self-contained.
 
 ## Native Rust library (unverified provenance)
 
+> **Update 2026-12-14 (Issues #89, #22).** Replaced again by the library version 4.0.0 built by `native-libs.yml` (run
+> 49267758121, commit `6eb4c84`; SHA-256 `5ebd2c192f51b8c58562ceee5236fcd95ed91393bffd9de780b0c1477a0ae02e`,
+> 43,965,488 bytes); the iOS workflows now pin that hash.
+>
 > **Update 2026-12-10 (Issues #89, #22).** Replaced again by the library version 3.0.0 built by `native-libs.yml` (run
 > 48522253018, commit `600c22e`; SHA-256 `7cf58dbe9d8707c056859d948e44affff89fdf2064333c807dfb3dd1d54586f3`,
-> 43,969,992 bytes); the iOS workflows now pin that hash.
+> 43,969,992 bytes); the iOS workflows pinned that hash.
 >
 > **Update 2026-12-08 (Issues #89, #22).** The committed `libdlcplazacryptlib.a` was replaced by one built from
 > source by `native-libs.yml` (run 48023507931, commit `e7c52fd`; SHA-256
