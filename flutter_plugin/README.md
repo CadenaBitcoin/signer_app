@@ -2,15 +2,18 @@
 
 The signer app's native code. Two crates, one Cargo workspace:
 
-- `cryptlib-core/`: **`dlccryptlib`**, the DLC crypto library (cryptlib v3.0.0: key derivation, ECDSA
-  signing, CET adaptor signatures), without the Schnorr signing with a given nonce (see its
-  [README](cryptlib-core/README.md)). All cryptography is there, and most of the C interface:
-  `init_with_entropy_c`, `get_xpub_c`, `get_public_key_c`, `get_address_c`, `sign_hash_ecdsa_c`,
-  `create_cet_adaptor_sigs_c`, `free_cstring`.
-- this directory: **`dlcplazacryptlib`**, a thin wrapper that adds the two C functions the app needs and
-  the library does not have: `init_from_file_c` (calls the library's `init`) and `lib_version_c`.
+- `cryptlib-core/`: **`dlccryptlib`**, the DLC crypto library (key derivation, ECDSA signing, CET adaptor
+  signatures). All cryptography is there. It is an unchanged copy of the crate files of cryptlib v4.0.0
+  (without its `lib-py`, `lib-cbind` and `samples`). The source includes the Oracle's signing with a given
+  nonce, behind the features `attest` and `attest-legacy`. They are off by default and must stay off here, so
+  that this code is not compiled into the app (Issue #22).
+- this directory: **`dlcplazacryptlib`**, a thin wrapper with the C interface. `src/cbind.rs` is an
+  unchanged copy of cryptlib's C bindings (`lib-cbind/src/lib.rs`, v4.0.0): `init_with_entropy_c`, `get_xpub_c`,
+  `get_public_key_c`, `get_address_c`, `sign_hash_ecdsa_c`, `create_cet_adaptor_sigs_c`, `free_cstring`.
+  `src/lib.rs` adds the two C functions the app needs and the bindings do not have: `init_from_file_c`
+  (calls the library's `init`) and `lib_version_c`.
   It builds the binaries the app links, `libdlcplazacryptlib.so` (Android) and `libdlcplazacryptlib.a`
-  (iOS), which export the library's C functions and its own.
+  (iOS), which export all of these.
 
 All the C functions the binaries export (declared in `flutter_plugin/ios/Classes/dlc_wallet_bridge.h`,
 documented in [DLC_FUNCTIONS_GUIDE.md](DLC_FUNCTIONS_GUIDE.md)); each returns its result as a C string

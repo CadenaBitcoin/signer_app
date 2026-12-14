@@ -14,8 +14,9 @@
 #   - the unit tests of both crates (cargo test --workspace --locked) and tool/check_native_lib_version.sh;
 #   - every binary exports exactly the C functions in EXPECTED_EXPORTS (the interface lib/dlc_wallet.dart
 #     and ios/Classes/DlcWalletPlugin.m use, plus lib_version_c);
-#   - no binary contains a symbol matching FORBIDDEN_SYMBOLS (the custom Schnorr signer and the removed
-#     nonce helper, Issue #22; the same names docs/IOS_RELEASE.md checks for the iOS release);
+#   - no binary contains a symbol matching FORBIDDEN_SYMBOLS (the custom Schnorr signer, the removed
+#     nonce helper and the Oracle attestation signing, Issue #22; docs/IOS_RELEASE.md checks the signer's
+#     names for the iOS release);
 #   - Android: each ABI directory holds exactly libdlcplazacryptlib.so; iOS: exactly arm64 and x86_64.
 #
 # What it does NOT do: it commits nothing and changes no pin. The app is built from the COMMITTED
@@ -56,7 +57,7 @@ env:
   # The C interface every binary must export, exactly (sorted, space separated).
   EXPECTED_EXPORTS: "create_cet_adaptor_sigs_c free_cstring get_address_c get_public_key_c get_xpub_c init_from_file_c init_with_entropy_c lib_version_c sign_hash_ecdsa_c"
   # Symbols that must not be present at all (extended regular expression).
-  FORBIDDEN_SYMBOLS: "sign_schnorr_with_nonce|schnorrsig_sign_with_nonce|constant_nonce_fn|create_deterministic_nonce"
+  FORBIDDEN_SYMBOLS: "sign_schnorr_with_nonce|schnorrsig_sign_with_nonce|constant_nonce_fn|create_deterministic_nonce|sign_attestation"
   CARGO_TERM_COLOR: never
   # The commit that is built, named and recorded: on a pull request its head commit (not the temporary
   # merge commit github.sha names there), so the binaries come from exactly the commit they are committed

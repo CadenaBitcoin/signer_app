@@ -2,15 +2,14 @@
 // Distributed under the MIT software license, see the accompanying
 // file COPYING or http://www.opensource.org/licenses/mit-license.php.
 
-// Tests of the C interface the binaries export: the library's own C functions and the two of this crate.
+// Tests of the C interface the binaries export: cryptlib's C bindings (cbind) and the two functions of lib.rs.
 // The library itself is tested in cryptlib-core (cargo test --workspace).
 
-use crate::lib_version_c;
-// The library's own C functions, exported from this crate's binaries as they are
-use dlccryptlib::{
+use crate::cbind::{
     create_cet_adaptor_sigs_c, free_cstring, get_address_c, get_public_key_c, get_xpub_c,
     init_with_entropy_c, sign_hash_ecdsa_c,
 };
+use crate::lib_version_c;
 use std::ffi::{CStr, CString};
 use std::os::raw::c_char;
 

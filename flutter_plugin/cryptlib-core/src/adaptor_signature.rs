@@ -8,9 +8,61 @@ use bitcoin::key::{Keypair, Secp256k1};
 use bitcoin::secp256k1::ecdsa::Signature;
 use bitcoin::secp256k1::{Message, PublicKey, SecretKey, XOnlyPublicKey};
 use bitcoin::EcdsaSighashType;
+#[cfg(any(feature = "attest", feature = "attest-legacy"))]
+use core::ptr;
 use secp256k1_sys::CPtr;
+#[cfg(any(feature = "attest", feature = "attest-legacy"))]
+use secp256k1_sys::{
+    types::{c_int, c_uchar, c_void, size_t},
+    SchnorrSigExtraParams,
+};
 use secp256k1_zkp::schnorr::Signature as SchnorrSignature;
 use secp256k1_zkp::{EcdsaAdaptorSignature, Scalar, Signing, Verification};
+
+#[cfg(any(feature = "attest", feature = "attest-legacy"))]
+extern "C" fn constant_nonce_fn(
+    nonce32: *mut c_uchar,
+    _msg32: *const c_uchar,
+    _msg_len: size_t,
+    _key32: *const c_uchar,
+    _xonly_pk32: *const c_uchar,
+    _algo16: *const c_uchar,
+    _algo_len: size_t,
+    data: *mut c_void,
+) -> c_int {
+    unsafe {
+        ptr::copy_nonoverlapping(data as *const c_uchar, nonce32, 32);
+    }
+    1
+}
+
+/// Create a Schnorr signature using the provided nonce
+#[cfg(any(feature = "attest", feature = "attest-legacy"))]
+pub(crate) fn schnorrsig_sign_with_nonce<S: Signing>(
+    secp: &Secp256k1<S>,
+    msg: &Message,
+    keypair: &Keypair,
+    nonce: &[u8; 32],
+) -> SchnorrSignature {
+    unsafe {
+        let mut sig = [0u8; secp256k1_zkp::constants::SCHNORR_SIGNATURE_SIZE];
+        let extra_params =
+            SchnorrSigExtraParams::new(Some(constant_nonce_fn), nonce.as_c_ptr() as *const c_void);
+        assert_eq!(
+            1,
+            secp256k1_sys::secp256k1_schnorrsig_sign_custom(
+                secp.ctx().as_ref(),
+                sig.as_mut_c_ptr(),
+                msg.as_c_ptr(),
+                32_usize,
+                keypair.as_c_ptr(),
+                &extra_params,
+            )
+        );
+
+        SchnorrSignature::from_slice(&sig).unwrap()
+    }
+}
 
 pub(crate) fn sign_hash_ecdsa_with_key<S: Signing>(
     secp: &Secp256k1<S>,
@@ -56,6 +108,20 @@ pub(crate) fn schnorr_pubkey_to_pubkey(
     buf.push(0x02);
     buf.extend(schnorr_pubkey.serialize());
     Ok(PublicKey::from_slice(&buf).map_err(|e| e.to_string())?)
+}
+
+/// Sign a message using Schnorr, using a key
+#[cfg(any(feature = "attest", feature = "attest-legacy"))]
+pub(crate) fn sign_schnorr_with_nonce_sec<S: Signing>(
+    secp: &Secp256k1<S>,
+    keypair: &Keypair,
+    msg: &str,
+    nonce_sec: &[u8; 32],
+) -> Result<SchnorrSignature, String> {
+    let msg_hash = sha256::Hash::hash(msg.as_bytes()).to_byte_array();
+    let msg_msg = Message::from_digest(msg_hash);
+    let sig = schnorrsig_sign_with_nonce(&secp, &msg_msg, &keypair, &nonce_sec);
+    Ok(sig)
 }
 
 /// Tag of the tagged hash used in nonce derivation (`derive_nonce_secret`).
