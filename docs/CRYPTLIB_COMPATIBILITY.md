@@ -64,6 +64,9 @@ The Signer reads these fields of the signing requirements the backend returns:
 - `signer_index4`: the backend deployed when this section was established sent no `signer_index4`. The backend source now
   sends it (backend PR #233, commits `9bc6958` and `8e6186c`, observed on the API's
   `staging` branch, not on a deployed server): in every funding and refund input request and in the CET request. The Signer reads it (section 4).
+  **Fact (stated by the backend owner, 2026-12-17):** the backend always sends 0, because it selects only non-change (regular,
+  `index4 = 0`) UTXOs as funding inputs: a released Signer cannot sign for change UTXOs. The backend will use change UTXOs
+  (`index4 = 1`) only after a Signer with the `signer_index4` mapping is released; see section 8 for what that requires.
 - The backend verifies every funding, refund and CET adaptor signature it receives before it stores anything. It rejects
   missing, empty, wrong-count and malformed adaptor signatures, and a contract cannot reach the signed state without valid CET
   adaptor signatures from both parties.
@@ -109,6 +112,13 @@ the same message, so one attestation would decrypt the adaptor signatures of oth
 - **Fact:** the library refuses a signer or signing public key that it does not derive itself at `(0, N)`, so a derivation mismatch
   between backend and Signer fails closed.
 - **Fact:** CET adaptor signatures are randomized. They are checked by verification, not by comparing bytes.
+- **Fact (by code reading, 2026-12-17):** a Signer without the mapping (every release before Issue #2) ignores `signer_index4` and
+  signs at `(0, N)`. For a request with `signer_index4 = 1`, the request's `signer_pubkey` is the key at `(1, N)`. Both library
+  generations compare it with the key they derive and return an error on a mismatch (0.2.0: `verify_child_public_key_intern` in
+  `flutter_plugin/src/hd_wallet_storage.rs` at `b3c765d^1`; 3.0.0: `sign_hash_ecdsa` in `cryptlib-core/src/lib_struct.rs`). So no
+  signature is made with a key other than the requested one. On Android the error becomes an exception and signing stops; on iOS
+  the plugin passes the `ERROR: ` string on as the signature (#210) and the backend rejects it when it verifies the signature.
+  Either way, a contract that needs a change-UTXO signature from such a Signer cannot reach the signed state. Not exercised at runtime.
 - **Open:** signing with a non-zero `signer_index4` has not been exercised end to end.
   The library's own pubkey check (above) still fails closed if backend and Signer disagree on the key.
 
@@ -147,6 +157,7 @@ This was established by reading the code; it has not been exercised at runtime (
 | Deployed API (cryptlib 2.0.0), no `signer_index4` | `signer_index` only | single-index ABI, library 0.2.0 | embedded historical copy | **Historical**: what earlier releases contain |
 | Deployed API (cryptlib 2.0.0), no `signer_index4` | `signer_index` only, `index4 = 0` | two-index ABI, library 3.0.0 (on `development`) | 3.0.0 | **Integrated; compatible by the evidence in section 9** for a valid template. Not yet released: iOS archive verification, an end-to-end run and #210 are outstanding (section 8) |
 | Backend that sends `signer_index4` (backend PR #233) | `signer_index` and `signer_index4` (missing = 0) | two-index ABI, library 3.0.0 | 3.0.0 | **Implemented (Issue #2), not exercised end to end** |
+| Backend that sends `signer_index4 = 1` (change UTXOs; not used yet, section 2) | `signer_index` only (any Signer without Issue #2) | any | any | **Incompatible, fails closed**: the signature is refused, the contract cannot be signed (section 4); gating is open (section 8) |
 | Oracle (announcement and attestation only) | not applicable | not applicable | version not established | **Open** (version); message construction observed to match |
 
 ## 7. Historical Signer branches
@@ -173,6 +184,7 @@ Do not mechanically merge any of the historical branches. The `signer_index4` ma
 | End-to-end signing run on Android and iOS against a running staging backend and oracle | before a release |
 | Version of cryptlib in the oracle servers | backend maintainers |
 | End-to-end signing with a non-zero `signer_index4` (the mapping is implemented, section 4) | #2 |
+| **Rollout of change UTXOs (`index4 = 1`):** the backend may select them only after a Signer with the mapping is released. A release alone is not enough: installed Signers without it stay in use and cannot sign such a contract (section 4), and the backend receives no Signer version (section 2), so it cannot tell which users can. **Open decision (CTO, with the backend maintainers):** how the backend establishes that a user's Signer supports `signer_index4` before selecting a change UTXO for that user, e.g. an enforced minimum app version, a capability or version sent by the Signer, or accepting that contracts fail until the user updates | CTO / backend maintainers; #2 |
 | Runtime behaviour of the version guard (established by code reading only) | #205 |
 
 ## 9. Evidence (2026-12-10)
