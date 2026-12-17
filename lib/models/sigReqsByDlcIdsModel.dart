@@ -84,16 +84,22 @@ class Funding {
   }
 }
 
+/// Read `signer_index4` of a signing request: the first child index (index4) of the signing key,
+/// derived at `.../index4/signer_index`. A missing or null value means 0, so a backend that does not
+/// send the field gets the same keys as before.
+int _signerIndex4FromJson(Map<String, dynamic> json) => (json['signer_index4'] as int?) ?? 0;
+
 class InputReqs {
   int? inputIndex;
   int? signerIndex;
+  int signerIndex4;
   String? signerPubkey;
   String? sighash;
   int? sighashType;
 
-  InputReqs({this.inputIndex, this.signerIndex, this.signerPubkey, this.sighash, this.sighashType});
+  InputReqs({this.inputIndex, this.signerIndex, this.signerIndex4 = 0, this.signerPubkey, this.sighash, this.sighashType});
 
-  InputReqs.fromJson(Map<String, dynamic> json) {
+  InputReqs.fromJson(Map<String, dynamic> json) : signerIndex4 = _signerIndex4FromJson(json) {
     inputIndex = json['input_index'];
     signerIndex = json['signer_index'];
     signerPubkey = json['signer_pubkey'];
@@ -105,6 +111,7 @@ class InputReqs {
     final Map<String, dynamic> data = new Map<String, dynamic>();
     data['input_index'] = this.inputIndex;
     data['signer_index'] = this.signerIndex;
+    data['signer_index4'] = this.signerIndex4;
     data['signer_pubkey'] = this.signerPubkey;
     data['sighash'] = this.sighash;
     data['sighash_type'] = this.sighashType;
@@ -118,14 +125,15 @@ class Cets {
   String? digitStringTemplate;
   String? oraclePubkey;
   int? signerIndex;
+  int signerIndex4;
   String? signerPubkey;
   String? nonces;
   String? intervalWildcards;
   String? sighashes;
 
-  Cets({this.numDigits, this.numCets, this.digitStringTemplate, this.oraclePubkey, this.signerIndex, this.signerPubkey, this.nonces, this.intervalWildcards, this.sighashes});
+  Cets({this.numDigits, this.numCets, this.digitStringTemplate, this.oraclePubkey, this.signerIndex, this.signerIndex4 = 0, this.signerPubkey, this.nonces, this.intervalWildcards, this.sighashes});
 
-  Cets.fromJson(Map<String, dynamic> json) {
+  Cets.fromJson(Map<String, dynamic> json) : signerIndex4 = _signerIndex4FromJson(json) {
     numDigits = json['num_digits'];
     numCets = json['num_cets'];
     digitStringTemplate = json['digit_string_template'];
@@ -144,6 +152,7 @@ class Cets {
     data['digit_string_template'] = this.digitStringTemplate;
     data['oracle_pubkey'] = this.oraclePubkey;
     data['signer_index'] = this.signerIndex;
+    data['signer_index4'] = this.signerIndex4;
     data['signer_pubkey'] = this.signerPubkey;
     data['nonces'] = this.nonces;
     data['interval_wildcards'] = this.intervalWildcards;

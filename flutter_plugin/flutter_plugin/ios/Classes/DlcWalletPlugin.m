@@ -32,6 +32,19 @@ static NSString *const kExpectedNativeLibVersion = @"3.0.0";
                              details:nil];
 }
 
+// The largest child index the native library accepts (non-hardened, below 2^31); a larger one makes
+// it abort. Same limit as maxChildIndex in lib/dlc_wallet.dart.
+static const uint32_t kMaxChildIndex = 0x7FFFFFFF;
+
+// YES if value is an integer NSNumber between 0 and kMaxChildIndex.
+static BOOL isValidChildIndex(id value) {
+  if (![value isKindOfClass:[NSNumber class]]) {
+    return NO;
+  }
+  long long v = [(NSNumber *)value longLongValue];
+  return v >= 0 && v <= kMaxChildIndex;
+}
+
 - (void)handleMethodCall:(FlutterMethodCall*)call result:(FlutterResult)result {
   if ([@"getPlatformVersion" isEqualToString:call.method]) {
     result([@"iOS " stringByAppendingString:[[UIDevice currentDevice] systemVersion]]);
@@ -57,24 +70,32 @@ static NSString *const kExpectedNativeLibVersion = @"3.0.0";
 - (void)handleSignHashEcdsa:(FlutterMethodCall*)call result:(FlutterResult)result {
   NSDictionary *args = call.arguments;
   NSString *hash = args[@"hash"];
+  NSNumber *signerIndex4 = args[@"signerIndex4"];
   NSNumber *signerIndex = args[@"signerIndex"];
   NSString *signerPubkey = args[@"signerPubkey"];
   
-  if (!hash || !signerIndex || !signerPubkey) {
+  if (!hash || !signerIndex4 || !signerIndex || !signerPubkey) {
     result([FlutterError errorWithCode:@"INVALID_ARGUMENTS"
                               message:@"Missing required parameters"
                               details:nil]);
     return;
   }
+  if (!isValidChildIndex(signerIndex4) || !isValidChildIndex(signerIndex)) {
+    result([FlutterError errorWithCode:@"INVALID_ARGUMENTS"
+                              message:@"Signer index out of range"
+                              details:nil]);
+    return;
+  }
   
-  NSLog(@"iOS: Signing hash: %@ with index: %@, pubkey: %@", hash, signerIndex, signerPubkey);
+  NSLog(@"iOS: Signing hash: %@ with index: %@/%@, pubkey: %@", hash, signerIndex4, signerIndex, signerPubkey);
   
   // Use the native Rust library
   const char *hashCStr = [hash UTF8String];
   const char *signerPubkeyCStr = [signerPubkey UTF8String];
+  uint32_t signerIndex4U32 = [signerIndex4 unsignedIntValue];
   uint32_t signerIndexU32 = [signerIndex unsignedIntValue];
   
-  char *signatureCStr = sign_hash_ecdsa_c(hashCStr, 0 /* index4 */, signerIndexU32, signerPubkeyCStr);
+  char *signatureCStr = sign_hash_ecdsa_c(hashCStr, signerIndex4U32, signerIndexU32, signerPubkeyCStr);
   
   if (signatureCStr == NULL) {
     result([FlutterError errorWithCode:@"SIGNATURE_ERROR"
@@ -96,6 +117,7 @@ static NSString *const kExpectedNativeLibVersion = @"3.0.0";
   NSNumber *numCets = args[@"numCets"];
   NSString *digitStringTemplate = args[@"digitStringTemplate"];
   NSString *oraclePublicKey = args[@"oraclePublicKey"];
+  NSNumber *signingKeyIndex4 = args[@"signingKeyIndex4"];
   NSNumber *signingKeyIndex = args[@"signingKeyIndex"];
   NSString *signingPublicKey = args[@"signingPublicKey"];
   NSArray *nonces = args[@"nonces"];
@@ -103,9 +125,15 @@ static NSString *const kExpectedNativeLibVersion = @"3.0.0";
   NSArray *sighashes = args[@"sighashes"];
   
   if (!numDigits || !numCets || !digitStringTemplate || !oraclePublicKey || 
-      !signingKeyIndex || !signingPublicKey || !nonces || !intervalWildcards || !sighashes) {
+      !signingKeyIndex4 || !signingKeyIndex || !signingPublicKey || !nonces || !intervalWildcards || !sighashes) {
     result([FlutterError errorWithCode:@"INVALID_ARGUMENTS"
                               message:@"Missing required parameters"
+                              details:nil]);
+    return;
+  }
+  if (!isValidChildIndex(signingKeyIndex4) || !isValidChildIndex(signingKeyIndex)) {
+    result([FlutterError errorWithCode:@"INVALID_ARGUMENTS"
+                              message:@"Signing key index out of range"
                               details:nil]);
     return;
   }
@@ -118,7 +146,7 @@ static NSString *const kExpectedNativeLibVersion = @"3.0.0";
   NSLog(@"  numDigits: %@, numCets: %@", numDigits, numCets);
   NSLog(@"  digitStringTemplate: %@", digitStringTemplate);
   NSLog(@"  oraclePublicKey: %@", oraclePublicKey);
-  NSLog(@"  signingKeyIndex: %@, signingPublicKey: %@", signingKeyIndex, signingPublicKey);
+  NSLog(@"  signingKeyIndex: %@/%@, signingPublicKey: %@", signingKeyIndex4, signingKeyIndex, signingPublicKey);
   NSLog(@"  nonces: %@", nonces);
   NSLog(@"  intervalWildcards: %@", intervalWildcards);
   NSLog(@"  sighashes: %@", sighashes);
@@ -133,11 +161,12 @@ static NSString *const kExpectedNativeLibVersion = @"3.0.0";
   
   uint8_t numDigitsU8 = [numDigits unsignedCharValue];
   uint32_t numCetsU32 = [numCets unsignedIntValue];
+  uint32_t signingKeyIndex4U32 = [signingKeyIndex4 unsignedIntValue];
   uint32_t signingKeyIndexU32 = [signingKeyIndex unsignedIntValue];
   
   char *signaturesCStr = create_cet_adaptor_sigs_c(
     numDigitsU8, numCetsU32, digitStringTemplateCStr, oraclePublicKeyCStr,
-    0 /* index4 */, signingKeyIndexU32, signingPublicKeyCStr, noncesCStr, intervalWildcardsCStr, sighashesCStr
+    signingKeyIndex4U32, signingKeyIndexU32, signingPublicKeyCStr, noncesCStr, intervalWildcardsCStr, sighashesCStr
   );
   
   if (signaturesCStr == NULL) {

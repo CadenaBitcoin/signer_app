@@ -845,7 +845,7 @@ class AutoSigningService extends GetxService {
           throw Exception('Invalid signature request parameters');
         }
 
-        final signature = await DlcWallet.signHashEcdsa(hash, signerIndex, signerPubkey);
+        final signature = await DlcWallet.signHashEcdsa(hash, req.signerIndex4, signerIndex, signerPubkey);
         fundingSignatures.add(signature);
       }
 
@@ -855,7 +855,7 @@ class AutoSigningService extends GetxService {
       if (refundReqs != null && refundReqs.isNotEmpty) {
         final refundReq = refundReqs[0];
         if (refundReq.sighash != null && refundReq.signerIndex != null && refundReq.signerPubkey != null) {
-          refundSignature = await DlcWallet.signHashEcdsa(refundReq.sighash!, refundReq.signerIndex!, refundReq.signerPubkey!);
+          refundSignature = await DlcWallet.signHashEcdsa(refundReq.sighash!, refundReq.signerIndex4, refundReq.signerIndex!, refundReq.signerPubkey!);
         }
       }
 
@@ -885,6 +885,7 @@ class AutoSigningService extends GetxService {
             numCets: cets.numCets ?? intervalWildcardsList.length,
             digitStringTemplate: cets.digitStringTemplate ?? 'BTCUSD',
             oraclePublicKey: cets.oraclePubkey!,
+            signingKeyIndex4: cets.signerIndex4,
             signingKeyIndex: cets.signerIndex!,
             signingPublicKey: cets.signerPubkey!,
             nonces: noncesList,
