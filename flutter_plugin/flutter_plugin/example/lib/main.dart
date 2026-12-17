@@ -2,6 +2,9 @@ import 'package:dlc_wallet/dlc_wallet.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+// The example derives every key on the regular branch (index4 = 0); only the key index is editable.
+const int _exampleIndex4 = 0;
+
 void main() {
   runApp(MyApp());
 }
@@ -100,7 +103,7 @@ class _WalletScreenState extends State<WalletScreen> with TickerProviderStateMix
 
   Future<void> _loadAddresses() async {
     try {
-      final addresses = await DlcWallet.generateAddresses(5);
+      final addresses = await DlcWallet.generateAddresses(_exampleIndex4, 5);
       setState(() {
         _addresses = addresses;
       });
@@ -121,9 +124,10 @@ class _WalletScreenState extends State<WalletScreen> with TickerProviderStateMix
 
     try {
       final index = int.parse(_indexController.text);
-      final publicKey = await DlcWallet.getPublicKey(index);
+      final publicKey = await DlcWallet.getPublicKey(_exampleIndex4, index);
       final signature = await DlcWallet.signHashEcdsa(
         _hashController.text,
+        _exampleIndex4,
         index,
         publicKey,
       );
@@ -161,6 +165,7 @@ class _WalletScreenState extends State<WalletScreen> with TickerProviderStateMix
     try {
       final signature = await DlcWallet.signTransaction(
         _hashController.text,
+        _exampleIndex4,
         int.parse(_indexController.text),
       );
 
@@ -225,8 +230,9 @@ class _WalletScreenState extends State<WalletScreen> with TickerProviderStateMix
         numCets: 3,
         digitStringTemplate: 'BTCUSD',
         oraclePublicKey: '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
+        signingKeyIndex4: _exampleIndex4,
         signingKeyIndex: int.parse(_indexController.text),
-        signingPublicKey: await DlcWallet.getPublicKey(int.parse(_indexController.text)),
+        signingPublicKey: await DlcWallet.getPublicKey(_exampleIndex4, int.parse(_indexController.text)),
         nonces: [
           '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
           '02f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9',

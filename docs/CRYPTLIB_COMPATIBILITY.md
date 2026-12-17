@@ -1,7 +1,7 @@
 # Backend, Signer and cryptlib compatibility contract
 
 Status: established under Issue #35, observed 2026-12-10; updated 2026-12-10 for the integration of PR #199 (`development` at
-`b3c765d`). This page is the compatibility contract between the DLCPlaza
+`b3c765d`); updated 2026-12-17 for the `signer_index4` mapping (Issue #2). This page is the compatibility contract between the DLCPlaza
 backend, the Signer app, its native adapter and the cryptlib library. It records facts, decisions and open items, and keeps
 them apart:
 
@@ -53,16 +53,20 @@ The Signer reads these fields of the signing requirements the backend returns:
 
 | Part | Fields |
 |---|---|
-| Funding inputs and refund | `signer_index`, `signer_pubkey`, `sighash`, `sighash_type` |
-| CET groups | `num_digits`, `num_cets`, `digit_string_template`, `oracle_pubkey`, `signer_index`, `signer_pubkey`, `nonces`, `interval_wildcards`, `sighashes` |
+| Funding inputs and refund | `signer_index`, `signer_index4`, `signer_pubkey`, `sighash`, `sighash_type` |
+| CET groups | `num_digits`, `num_cets`, `digit_string_template`, `oracle_pubkey`, `signer_index`, `signer_index4`, `signer_pubkey`, `nonces`, `interval_wildcards`, `sighashes` |
 
 - `digit_string_template` is copied by the backend, unchanged, from the oracle's event announcement. It has the form
   `Outcome:<event id>:{digit_index}:{digit_outcome}`. The backend has no default and never sends a placeholder-less template.
   Every template stored for the deployed contracts contains both placeholders.
 - Keys: the backend derives the owner's key at `(0, N)` from the owner's XPUB (`N` is `signer_index`). For every existing
   contract, the funding, refund and CET signing keys are at `(0, N)`.
-- `signer_index4`: the deployed backend sends no `signer_index4`. A draft that would send it exists in the backend and is
-  not merged; in it, a missing value means 0. The Signer ignores such a field today (section 4).
+- `signer_index4`: the backend deployed when this section was established sent no `signer_index4`. The backend source now
+  sends it (backend PR #233, commits `9bc6958` and `8e6186c`, observed on the API's
+  `staging` branch, not on a deployed server): in every funding and refund input request and in the CET request. The Signer reads it (section 4).
+  **Fact (stated by the backend owner, 2026-12-17):** the backend always sends 0, because it selects only non-change (regular,
+  `index4 = 0`) UTXOs as funding inputs: a released Signer cannot sign for change UTXOs. The backend will use change UTXOs
+  (`index4 = 1`) only after a Signer with the `signer_index4` mapping is released; see section 8 for what that requires.
 - The backend verifies every funding, refund and CET adaptor signature it receives before it stores anything. It rejects
   missing, empty, wrong-count and malformed adaptor signatures, and a contract cannot reach the signed state without valid CET
   adaptor signatures from both parties.
@@ -90,17 +94,33 @@ the same message, so one attestation would decrypt the adaptor signatures of oth
 ## 4. Signer mapping and derivation
 
 - **Fact:** manual signing (`SignTransactionScreen`) and automatic signing (`auto_signing_service`) use the same request models, which
-  read `signer_index` and not `signer_index4`, and the same `DlcWallet` entry points. Default values applied by the app:
-  `num_digits` 2, `num_cets` the number of wildcards, and the template fallback in section 3.
-- **Fact:** derivation is `m/84'/coin'/0'/index4/index5`. The Signer always uses `index4 = 0` and `index5 = N` (one constant in Dart, two
-  literals in the iOS plugin). The historical single-index library fixed `index4 = 0`, so the historical index `N` is the
-  pair `(0, N)`. For the same entropy the historical and the 3.0.0 library give identical XPUB, public keys, addresses and ECDSA
-  signatures. No wallet persistence is touched, so no migration is needed.
+  read `signer_index` and `signer_index4`, and the same `DlcWallet` entry points. Default values applied by the app:
+  `signer_index4` 0 when it is missing or null, `num_digits` 2, `num_cets` the number of wildcards, and the template fallback in
+  section 3. A `signer_index4` that is not an integer makes the request fail to parse.
+- **Fact:** derivation is `m/84'/coin'/0'/index4/index5`. For signing (funding, refund and CET adaptor signatures) the Signer uses
+  `index4 = signer_index4` and `index5 = signer_index` of the request, on Android (FFI in `dlc_wallet.dart`) and on iOS
+  (`DlcWalletPlugin.m`) alike. The other key-deriving functions of the plugin (`getPublicKey`, `getAddress`, `generateAddresses`,
+  `signTransaction`) take `index4` explicitly too; the plugin has no implicit `index4`. The app itself calls none of them.
+  **Decision (CTO, 2026-12-17, Issue #2):** a missing `signer_index4` means 0, and every index from 0 to 2^31-1 is accepted.
+- **Fact:** before calling the library, the Dart API and the iOS plugin refuse an index outside 0 to 2^31-1. The library panics on a
+  hardened index (2^31 or more), which aborts the app, and the Dart `Uint32` conversion would otherwise truncate a negative or
+  wider value silently.
+- **Fact:** the historical single-index library fixed `index4 = 0`, so the historical index `N` is the pair `(0, N)`. For the same
+  entropy the historical and the 3.0.0 library give identical XPUB, public keys, addresses and ECDSA signatures. No wallet
+  persistence is touched, so no migration is needed. With `signer_index4` absent or 0 the Signer signs with exactly the keys it
+  used before.
 - **Fact:** the library refuses a signer or signing public key that it does not derive itself at `(0, N)`, so a derivation mismatch
   between backend and Signer fails closed.
 - **Fact:** CET adaptor signatures are randomized. They are checked by verification, not by comparing bytes.
-- **Open:** if the backend ever sends a non-zero `signer_index4`, the Signer needs an explicit mapping first (historical branches
-  `index4_0` and `index4_1` contain a partial one; section 7).
+- **Fact (by code reading, 2026-12-17):** a Signer without the mapping (every release before Issue #2) ignores `signer_index4` and
+  signs at `(0, N)`. For a request with `signer_index4 = 1`, the request's `signer_pubkey` is the key at `(1, N)`. Both library
+  generations compare it with the key they derive and return an error on a mismatch (0.2.0: `verify_child_public_key_intern` in
+  `flutter_plugin/src/hd_wallet_storage.rs` at `b3c765d^1`; 3.0.0: `sign_hash_ecdsa` in `cryptlib-core/src/lib_struct.rs`). So no
+  signature is made with a key other than the requested one. On Android the error becomes an exception and signing stops; on iOS
+  the plugin passes the `ERROR: ` string on as the signature (#210) and the backend rejects it when it verifies the signature.
+  Either way, a contract that needs a change-UTXO signature from such a Signer cannot reach the signed state. Not exercised at runtime.
+- **Open:** signing with a non-zero `signer_index4` has not been exercised end to end.
+  The library's own pubkey check (above) still fails closed if backend and Signer disagree on the key.
 
 ## 5. Native interface
 
@@ -136,7 +156,8 @@ This was established by reading the code; it has not been exercised at runtime (
 |---|---|---|---|---|
 | Deployed API (cryptlib 2.0.0), no `signer_index4` | `signer_index` only | single-index ABI, library 0.2.0 | embedded historical copy | **Historical**: what earlier releases contain |
 | Deployed API (cryptlib 2.0.0), no `signer_index4` | `signer_index` only, `index4 = 0` | two-index ABI, library 3.0.0 (on `development`) | 3.0.0 | **Integrated; compatible by the evidence in section 9** for a valid template. Not yet released: iOS archive verification, an end-to-end run and #210 are outstanding (section 8) |
-| Backend draft that sends `signer_index4` (not merged) | `signer_index` only | any | any | **Incomplete**: the Signer ignores the field |
+| Backend that sends `signer_index4` (backend PR #233) | `signer_index` and `signer_index4` (missing = 0) | two-index ABI, library 3.0.0 | 3.0.0 | **Implemented (Issue #2), not exercised end to end** |
+| Backend that sends `signer_index4 = 1` (change UTXOs; not used yet, section 2) | `signer_index` only (any Signer without Issue #2) | any | any | **Incompatible, fails closed**: the signature is refused, the contract cannot be signed (section 4); gating is open (section 8) |
 | Oracle (announcement and attestation only) | not applicable | not applicable | version not established | **Open** (version); message construction observed to match |
 
 ## 7. Historical Signer branches
@@ -150,8 +171,8 @@ All are reference-only (`CLAUDE.md`). None is authoritative because it is newer.
 | `index4_0` (on the older base), `index4_1` (on `7b63c97`) | `cryptlib` / `cryptlib2` plus optional `signer_index4` in the request models (default 0), forwarded through Dart (manual and automatic). The iOS plugin still passes a literal 0, so Android and iOS differ. Binaries not rebuilt; no version guard. | **Incomplete**; `index4_1` is a **reference** for a future `signer_index4` mapping |
 | `cryptlib-v100`, `cryptlib-v300`, `cryptlib-core` | The branches of PRs #196, #198 and #199. | #199 is **integrated** (`b3c765d`) and contains the commits of the other two (patch-equivalent); #196 and #198 are **superseded**, not merged, and await administrative closure with the contributor's confirmation |
 
-Do not mechanically merge any of the historical branches. A `signer_index4` mapping is Phase 2 work of #35 and needs a backend
-that sends the field.
+Do not mechanically merge any of the historical branches. The `signer_index4` mapping is implemented under Issue #2 (section 4);
+`index4_1` was used as a reference only.
 
 ## 8. Open items
 
@@ -162,7 +183,8 @@ that sends the field.
 | iOS archive verification with the rebuilt library. **Archive construction established** (2026-12-10): the credential-free preflight run `48609339967` on `development` `9b9d4ba` compiled, linked and validated the unsigned staging archive with the 3.0.0 library `7cf58dbe…` and failed only at the expected framework hash comparison (new `dlc_wallet` framework `de4bc50b…`); evidence in `docs/release-records/evidence/staging-1.0.5-10005006/preflight/`. **Not established:** the signed build, its runtime behaviour on a device and the version guard at run time | the staging delivery of `1.0.5+10005006` (#54) and its end-to-end run; mandatory before a release |
 | End-to-end signing run on Android and iOS against a running staging backend and oracle | before a release |
 | Version of cryptlib in the oracle servers | backend maintainers |
-| A `signer_index4` mapping, if the backend starts to send it | #35 Phase 2 |
+| End-to-end signing with a non-zero `signer_index4` (the mapping is implemented, section 4) | #2 |
+| **Rollout of change UTXOs (`index4 = 1`):** the backend may select them only after a Signer with the mapping is released. A release alone is not enough: installed Signers without it stay in use and cannot sign such a contract (section 4), and the backend receives no Signer version (section 2), so it cannot tell which users can. **Open decision (CTO, with the backend maintainers):** how the backend establishes that a user's Signer supports `signer_index4` before selecting a change UTXO for that user, e.g. an enforced minimum app version, a capability or version sent by the Signer, or accepting that contracts fail until the user updates | CTO / backend maintainers; #2 |
 | Runtime behaviour of the version guard (established by code reading only) | #205 |
 
 ## 9. Evidence (2026-12-10)

@@ -19,9 +19,13 @@ typedef GetXpubC = Pointer<Utf8> Function();
 typedef GetXpubCDart = Pointer<Utf8> Function();
 
 // Key derivation uses two child indices: index4 and index5 (the key index).
-// The app always uses index4 = 0, which gives the same keys as the earlier
-// single-index library.
-const int _index4 = 0;
+// Every function that derives a key takes both explicitly; there is no implicit
+// index4. index4 = 0 gives the same keys as the earlier single-index library.
+
+/// The largest child index the native library accepts: indices are non-hardened,
+/// so below 2^31. A larger value makes the library panic (the app aborts), and a
+/// negative or wider Dart int would be truncated silently by the Uint32 conversion.
+const int maxChildIndex = 0x7FFFFFFF;
 
 typedef GetPublicKeyC = Pointer<Utf8> Function(Uint32 index4, Uint32 index5);
 typedef GetPublicKeyCDart = Pointer<Utf8> Function(int index4, int index5);
@@ -176,6 +180,14 @@ class DlcWallet {
     }
   }
 
+  /// Throw an [ArgumentError] unless [value] is a child index the native library
+  /// accepts (0 to [maxChildIndex]). Checked before every signing call, on every platform.
+  static void checkChildIndex(int value, String name) {
+    if (value < 0 || value > maxChildIndex) {
+      throw ArgumentError.value(value, name, 'must be between 0 and $maxChildIndex');
+    }
+  }
+
   static String _convertCStringAndFree(Pointer<Utf8> ptr) {
     if (ptr == nullptr) {
       throw Exception('Null pointer returned from native function');
@@ -253,33 +265,40 @@ class DlcWallet {
     return _convertCStringAndFree(result);
   }
 
-  /// Get public key for child index
+  /// Get the public key at child index (index4, index)
   /// Used for: Address generation, verification
-  static Future<String> getPublicKey(int index) async {
+  static Future<String> getPublicKey(int index4, int index) async {
+    checkChildIndex(index4, 'index4');
+    checkChildIndex(index, 'index');
     _loadLibrary();
-    final result = _getPublicKey(_index4, index);
+    final result = _getPublicKey(index4, index);
     return _convertCStringAndFree(result);
   }
 
-  /// Get address for child index
+  /// Get the address at child index (index4, index)
   /// Used for: Receiving Bitcoin payments
-  static Future<String> getAddress(int index) async {
+  static Future<String> getAddress(int index4, int index) async {
+    checkChildIndex(index4, 'index4');
+    checkChildIndex(index, 'index');
     _loadLibrary();
-    final result = _getAddress(_index4, index);
+    final result = _getAddress(index4, index);
     return _convertCStringAndFree(result);
   }
 
   // ==================== SIGNING OPERATIONS ====================
 
-  /// Sign hash with ECDSA
+  /// Sign hash with ECDSA, with the key at (signerIndex4, signerIndex).
   /// Used for: Transaction signing, message authentication
   static Future<String> signHashEcdsa(
-      String hash, int signerIndex, String signerPubkey) async {
+      String hash, int signerIndex4, int signerIndex, String signerPubkey) async {
+    checkChildIndex(signerIndex4, 'signerIndex4');
+    checkChildIndex(signerIndex, 'signerIndex');
     if (Platform.isIOS) {
       // Use method channel for iOS
       try {
         final result = await _channel.invokeMethod('signHashEcdsa', {
           'hash': hash,
+          'signerIndex4': signerIndex4,
           'signerIndex': signerIndex,
           'signerPubkey': signerPubkey,
         });
@@ -299,7 +318,7 @@ class DlcWallet {
       final signerPubkeyPtr = signerPubkey.toNativeUtf8();
 
       try {
-        final result = _signHashEcdsa(hashPtr, _index4, signerIndex, signerPubkeyPtr);
+        final result = _signHashEcdsa(hashPtr, signerIndex4, signerIndex, signerPubkeyPtr);
 
         return _convertCStringAndFree(result);
       } finally {
@@ -338,19 +357,22 @@ class DlcWallet {
 
   // ==================== DLC OPERATIONS ====================
 
-  /// Create CET adaptor signatures
+  /// Create CET adaptor signatures, with the key at (signingKeyIndex4, signingKeyIndex).
   /// Used for: DLC contract creation, conditional payments
   static Future<List<String>> createCetAdaptorSigs({
     required int numDigits,
     required int numCets,
     required String digitStringTemplate,
     required String oraclePublicKey,
+    required int signingKeyIndex4,
     required int signingKeyIndex,
     required String signingPublicKey,
     required List<String> nonces,
     required List<String> intervalWildcards,
     required List<String> sighashes,
   }) async {
+    checkChildIndex(signingKeyIndex4, 'signingKeyIndex4');
+    checkChildIndex(signingKeyIndex, 'signingKeyIndex');
     if (Platform.isIOS) {
       // Use method channel for iOS
       try {
@@ -359,6 +381,7 @@ class DlcWallet {
           'numCets': numCets,
           'digitStringTemplate': digitStringTemplate,
           'oraclePublicKey': oraclePublicKey,
+          'signingKeyIndex4': signingKeyIndex4,
           'signingKeyIndex': signingKeyIndex,
           'signingPublicKey': signingPublicKey,
           'nonces': nonces,
@@ -398,7 +421,7 @@ class DlcWallet {
           numCets,
           digitStringTemplatePtr,
           oraclePublicKeyPtr,
-          _index4,
+          signingKeyIndex4,
           signingKeyIndex,
           signingPublicKeyPtr,
           noncesPtr,
@@ -421,17 +444,18 @@ class DlcWallet {
 
   // ==================== UTILITY FUNCTIONS ====================
 
-  /// Generate multiple addresses for a wallet
+  /// Generate multiple addresses for a wallet, at child indices (index4, startIndex ...)
   /// Used for: Address management, HD wallet operations
-  static Future<List<Map<String, String>>> generateAddresses(int count,
+  static Future<List<Map<String, String>>> generateAddresses(int index4, int count,
       {int startIndex = 0}) async {
     final addresses = <Map<String, String>>[];
 
     for (int i = startIndex; i < startIndex + count; i++) {
-      final address = await getAddress(i);
-      final publicKey = await getPublicKey(i);
+      final address = await getAddress(index4, i);
+      final publicKey = await getPublicKey(index4, i);
 
       addresses.add({
+        'index4': index4.toString(),
         'index': i.toString(),
         'address': address,
         'publicKey': publicKey,
@@ -494,11 +518,12 @@ class DlcWallet {
   //   };
   // }
 
-  /// Sign a Bitcoin transaction hash
+  /// Sign a Bitcoin transaction hash with the key at (keyIndex4, keyIndex); the public key
+  /// is derived at the same indices.
   /// Used for: Transaction signing in wallet applications
-  static Future<String> signTransaction(String txHash, int keyIndex) async {
-    final publicKey = await getPublicKey(keyIndex);
-    return await signHashEcdsa(txHash, keyIndex, publicKey);
+  static Future<String> signTransaction(String txHash, int keyIndex4, int keyIndex) async {
+    final publicKey = await getPublicKey(keyIndex4, keyIndex);
+    return await signHashEcdsa(txHash, keyIndex4, keyIndex, publicKey);
   }
 
   /// Check if the native library is loaded

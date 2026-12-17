@@ -3,9 +3,14 @@
 ## 📋 **Complete Function Reference**
 
 > **Key indices.** Child keys are derived at `.../index4/index5`. The C functions that take a key
-> take both indices. The app always passes `index4 = 0`, which gives the same keys as the earlier
-> single-index library. The Dart API (`DlcWallet`) takes only the key index (`index5`) and passes
-> `index4 = 0` itself: in the FFI calls on Android, and in the iOS plugin (`DlcWalletPlugin.m`).
+> take both indices. The signing functions of the Dart API (`signHashEcdsa`, `createCetAdaptorSigs`)
+> take both too, and the app passes them from the signing request (`signer_index4`, 0 when the
+> backend does not send it, and `signer_index`), on Android and iOS. The other functions that derive a
+> key (`getPublicKey`, `getAddress`, `generateAddresses`, `signTransaction`) take `index4` explicitly as
+> well; there is no implicit `index4`. `index4 = 0` gives the same keys as the earlier single-index
+> library. Every index must be between 0 and
+> 2^31-1 (`maxChildIndex`); the Dart API and the iOS plugin refuse other values before calling the
+> library, which would otherwise abort the app.
 
 ### **1. Wallet Management Functions**
 
@@ -48,23 +53,23 @@ final xpub = await DlcWallet.getXpub();
 #### `get_public_key_c(index4, index5)`
 - **Purpose**: Get child public key at index
 - **Parameters**:
-  - `index4`: First child index (always `0` in the app)
+  - `index4`: First child index (0 = regular, 1 = change)
   - `index5`: Child key index (0, 1, 2, ...)
 - **Returns**: Public key hex string
 - **Flutter Usage**:
 ```dart
-final pubkey = await DlcWallet.getPublicKey(0);
+final pubkey = await DlcWallet.getPublicKey(0, 0); // index4, index5
 ```
 
 #### `get_address_c(index4, index5)`
 - **Purpose**: Get Bitcoin address at index
 - **Parameters**:
-  - `index4`: First child index (always `0` in the app)
+  - `index4`: First child index (0 = regular, 1 = change)
   - `index5`: Address index
 - **Returns**: Bitcoin address string
 - **Flutter Usage**:
 ```dart
-final address = await DlcWallet.getAddress(0);
+final address = await DlcWallet.getAddress(0, 0); // index4, index5
 ```
 
 ### **2. Signing Operations**
@@ -73,15 +78,16 @@ final address = await DlcWallet.getAddress(0);
 - **Purpose**: Sign hash with ECDSA
 - **Parameters**:
   - `hash`: 32-byte hash (hex)
-  - `signerIndex4`: First child index (always `0` in the app)
-  - `signerIndex5`: Key index for signing
+  - `signerIndex4`: First child index of the signing key (`signer_index4` of the request)
+  - `signerIndex5`: Key index for signing (`signer_index` of the request)
   - `signerPubkey`: Signer's public key
 - **Returns**: ECDSA signature
 - **Flutter Usage**:
 ```dart
 final signature = await DlcWallet.signHashEcdsa(
   "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-  0,
+  0, // index4
+  0, // index5
   pubkey
 );
 ```
@@ -114,22 +120,23 @@ final nonce = await DlcWallet.createDeterministicNonce(
     `Outcome:btcusd1741474920:{digit_index}:{digit_outcome}`. It must contain both `{digit_index}` and
     `{digit_outcome}`, otherwise the call fails (since library version 3.0.0)
   - `oraclePublicKey`: Oracle's public key
-  - `signingKeyIndex4`: First child index of signing key (always `0` in the app)
+  - `signingKeyIndex4`: First child index of signing key (`signer_index4` of the request)
   - `signingKeyIndex5`: Index of signing key
   - `signingPublicKey`: Signer's public key
   - `nonces`: Oracle nonces (space-separated)
   - `intervalWildcards`: Outcome intervals
   - `sighashes`: Transaction hashes to sign
 - **Returns**: List of adaptor signatures
-- **Flutter Usage** (`signingKeyIndex` is `index5`; `index4 = 0` is added by the plugin):
+- **Flutter Usage** (`signingKeyIndex4` is `index4`, `signingKeyIndex` is `index5`):
 ```dart
 final signatures = await DlcWallet.createCetAdaptorSigs(
   numDigits: 2,
   numCets: 3,
   digitStringTemplate: 'Outcome:btcusd1741474920:{digit_index}:{digit_outcome}',
   oraclePublicKey: '0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
+  signingKeyIndex4: 0,
   signingKeyIndex: 0,
-  signingPublicKey: await DlcWallet.getPublicKey(0),
+  signingPublicKey: await DlcWallet.getPublicKey(0, 0),
   nonces: ['nonce1', 'nonce2'],
   intervalWildcards: ['50000-60000', '60000-70000'],
   sighashes: ['hash1', 'hash2']
@@ -168,10 +175,10 @@ final signatures = await DlcWallet.createCetAdaptorSigs(
 final xpub = await DlcWallet.initWithEntropy(entropy, "signet");
 
 // Generate addresses
-final addresses = await DlcWallet.generateAddresses(10);
+final addresses = await DlcWallet.generateAddresses(0, 10); // index4, count
 
 // Sign transaction
-final signature = await DlcWallet.signTransaction(txHash, keyIndex);
+final signature = await DlcWallet.signTransaction(txHash, keyIndex4, keyIndex);
 ```
 
 <!--
@@ -200,12 +207,14 @@ final nonces = dlcSetup['nonces'];
 // Sign Bitcoin transaction
 final txSignature = await DlcWallet.signTransaction(
   transactionHash,
+  keyIndex4,
   keyIndex
 );
 
 // Sign arbitrary hash
 final hashSignature = await DlcWallet.signHashEcdsa(
   messageHash,
+  keyIndex4,
   keyIndex,
   publicKey
 );
